@@ -1,3 +1,69 @@
+# CLAUDE.md
+
+Guidance for Claude Code (and humans) working in this repo. Update it when conventions change.
+
+## What this is
+
+A Rust replacement for Logitech G HUB, for the G502 LIGHTSPEED mouse first. Design:
+`docs/superpowers/specs/2026-12-03-architecture-design.md`; plan: `docs/superpowers/plans/2026-12-03-foundation.md`;
+protocol notes: `docs/protocol.md`, `docs/g502-features.md`, `docs/re-workflow.md`.
+
+## Architecture
+
+A headless **daemon** owns the mouse; the **CLI** (and later a GUI and tray) talk to it over IPC.
+
+| crate | kind | role | depends on |
+|---|---|---|---|
+| `tavo-core` | lib | shared domain types (devices, onboard profiles, settings) | - |
+| `tavo-hidpp` | lib | HID++ 2.0 protocol, transport, safety gates, flash writer; `examples/probe` | core |
+| `tavo-ipc` | lib | daemon<->client contract (JSON-RPC over a per-user named pipe, schema in `schema/`) | core |
+| `tavo-daemon` | bin `tavod` | device manager, G HUB guard, RPC server | core, hidpp, ipc |
+| `tavo-cli` | bin `tavo` | CLI client | core, ipc |
+
+Rules:
+
+- Only `tavo-daemon` links `tavo-hidpp`. The CLI links only `tavo-core` and `tavo-ipc`.
+- HID is `async-hid` (pinned `=0.5.3`) on tokio. `hidapi` is only the probe example's dev-dependency.
+- CLI flags use `usage-rs` 7 (`#[derive(Cli)]`), not clap.
+- Instance `dev` (`TAVO_INSTANCE=dev`) never opens real devices and keeps its pipe and data separate.
+- `schema/` is generated: `mise run schema` after changing IPC types.
+- Tests never open a real HID device or write flash. Hardware tests are `#[ignore]`.
+- `unsafe` is denied. A module that needs it adds `#![allow(unsafe_code)]`, with a `// SAFETY:` comment on every block.
+- Checked-in fixtures are hex strings; `captures/` stays out of git.
+
+## Tasks
+
+| `mise run ...` | does |
+|---|---|
+| `build` / `check` | build / type-check the workspace |
+| `test` | nextest (passes with zero tests; skips `#[ignore]` tests) |
+| `fmt` / `lint` | rustfmt / clippy |
+| `schema` | regenerate `schema/*.json` from the IPC types |
+| `run:daemon` / `run:cli` | run a binary; args after `--` go to it |
+
+Probe: `mise exec -- cargo run -p tavo-hidpp --example probe` (opens the real mouse; see below).
+
+## Running it safely
+
+The default instance opens the real mouse. `run:daemon` starts it, and so can CLI commands such as
+`devices` or `daemon start`. Agents ask first, or set `TAVO_INSTANCE=dev` for daemon and CLI.
+
+- G HUB's `lghub_agent.exe` must not be running: the daemon refuses to open the mouse while it is.
+- Never run `#[ignore]` hardware tests, the probe, or the default-instance daemon without the user's OK.
+- Hardware tests run one at a time (`mouse-hardware` group in `.config/nextest.toml`), only with
+  G HUB closed: `mise exec -- cargo nextest run -p tavo-hidpp --run-ignored only`.
+- `run:cli` and `run:daemon` build only their own crate, so run `mise run build` first. Stop the daemon
+  before rebuilding (`mise run run:cli -- daemon stop`): Windows locks a running `.exe`.
+
+## Testing
+
+Run only the tests you need: `mise exec -- cargo nextest run -p <crate> <filter>`, one cargo command at
+a time. Save `mise run lint`, `test` and `build` for one check at the end.
+
+## Git
+
+Never push unless asked. Commit locally only.
+
 ## graphify
 
 This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.

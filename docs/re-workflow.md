@@ -27,7 +27,7 @@ A reply with `feature_index 0xFF` (or `0x8F` in HID++ 1.0) is an error.
 
 ## The loop
 
-1. **Ask the mouse what it supports (ground truth).** Rust + the `hidapi` crate: open usage page `0xFF00` on `046D:C539`,
+1. **Ask the mouse what it supports (ground truth).** Run `mise exec -- cargo run -p tavo-hidpp --example probe` (Rust + the `hidapi` crate, G HUB quit): it opens usage page `0xFF00` on `046D:C539`,
    call IRoot (0x0000) getProtocolVersion, then IFeatureSet (0x0001) to list every feature index → feature ID.
    Save the table to `docs/g502-features.md`. No sniffing needed.
 2. **Watch G HUB do one thing.** USBPcap + Wireshark on the receiver's USB device. Change **one** setting in G HUB
