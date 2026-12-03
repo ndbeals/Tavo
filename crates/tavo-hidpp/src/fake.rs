@@ -99,6 +99,12 @@ impl FakeControl {
         s.deliver(Collection::Short, Err(HidppError::Disconnected));
     }
 
+    /// True once both FakeReads are gone (the connection closed its handles).
+    pub fn readers_dropped(&self) -> bool {
+        let s = self.0.lock().unwrap();
+        s.long.is_closed() && s.short.is_closed()
+    }
+
     pub fn writes(&self) -> Vec<Vec<u8>> {
         self.0.lock().unwrap().writes.clone()
     }
