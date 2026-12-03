@@ -1,0 +1,20 @@
+[package]
+name = "tavo-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "tavo"
+path = "src/main.rs"
+
+[dependencies]
+tavo-core.workspace = true
+tavo-ipc.workspace = true
+usage-rs.workspace = true
+jsonrpsee = { workspace = true, features = ["client-core"] }
+tokio = { workspace = true, features = ["rt", "macros", "time"] }
