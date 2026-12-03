@@ -6,7 +6,7 @@
 
 **Architecture:** `tavo-hidpp` is the HID++ library (frames, decoders, a connection that separates replies from notifications, a safety-checked `Device` API). `tavo-ipc` is copied from OldProject's `crates/oldproject-ipc` and adapted (JSON-RPC 2.0 over a per-user named pipe). `tavod` (copied skeleton from `oldproject-daemon`) owns devices and serves the API; `tavo` is a thin client.
 
-**Tech Stack:** Rust 2024, tokio, hidapi, jsonrpsee + interprocess, schemars, serde, usage-rs, tracing.
+**Tech Stack:** Rust 2024, tokio, async-hid (app code), hidapi (probe example only), jsonrpsee + interprocess, schemars, serde, usage-rs, tracing.
 
 **Spec:** `docs/superpowers/specs/2026-12-03-architecture-design.md` (sections *Architecture*, *Project 1: Foundation*). Protocol facts: `docs/protocol.md`, `docs/g502-features.md`.
 
@@ -20,11 +20,12 @@
 - Tests never open a real HID device and never write flash. Hardware tests are `#[ignore]`, run only with the user's OK and G HUB closed.
 - Checked-in fixtures are hex strings (like `SECTOR1`); `captures/` stays out of git.
 - Instance `dev` (`TAVO_INSTANCE=dev`) never opens real devices.
+- HID access in app code: `async-hid = { version = "=0.5.3", default-features = false, features = ["tokio", "win32"] }` on tokio (as OldProject). `hidapi` is used only by the probe example, as a dev-dependency (user).
 - Run tests with `mise exec -- cargo nextest run -p <crate> <filter>`; one cargo command at a time.
 
 ## Review Focus
 
-1. **G HUB starts while `tavod` holds the mouse.** Expected: the daemon notices `lghub_agent.exe` on its next device poll, closes the mouse, and `devices.list` reports `ghub_running: true`. Test in Task 6.
+1. **G HUB starts while `tavod` holds the mouse.** Expected: the daemon notices `lghub_agent.exe` within its 2 s G HUB check, closes the mouse, and `devices.list` reports `ghub_running: true`. Test in Task 6.
 2. **Mouse asleep or switched off.** The receiver answers with a short `10 01 8F …` error (or nothing). Expected: the request fails within 2 s with `HidppError::DeviceOffline`, nothing hangs, the CLI says the mouse is asleep. Tests in Tasks 3 and 4.
 3. **Receiver unplugged mid-request.** Expected: pending requests end with `HidppError::Disconnected`, the daemon removes the device and emits `device_removed`. Tests in Tasks 3 and 6.
 4. **`tavo spy` killed with Ctrl+C.** Expected: when the subscriber's connection closes, the daemon stops button reporting and restores onboard mode. Test in Task 6.
@@ -57,7 +58,7 @@
   - `SpecialAction`: the 18 names from `binding()` in `src/main.rs` (`NoOp, TiltLeft, TiltRight, NextDpi, PreviousDpi, CycleDpi, DefaultDpi, DpiShift, NextProfile, PreviousProfile, CycleProfile, GShift, BatteryIndicator, EnableProfile, PerformanceSwitch, Host, ScrollDown, ScrollUp`) plus `Other(u8)`.
   - `ProfileSlot { sector: u16, enabled: bool }`
 
-- [ ] **Step 1: Workspace files.** Root `Cargo.toml`: `[workspace] members = ["crates/*"]`, `resolver = "3"`, `[workspace.package]` (version 0.1.0, edition 2024, rust-version 1.100, license GPL-3.0-only), `[workspace.dependencies]` with `tavo-core/-hidpp/-ipc` paths and, at OldProject's versions: tokio, tokio-util, futures-lite, interprocess, jsonrpsee, schemars, serde, serde_json, thiserror, tracing, tracing-subscriber, tracing-appender, usage-rs, directories, widestring, windows-registry, windows, tempfile; plus `hidapi = "2.6"`. Copy OldProject's `[workspace.lints]` and `[profile.dev]` / `[profile.dev.package."*"]` blocks (not the gpui ones). Copy `rust-toolchain.toml` and `.cargo/config.toml` from OldProject. `.config/nextest.toml`: test group `mouse-hardware = { max-threads = 1 }` for `package(tavo-hidpp)`. The root `Cargo.toml` has no `[package]` (virtual workspace), so `src/main.rs` stops being built; it stays in place as reference until Task 4 moves it to `crates/tavo-hidpp/examples/probe.rs`.
+- [ ] **Step 1: Workspace files.** Root `Cargo.toml`: `[workspace] members = ["crates/*"]`, `resolver = "3"`, `[workspace.package]` (version 0.1.0, edition 2024, rust-version 1.100, license GPL-3.0-only), `[workspace.dependencies]` with `tavo-core/-hidpp/-ipc` paths and, at OldProject's versions: tokio, tokio-util, futures-lite, interprocess, jsonrpsee, schemars, serde, serde_json, thiserror, tracing, tracing-subscriber, tracing-appender, usage-rs, directories, widestring, windows-registry, windows, tempfile, async-hid (`=0.5.3`, `default-features = false`, features `tokio`, `win32`); plus `hidapi = "2.6"` (probe example only). Copy OldProject's `[workspace.lints]` and `[profile.dev]` / `[profile.dev.package."*"]` blocks (not the gpui ones). Copy `rust-toolchain.toml` and `.cargo/config.toml` from OldProject. `.config/nextest.toml`: test group `mouse-hardware = { max-threads = 1 }` for `package(tavo-hidpp)`. The root `Cargo.toml` has no `[package]` (virtual workspace), so `src/main.rs` stops being built; it stays in place as reference until Task 4 moves it to `crates/tavo-hidpp/examples/probe.rs`.
 - [ ] **Step 2: Write failing tests** in `crates/tavo-core/src/tests.rs`:
   - `device_id_format`: `DeviceId::new(0x046D, 0xC539, 1).0 == "046d:c539/1"`.
   - `binding_json_shape`: `serde_json::to_value(Binding::Macro { sector: 6, offset: 0 })` == `{"type":"macro","sector":6,"offset":0}`.
@@ -107,20 +108,21 @@
 ### Task 3: `tavo-hidpp` transport and connection
 
 **Files:**
-- Create: `crates/tavo-hidpp/src/transport.rs` (trait + hidapi), `src/fake.rs` (behind `feature = "fake"` and `cfg(test)`), `src/connection.rs`, `src/error.rs`
+- Create: `crates/tavo-hidpp/src/transport.rs` (traits + async-hid), `src/fake.rs` (behind `feature = "fake"` and `cfg(test)`), `src/connection.rs`, `src/error.rs`
 - Test: `crates/tavo-hidpp/src/connection.rs` (`mod tests`)
 
 **Interfaces:**
 - Consumes: `frame::{request, match_reply, as_notification, Reply, Notification}`.
 - Produces:
   - `error::HidppError { Protocol(u8), DeviceOffline, Timeout, Disconnected, Refused(String), Io(String), NoFeature(u16) }` (`thiserror`)
-  - `trait Transport: Send + Sync + 'static { fn write(&self, frame: &[u8]) -> Result<(), HidppError>; fn read(&self, buf: &mut [u8], timeout_ms: i32) -> Result<usize, HidppError>; }`
-  - `transport::open_receiver(api: &hidapi::HidApi, vid: u16, pid: u16) -> Result<(Box<dyn Transport>, Box<dyn Transport>), HidppError>`: (long collection usage page `0xFF00` usage `0x0002`, short collection usage `0x0001`)
-  - `Connection::new(long: Box<dyn Transport>, short: Box<dyn Transport>) -> Connection`: starts one blocking reader thread per transport, feeding one channel
+  - `trait FrameRead: Send + 'static { fn read(&mut self, buf: &mut [u8]) -> impl Future<Output = Result<usize, HidppError>> + Send; }` and `trait FrameWrite: Send + 'static { fn write(&mut self, frame: &[u8]) -> impl Future<Output = Result<(), HidppError>> + Send; }`
+  - `async transport::open_receiver(backend: &async_hid::HidBackend, vid: u16, pid: u16) -> Result<(impl FrameRead, impl FrameRead, impl FrameWrite), HidppError>`: long collection (usage page `0xFF00`, usage `0x0002`) reader and writer, short collection (usage `0x0001`) reader; uses `DeviceInfo::matches`
+  - `Connection::spawn(long: impl FrameRead, short: impl FrameRead, write: impl FrameWrite) -> Connection`: one tokio task per reader feeding one channel; the writer sits behind a `tokio::sync::Mutex`
   - `async Connection::request(&self, device: u8, feature_index: u8, function: u8, params: &[u8]) -> Result<[u8; 16], HidppError>`: one request in flight per device index at a time (a `tokio::sync::Mutex` per index), 2 s timeout
   - `Connection::notifications(&self) -> tokio::sync::broadcast::Receiver<Notification>` (capacity 256)
-  - `fake::FakeTransport::scripted(exchanges: Vec<(Vec<u8> /*expected write prefix*/, Vec<Vec<u8>> /*frames to return*/)>) -> (FakeTransport, FakeTransport)` and `FakeTransport::push(frame: Vec<u8>)` for unsolicited frames; `FakeTransport::unplug()` makes reads fail.
+  - `fake::scripted(exchanges: Vec<(Vec<u8> /*expected write prefix*/, Vec<(Collection, Vec<u8>)> /*frames to return*/)>) -> (FakeRead, FakeRead, FakeWrite, FakeControl)`, `Collection { Long, Short }`; `FakeControl::push(Collection, Vec<u8>)` for unsolicited frames, `FakeControl::unplug()` makes reads fail, `FakeControl::writes() -> Vec<Vec<u8>>` records what was sent.
 
+- [ ] **Step 0: Hardware check of async-hid, with the user's OK and G HUB quit.** `crates/tavo-hidpp/tests/hardware.rs`, `#[ignore]` test `async_hid_opens_receiver`: `open_receiver(&HidBackend::default(), 0x046D, 0xC539)`, write `request(1, 0, 1, &[0, 0, 0x5A])`, expect a long reply with `payload[2] == 0x5A` within 2 s. Run `mise exec -- cargo nextest run -p tavo-hidpp async_hid_opens_receiver --run-ignored only`. If it can't open or read the collections, stop and report: the fallback is `hidapi` in app code too, which needs the user's decision.
 - [ ] **Step 1: Write failing tests** (tokio tests, fake transport):
   - `request_gets_reply`: script write `[0x11,0x01,0x00,0x1B]` → reply `[0x11,0x01,0x00,0x1B,0x04,0x02,…]`; `request(1, 0, 1, &[0,0,0x5A])` returns payload starting `[4, 2]`.
   - `notification_between_request_and_reply_is_broadcast`: before the reply, push `[0x11,0x01,0x0A,0x00,0x00,0x40,…]`; request still returns its reply and a `notifications()` receiver gets the spy event.
@@ -128,7 +130,7 @@
   - `no_reply_times_out`: nothing scripted → `Err(Timeout)` after ~2 s (use `tokio::time::pause`).
   - `unplug_fails_pending`: `unplug()` while a request waits → `Err(Disconnected)`.
 - [ ] **Step 2: Run** `mise exec -- cargo nextest run -p tavo-hidpp connection`. Expected: FAIL.
-- [ ] **Step 3: Implement.** HID transport choice: **hidapi** (proven on this machine to open the `0xFF00` collections; `read_timeout` on a dedicated thread). Reader threads forward every frame to a `tokio::sync::mpsc` channel; a dispatcher task completes the waiting request via `match_reply` and broadcasts `as_notification` matches. On a read error the dispatcher fails all waiters with `Disconnected` and stops.
+- [ ] **Step 3: Implement** on async-hid. Reader tasks forward every frame to a `tokio::sync::mpsc` channel; a dispatcher task completes the waiting request via `match_reply` and broadcasts `as_notification` matches. On a read error the dispatcher fails all waiters with `Disconnected` and stops.
 - [ ] **Step 4: Run** again. Expected: 5 passed.
 - [ ] **Step 5: Commit** `"tavo-hidpp: connection with reply/notification split"`.
 
@@ -136,7 +138,7 @@
 
 **Files:**
 - Create: `crates/tavo-hidpp/src/device.rs`, `src/flash.rs`, `src/fixtures.rs` (`cfg(any(test, feature = "fake"))`: the G502 feature table and replies as hex)
-- Move: `src/main.rs` → `crates/tavo-hidpp/examples/probe.rs` (rewritten on the library; same subcommands)
+- Move: `src/main.rs` → `crates/tavo-hidpp/examples/probe.rs` unchanged in behaviour: it stays standalone `hidapi` code (user), not built on the library; `hidapi` is a dev-dependency of `tavo-hidpp`
 - Test: `crates/tavo-hidpp/src/device.rs`, `src/flash.rs` (`mod tests`), `crates/tavo-hidpp/tests/hardware.rs` (`#[ignore]`)
 
 **Interfaces:**
@@ -148,7 +150,7 @@
   - `dpi() / set_dpi(dpi: u16) -> Result<u16, _>` (reads back), `report_rate_hz() / set_report_rate(hz: u16) -> Result<u16, _>` (refuses values not in `report_rates_hz`; does **not** switch mode), `mode() / set_mode(Mode)`, `set_lighting(zone: u8, Lighting)` (effect index looked up by ID; byte 12 = 0, never persist), `battery() -> Battery` (percent from `find_ghub_curve("g502_wireless")` when discharging and available, else `None`; the model dir comes from a small table keyed by wireless PID, `shortcut:` comment), `profile_directory() -> Vec<ProfileSlot>`, `read_sector(sector: u16) -> Vec<u8>`, `onboard_profile(sector: u16) -> OnboardProfile`, `spy(enabled: bool)`
   - `flash::FlashWriter` (one per device, owned by whoever owns the `Device`): `write_macro(&mut self, dev: &Device, sector: u16, body: &[u8]) -> Result<(), HidppError>` and `set_binding(&mut self, dev: &Device, button: u8, binding: [u8; 4]) -> Result<PathBuf /*backup*/, HidppError>`. Both refuse sector 0, `>= 0x100`, and (for `write_macro`) profile sectors; `set_binding` refuses a profile with a bad CRC, backs up to `captures/backup-sector{n}-{unix}.hex`, writes, reloads (fn 3 `[0, slot]`), and reads back. Rate limit: refuse if the last flash write was under 2 s ago or 16 sectors were written in the last 10 minutes.
 
-- [ ] **Step 1: Fixtures.** `fixtures.rs`: a `FakeTransport` script answering the G502's feature enumeration exactly as `docs/g502-features.md` (29 features with their type flags), plus replies seen in captures 002/005 for 0x8070 fn 0/1/2, 0x8060 fn 0 (`0x8B`), 0x8110 fn 0 (`0x0B`).
+- [ ] **Step 1: Fixtures.** `fixtures.rs`: `fixtures::g502() -> (FakeRead, FakeRead, FakeWrite, FakeControl)`, a `fake::scripted` script answering the G502's feature enumeration exactly as `docs/g502-features.md` (29 features with their type flags), plus replies seen in captures 002/005 for 0x8070 fn 0/1/2, 0x8060 fn 0 (`0x8B`), 0x8110 fn 0 (`0x0B`).
 - [ ] **Step 2: Write failing tests:**
   - `opens_g502_capabilities`: `Device::open` on the fixture → `report_rates_hz == [1000, 500, 250, 125]`, 2 zones (Primary, Logo) each with effects `[Off, Fixed, Cycle, Breathing]`, `buttons == Some(11)`, `onboard_profiles && battery`.
   - `refuses_dfu_and_engineering`: `call(0x00D0, 0, &[])` → `Refused`; `call(0x1802, 0, &[])` (flags `0x60` in the fixture) → `Refused`; `call(0x8100, 7, &[..])` → `Refused`. The fake records no write for any of them.
@@ -159,7 +161,7 @@
 - [ ] **Step 3: Run** `mise exec -- cargo nextest run -p tavo-hidpp device flash`. Expected: FAIL.
 - [ ] **Step 4: Implement** `Device` and `FlashWriter` (write sequence as `write_sector` in the probe: fn 6 `[sector][0000][size]`, 16-byte fn 7 chunks padded with `FF`, fn 8, read back). Flash functions go through a private `call_unchecked` used only by `flash.rs`.
 - [ ] **Step 5: Run** again. Expected: all pass.
-- [ ] **Step 6: Probe example and hardware tests.** Rewrite the probe on `Device`/`FlashWriter` in `examples/probe.rs` (same commands: none, `dpi`, `rate`, `led`, `battery`, `profile`, `spy`, `macro-write`, `bind`); delete `src/main.rs`. `tests/hardware.rs`: `#[ignore]` read-only tests (open, capabilities, battery, onboard profile CRC ok, **`read_sector` in host mode**, then restore onboard mode). Ask the user before running `mise exec -- cargo nextest run -p tavo-hidpp --run-ignored only` with G HUB closed; record the host-mode `memoryRead` result in `docs/protocol.md`.
+- [ ] **Step 6: Probe example and hardware tests.** `git mv src/main.rs crates/tavo-hidpp/examples/probe.rs`; keep its code and `hidapi`, fix only paths (e.g. `captures/` backups relative to the repo root) so `cargo run -p tavo-hidpp --example probe` works; its unit tests keep running as example tests. `tests/hardware.rs`: `#[ignore]` read-only tests (open, capabilities, battery, onboard profile CRC ok, **`read_sector` in host mode**, then restore onboard mode). Ask the user before running `mise exec -- cargo nextest run -p tavo-hidpp --run-ignored only` with G HUB closed; record the host-mode `memoryRead` result in `docs/protocol.md`.
 - [ ] **Step 7: Commit** `"tavo-hidpp: Device API, safety gates, flash writer, probe example"`.
 
 ### Task 5: `tavo-ipc` (copied from `oldproject-ipc`)
@@ -195,17 +197,17 @@
 - Consumes: `tavo_hidpp::{Connection, Device, FlashWriter, transport, fake}`, `tavo_ipc::{TavoApiServer, Event, …}`.
 - Produces:
   - `ghub::agent_running(procs: &[String]) -> bool` (case-insensitive `lghub_agent.exe`; `lghub_updater.exe` alone is false)
-  - `DeviceManager::start(opener: Box<dyn Opener>, events: broadcast::Sender<Event>) -> DeviceManager`, where `trait Opener { fn processes(&self) -> Vec<String>; fn open_receivers(&self) -> Vec<(u16 /*pid*/, Arc<Connection>)>; }` (real: hidapi + ToolHelp; tests: fake)
+  - `DeviceManager::start(opener: Arc<dyn Opener>, events: broadcast::Sender<Event>) -> DeviceManager`, where `trait Opener: Send + Sync { fn processes(&self) -> Vec<String>; fn open_receivers(&self) -> BoxFuture<'_, Vec<(u16 /*pid*/, Arc<Connection>)>>; fn changes(&self) -> BoxStream<'static, ()>; }` (real: async-hid `HidBackend::enumerate` + `HidBackend::watch` for `changes`, ToolHelp for `processes`; tests: fake)
   - `DeviceManager::get(&self, id: &DeviceId) -> Result<Arc<ManagedDevice>, ErrorCode>`, `ManagedDevice { device: Device, flash: Mutex<FlashWriter>, spy_owner: Mutex<Option<jsonrpsee::ConnectionId>> }`
   - `battery_log::BatteryLog::open(path: PathBuf) -> BatteryLog` appending `unix_secs,millivolts,status` lines to `battery-{vid}-{pid}-{index}.csv` in the instance's data folder (`Paths`); `BatteryLog::record(&mut self, at: u64, b: &Battery)`; `battery_log::learned_curve(samples: &[(u64, u16, ChargeStatus)]) -> Option<Curve>`: uses the most recent complete discharge (a `Full` sample, then only `Discharging` samples, ending at a `critical` sample or ≤ 3500 mV); curve rows are (volts, minutes since full), so `Curve::percent` gives the share of discharge time left. The daemon fills `Battery::percent` from the learned curve when `Device::battery` returned `None`.
-  - Poll loop every 2 s: G HUB check, open/close receivers, probe indexes 1–6 (and wired), emit `DeviceAdded`/`DeviceRemoved`/`GhubRunning`; battery poll every 5 min emitting `Battery`.
+  - Rescan on every `changes()` item (async-hid's device-notification watch) and when a connection fails; a 2 s timer only checks for G HUB. A rescan opens/closes receivers, probes indexes 1–6 (and wired), and emits `DeviceAdded`/`DeviceRemoved`/`GhubRunning`; battery poll every 5 min emitting `Battery`.
   - On open: a device found in host mode is set to onboard. On shutdown: spy off, onboard mode, within the copied shutdown budget.
   - `--no-hid` and instance `dev` use an `Opener` that finds nothing.
 
 - [ ] **Step 1: Write failing tests:**
   - `ghub_guard`: `agent_running(&["LGHUB_AGENT.EXE".into()])` true; `&["lghub_updater.exe".into()]` false.
-  - `ghub_appearing_closes_devices` (Review Focus 1): fake opener with the G502 fixture; after one poll `devices.list` has 1 device; make `processes()` include `lghub_agent.exe`; after the next poll the list is empty, `ghub_running` true, and `DeviceRemoved` + `GhubRunning { running: true }` were sent.
-  - `unplug_removes_device` (Review Focus 3): fake `unplug()` → next poll emits `DeviceRemoved`.
+  - `ghub_appearing_closes_devices` (Review Focus 1): fake opener with the G502 fixture; after the first scan `devices.list` has 1 device; make `processes()` include `lghub_agent.exe`; after the next 2 s G HUB check (paused time) the list is empty, `ghub_running` true, and `DeviceRemoved` + `GhubRunning { running: true }` were sent.
+  - `unplug_removes_device` (Review Focus 3): `FakeControl::unplug()` → the failed connection triggers a rescan that emits `DeviceRemoved`.
   - `host_mode_reset_on_open`: fixture answers getOnboardMode with `02` → manager sends setOnboardMode `01` during open.
   - `spy_stops_when_client_disconnects` (Review Focus 4): an RPC test client calls `device.spy(id, true)`, then drops its connection → fake records spy stop (0x8110 fn 2) and setOnboardMode `01`.
   - `learned_curve_from_full_discharge`: samples Full@4186 mV t=0, Discharging 4000@t=600 s, 3800@t=1200 s, critical 3500@t=1800 s → `Some(curve)` with `curve.percent(4000) == 67` (the first sample at or below 4.0 V is 10 of 30 minutes in); samples with no `Full` start → `None`.
