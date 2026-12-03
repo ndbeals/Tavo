@@ -56,3 +56,16 @@ run = "cargo fmt --all"
 [tasks.lint]
 description = "Run clippy on the whole workspace"
 run = "cargo clippy --workspace --all-targets"
+
+[tasks."run:daemon"]
+description = "Run the daemon"
+run = "cargo run -p tavo-daemon --"
+
+[tasks."run:cli"]
+description = "Run the CLI"
+run = "cargo run -p tavo-cli --"
+
+[tasks.schema]
+description = "Regenerate the JSON schema files"
+env = { TAVO_UPDATE_SCHEMA = "1" }
+run = "cargo nextest run -p tavo-ipc schema_files_are_current"
