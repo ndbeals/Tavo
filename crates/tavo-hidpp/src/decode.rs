@@ -1,0 +1,179 @@
+//! Decoders for HID++ payloads and onboard-profile sectors.
+
+use tavo_core::{Battery, Binding, ButtonBinding, ChargeStatus, OnboardProfile, SpecialAction};
+
+/// CRC-16/CCITT (seed 0xFFFF), as libratbag's hidpp_crc_ccitt. Stored big-endian in a sector's last 2 bytes.
+pub fn crc_ccitt(data: &[u8]) -> u16 {
+    data.iter().fold(0xFFFF, |crc: u16, &b| {
+        let mut x = (crc >> 8) as u8 ^ b;
+        x ^= x >> 4;
+        (crc << 8) ^ ((x as u16) << 12) ^ ((x as u16) << 5) ^ x as u16
+    })
+}
+
+/// A flash sector holding `body`, padded with FF, CRC in the last 2 bytes (as G HUB writes sectors).
+pub fn sector_with_crc(body: &[u8], size: usize) -> Vec<u8> {
+    let mut s = vec![0xFF; size];
+    s[..body.len()].copy_from_slice(body);
+    let crc = crc_ccitt(&s[..size - 2]);
+    s[size - 2..].copy_from_slice(&crc.to_be_bytes());
+    s
+}
+
+/// One 4-byte button binding (layout and codes from libratbag's hidpp20.h). `b` must hold 4 bytes.
+pub fn binding(b: &[u8]) -> Binding {
+    let bytes: [u8; 4] = b[..4].try_into().unwrap();
+    let arg = u16::from_be_bytes([b[2], b[3]]);
+    let target = || (u16::from_be_bytes([b[0] & 0x0F, b[1]]), arg);
+    match b[0] {
+        0x80 => match b[1] {
+            0x01 => Binding::MouseButton { n: arg.trailing_zeros() as u8 + 1 },
+            0x02 => Binding::Key { modifiers: b[2], key: b[3] },
+            0x03 => Binding::Consumer { usage: arg },
+            _ => Binding::Unknown { bytes },
+        },
+        0x90 => Binding::Special { action: special(b[1]) },
+        // high nibble = behavior (Solaar ButtonBehavior): 0 run macro, 1 stop macro, 2 stop all macros
+        0x00..=0x0F => {
+            let (sector, offset) = target();
+            Binding::Macro { sector, offset }
+        }
+        0x10..=0x1F => {
+            let (sector, offset) = target();
+            Binding::StopMacro { sector, offset }
+        }
+        0x20..=0x2F => Binding::StopAllMacros,
+        0xFF => Binding::Disabled,
+        _ => Binding::Unknown { bytes },
+    }
+}
+
+fn special(code: u8) -> SpecialAction {
+    use SpecialAction::*;
+    const TABLE: [SpecialAction; 18] = [
+        NoOp, TiltLeft, TiltRight, NextDpi, PreviousDpi, CycleDpi, DefaultDpi, DpiShift, NextProfile,
+        PreviousProfile, CycleProfile, GShift, BatteryIndicator, EnableProfile, PerformanceSwitch, Host,
+        ScrollDown, ScrollUp,
+    ];
+    TABLE.get(code as usize).cloned().unwrap_or(Other(code))
+}
+
+/// Profile sector layout from docs/protocol.md (same as libratbag's hidpp20_internal_profile).
+/// Stage indexes are 0-based as stored. Unused button slots (first byte 0xFF) are skipped.
+pub fn onboard_profile(sector: u16, s: &[u8]) -> OnboardProfile {
+    let name = char::decode_utf16(
+        s[160..208].chunks(2).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|&u| u != 0 && u != 0xFFFF),
+    )
+    .map(|c| c.unwrap_or('?'))
+    .collect();
+    let n = s.len();
+    OnboardProfile {
+        sector,
+        name,
+        report_rate_hz: 1000 / s[0].max(1) as u16,
+        dpi_stages: (0..5).map(|i| u16::from_le_bytes([s[3 + 2 * i], s[4 + 2 * i]])).collect(),
+        default_stage: s[1],
+        shift_stage: s[2],
+        // binding n is button G(n+1): matches the factory profile's G6 sniper ... G11 tilt left
+        buttons: s[32..96]
+            .chunks(4)
+            .enumerate()
+            .filter(|(_, b)| b[0] != 0xFF)
+            .map(|(i, b)| ButtonBinding { button: i as u8 + 1, binding: binding(b) })
+            .collect(),
+        crc_ok: crc_ccitt(&s[..n - 2]) == u16::from_be_bytes([s[n - 2], s[n - 1]]),
+    }
+}
+
+/// REPORT_RATE.getReportRateList: bit n set = (n+1) ms supported. Returned as Hz, fastest first.
+pub fn report_rates_hz(flags: u8) -> Vec<u16> {
+    (0..8).filter(|n| flags & (1 << n) != 0).map(|n| 1000 / (n + 1)).collect()
+}
+
+/// ADJUSTABLE_DPI.getSensorDpiList words: values until 0; a word >= 0xE000 means "step (w & 0x1FFF)
+/// from the previous value up to the next value" (libratbag hidpp20_adjustable_dpi_get_sensors).
+pub fn dpi_list(words: &[u16]) -> Vec<u16> {
+    let mut out = Vec::new();
+    let mut it = words.iter().copied().take_while(|&w| w != 0);
+    while let Some(w) = it.next() {
+        if w >= 0xE000
+            && let (Some(&prev), Some(end)) = (out.last(), it.next())
+        {
+            let step = (w & 0x1FFF).max(1);
+            out.extend((prev + step..=end).step_by(step as usize));
+        } else {
+            out.push(w);
+        }
+    }
+    out
+}
+
+/// BATTERY_VOLTAGE.getBatteryInfo. `percent` is left for the daemon to fill from a curve.
+pub fn battery(p: &[u8]) -> Battery {
+    let flags = p[2];
+    // flag bits as in the Linux kernel's hidpp20_battery_map_status_voltage
+    let status = match (flags & 0x80 != 0, flags & 0x07) {
+        (false, _) => ChargeStatus::Discharging,
+        (true, 0) => ChargeStatus::Charging,
+        (true, 1) => ChargeStatus::Full,
+        (true, 2) => ChargeStatus::NotCharging,
+        _ => ChargeStatus::Unknown,
+    };
+    Battery { millivolts: u16::from_be_bytes([p[0], p[1]]), status, critical: flags & 0x20 != 0, percent: None }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Sector 1 as G HUB wrote it in captures/003-onboard-profile-save.pcapng.
+    const SECTOR1: &str = "0204009001b0046009280a540bffffffff00ffffffffffffffffffffffffffff80010001800100028001000480010008800100108002006b900500008002006b000600009002000090010000ffffffffffffffffffffffffffffffffffffffff80010001800100028001000480010008800100108002006b900500008002006b000600029000000090000000ffffffffffffffffffffffffffffffffffffffff500052004f00460049004c0045005f004e0041004d0045005f00440045004600410055004c00540000000000000000000300000000001f400a00000300000000003e80280000ffffffffffffffffffffffffffffffffffffffffffff002ed0";
+
+    #[test]
+    fn profile_from_capture() {
+        let s: Vec<u8> = (0..SECTOR1.len()).step_by(2).map(|i| u8::from_str_radix(&SECTOR1[i..i + 2], 16).unwrap()).collect();
+        assert_eq!(crc_ccitt(&s[..253]), 0x2ED0);
+        assert_eq!(crc_ccitt(&[0xFF; 253]), 0xB92A); // the all-FF sector 6 in the same capture
+        let p = onboard_profile(1, &s);
+        assert_eq!(p.dpi_stages, [400, 1200, 2400, 2600, 2900]);
+        assert_eq!(p.report_rate_hz, 500);
+        assert_eq!(p.name, "PROFILE_NAME_DEFAULT");
+        assert!(p.crc_ok);
+        assert_eq!(p.buttons.len(), 11);
+        assert_eq!(p.buttons[0].binding, Binding::MouseButton { n: 1 });
+        assert_eq!(p.buttons[4].binding, Binding::MouseButton { n: 5 });
+        assert_eq!(p.buttons[5].binding, Binding::Key { modifiers: 0, key: 0x6B });
+        assert_eq!(p.buttons[6].binding, Binding::Special { action: SpecialAction::CycleDpi });
+        assert_eq!(p.buttons[8].binding, Binding::Macro { sector: 6, offset: 0 });
+        assert_eq!(p.buttons[10].binding, Binding::Special { action: SpecialAction::TiltLeft });
+        // G HUB's all-FF sector 6 from the same capture
+        assert_eq!(&sector_with_crc(&[0xFF], 255)[253..], &[0xB9, 0x2A]);
+    }
+
+    #[test]
+    fn stop_macro_binding() {
+        assert_eq!(binding(&[0x10, 0x06, 0x00, 0x00]), Binding::StopMacro { sector: 6, offset: 0 });
+        assert_eq!(binding(&[0x80, 0x02, 0x03, 0x06]), Binding::Key { modifiers: 3, key: 6 });
+        assert_eq!(binding(&[0x80, 0x09, 0x00, 0x00]), Binding::Unknown { bytes: [0x80, 0x09, 0, 0] });
+    }
+
+    #[test]
+    fn rate_flags() {
+        assert_eq!(report_rates_hz(0b1000_1011), vec![1000, 500, 250, 125]);
+        assert_eq!(report_rates_hz(0), Vec::<u16>::new());
+    }
+
+    #[test]
+    fn dpi_list_expands_ranges() {
+        assert_eq!(dpi_list(&[100, 0xE000 | 50, 300, 0]), [100, 150, 200, 250, 300]);
+        assert_eq!(dpi_list(&[400, 800, 0]), [400, 800]);
+    }
+
+    #[test]
+    fn battery_flags() {
+        let b = battery(&[0x10, 0x1E, 0x00]);
+        assert_eq!((b.millivolts, b.status, b.critical, b.percent), (4126, ChargeStatus::Discharging, false, None));
+        assert_eq!(battery(&[0x10, 0x1E, 0x81]).status, ChargeStatus::Full);
+        assert!(battery(&[0x10, 0x1E, 0x20]).critical);
+    }
+}
