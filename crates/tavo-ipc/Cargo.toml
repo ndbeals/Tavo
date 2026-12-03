@@ -1,0 +1,38 @@
+[package]
+name = "tavo-ipc"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+tavo-core.workspace = true
+serde.workspace = true
+# preserve_order pinned here: another crate in the workspace enables it, and without it the generated
+# schema files would differ between `-p tavo-ipc` and workspace builds.
+serde_json = { workspace = true, features = ["preserve_order"] }
+schemars.workspace = true
+directories.workspace = true
+thiserror.workspace = true
+jsonrpsee = { workspace = true, features = ["macros", "server-core", "client-core", "async-client"] }
+interprocess.workspace = true
+tokio = { workspace = true, features = ["net", "io-util", "rt", "sync", "macros", "time"] }
+tokio-util = { workspace = true, features = ["codec", "rt"] }
+futures-lite.workspace = true
+tracing.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+widestring.workspace = true
+windows-registry.workspace = true
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_System_Threading",
+] }
+
+[dev-dependencies]
+tempfile.workspace = true
