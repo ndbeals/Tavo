@@ -1,0 +1,52 @@
+# Cargo build output, in the workspace and in exploration/
+target
+
+# rustfmt backups
+**/*.rs.bk
+
+# Debug info from MSVC builds
+*.pdb
+
+# rustc writes these when it crashes
+rustc-ice-*.txt
+
+# Throwaway experiments and proofs of concept
+/scratch/
+
+# Private for now: test logs, research notes and new reports can show which apps are used
+# on this PC and how it's set up. The * also covers renamed copies, such as results-old/.
+# Don't ignore results/ everywhere: that would hide a Rust module with that name.
+/results*/
+/exploration/results*/
+research_notes*/
+/reports*/
+/exploration/reports*/*
+# The one report that's been checked. Check any changes to it before committing them.
+!/exploration/reports/Windows Alt Tab replacement internals.md
+
+# Logs, test tool output and crash dumps, wherever they're saved
+*.log
+probe-*.txt
+compare-*.txt
+*.dmp
+
+# Secrets, certificates and keys
+.env
+.env.*
+*.pfx
+*.p12
+*.cer
+*.crt
+*.pem
+*.key
+
+# Personal settings and agent worktrees
+/.claude/settings.local.json
+/.claude/worktrees/
+/CLAUDE.local.md
+/graphify-out/
+/.vscode/
+*.code-workspace
+
+# USB captures can contain keystrokes and other devices' traffic
+/captures/
