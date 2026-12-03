@@ -19,6 +19,8 @@ pub struct Device {
     index: u8,
     protocol: (u8, u8),
     name: String,
+    /// DEVICE_NAME getDeviceType, when the device has that feature.
+    kind: Option<u8>,
     /// (feature ID, type flags) by feature index.
     features: Vec<(u16, u8)>,
     capabilities: Capabilities,
@@ -46,6 +48,7 @@ impl Device {
             index,
             protocol: (v[0], v[1]),
             name: String::new(),
+            kind: None,
             features,
             capabilities: Capabilities {
                 dpi: None,
@@ -58,6 +61,7 @@ impl Device {
             sector_size: OnceCell::new(),
         };
         dev.name = dev.read_name().await?;
+        dev.kind = dev.read_kind().await?;
         dev.capabilities = dev.read_capabilities().await?;
         Ok(dev)
     }
@@ -149,6 +153,19 @@ impl Device {
             name.extend_from_slice(&p[..(len - name.len()).min(16)]);
         }
         Ok(String::from_utf8_lossy(&name).into_owned())
+    }
+
+    /// DEVICE_NAME getDeviceType: 0 keyboard, 1 remote, 2 numpad, 3 mouse, 4 trackpad, 5 trackball, …
+    async fn read_kind(&self) -> Result<Option<u8>, HidppError> {
+        if !self.has(DEVICE_NAME) {
+            return Ok(None);
+        }
+        Ok(Some(self.call(DEVICE_NAME, 2, &[]).await?[0]))
+    }
+
+    /// A mouse, trackpad or trackball. False for keyboards and for devices that don't say.
+    pub fn is_pointer(&self) -> bool {
+        matches!(self.kind, Some(3..=5))
     }
 
     async fn read_capabilities(&self) -> Result<Capabilities, HidppError> {
@@ -354,6 +371,19 @@ mod tests {
     use crate::fixtures::{
         SECTOR1, directory, hex, open_g502, profiles_descr, reply, sector_reads,
     };
+
+    #[tokio::test]
+    async fn device_type_decides_pointer() {
+        assert!(open_g502(vec![]).await.0.is_pointer());
+        let (l, s, w, _ctl) = crate::fixtures::g502_as(crate::fixtures::KEYBOARD, vec![]);
+        let keyboard = Device::open(
+            Arc::new(Connection::spawn(l, s, w)),
+            crate::fixtures::DEVICE,
+        )
+        .await
+        .unwrap();
+        assert!(!keyboard.is_pointer());
+    }
 
     fn refused<T>(r: Result<T, HidppError>) -> bool {
         matches!(r, Err(HidppError::Refused(_)))

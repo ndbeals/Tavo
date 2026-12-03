@@ -42,8 +42,9 @@ const BATTERY_POLL: Duration = Duration::from_secs(5 * 60);
 /// a second mouse is supported.
 const RECEIVERS: [(u16, &str); 1] = [(0xC539, "g502_wireless")];
 
-/// shortcut: only known receivers; wired mice and other receivers need a device-type check (HID++ 0x0005)
-/// before any mode change — add when supporting more mice
+/// Index of a device plugged in by cable (it answers for itself, not through a receiver).
+const WIRED: u8 = 0xFF;
+
 fn known_receiver(pid: u16) -> bool {
     RECEIVERS.iter().any(|r| r.0 == pid)
 }
@@ -52,7 +53,7 @@ fn known_receiver(pid: u16) -> bool {
 pub trait Opener: Send + Sync {
     /// File names of the running processes.
     fn processes(&self) -> Vec<String>;
-    /// Opens every known receiver present (see `known_receiver`): (product ID, connection).
+    /// Opens every Logitech HID++ receiver or wired device present: (product ID, connection).
     fn open_receivers(&self) -> BoxFuture<'_, Vec<(u16, Arc<Connection>)>>;
     /// One item each time a HID device arrives or leaves.
     fn changes(&self) -> BoxStream<'static, ()>;
@@ -305,22 +306,41 @@ impl Inner {
         }
     }
 
-    /// Opens the devices behind a receiver (indexes 1-6).
+    /// Opens the wired device itself, or the devices behind a receiver (indexes 1-6). Only mice, trackpads
+    /// and trackballs are kept; anything else (a keyboard, say) is closed without a mode change.
     /// shortcut: a receiver with nothing awake on it is closed again, so a mouse that wakes later shows up
     /// at the next HID change or when a client finds no devices (`get`/`list` ask for a rescan); listen
     /// for the receiver's device-arrival reports if that bites.
     async fn probe(&self, pid: u16, conn: Arc<Connection>) {
-        let mut opened = Vec::new();
-        for index in 1..=6 {
-            let device = match Device::open(conn.clone(), index).await {
-                Ok(device) => device,
-                Err(error) => {
-                    debug!(pid, index, %error, "no device");
-                    continue;
+        // a receiver doesn't answer HID++ 2.0 at the wired index, so a failure there means "try the slots"
+        let wired = match known_receiver(pid) {
+            true => None,
+            false => Device::open(conn.clone(), WIRED).await.ok(),
+        };
+        let mut found = Vec::new();
+        match wired {
+            Some(device) => found.push((WIRED, device)),
+            None => {
+                for index in 1..=6 {
+                    match Device::open(conn.clone(), index).await {
+                        Ok(device) => found.push((index, device)),
+                        Err(error) => debug!(pid, index, %error, "no device"),
+                    }
                 }
-            };
+            }
+        }
+        let mut opened = Vec::new();
+        for (index, device) in found {
+            if !device.is_pointer() {
+                debug!(pid, index, "not a mouse; left alone");
+                continue;
+            }
             let id = DeviceId::new(LOGITECH, pid, index);
-            let info = device.info(id.clone(), Link::Receiver { pid, index });
+            let link = match index {
+                WIRED => Link::Wired,
+                _ => Link::Receiver { pid, index },
+            };
+            let info = device.info(id.clone(), link);
             // left in host mode by a crash or a killed daemon
             if info.capabilities.onboard_profiles
                 && device.mode().await == Ok(Mode::Host)
@@ -515,7 +535,6 @@ impl Opener for HidOpener {
                     d.vendor_id == LOGITECH
                         && d.usage_page == HIDPP_PAGE
                         && d.usage_id == HIDPP_LONG
-                        && known_receiver(d.product_id)
                 })
                 .map(|d| d.product_id)
                 .collect();
@@ -582,14 +601,15 @@ pub(crate) mod testing {
         DeviceId::new(LOGITECH, PID, 1)
     }
 
-    /// Receiver C539 with the G502 fixture in slot 1, found in `mode` (1 onboard, 2 host, which the
-    /// manager answers with setOnboardMode 1), slots 2-6 empty, then `more`.
+    /// Receiver C539 with the G502 fixture in slot 1, slots 2-6 empty, the mouse found in `mode` (1 onboard,
+    /// 2 host, which the manager answers with setOnboardMode 1), then `more`.
     pub fn g502_opener(mode: u8, more: Vec<Exchange>) -> (Arc<FakeOpener>, FakeControl) {
-        let mut script = vec![reply(0x09, 2, &[], &[mode])];
+        // every slot is asked before any device's mode is checked
+        let mut script: Vec<Exchange> = (2..=6).map(empty_slot).collect();
+        script.push(reply(0x09, 2, &[], &[mode]));
         if mode == 2 {
             script.push(reply(0x09, 1, &[1], &[]));
         }
-        script.extend((2..=6).map(empty_slot));
         script.extend(more);
         let (long, short, write, ctl) = g502_then(script);
         let opener = FakeOpener::default();
@@ -599,7 +619,7 @@ pub(crate) mod testing {
     }
 
     /// The receiver's answer for an empty slot: a short "device offline" error.
-    fn empty_slot(index: u8) -> Exchange {
+    pub fn empty_slot(index: u8) -> Exchange {
         let ping = frame::request(index, 0, 1, &[0, 0, 0x5A]);
         let offline = vec![0x10, index, 0x8F, 0x00, 0x1B, 0x09, 0x00];
         (ping[..7].to_vec(), vec![(Collection::Short, offline)])
@@ -665,10 +685,32 @@ mod tests {
         assert!(list.ghub_running && list.devices.is_empty());
     }
 
-    #[test]
-    fn only_known_receivers_are_opened() {
-        assert!(known_receiver(0xC539));
-        assert!(!known_receiver(0xC33C)); // a wired G keyboard
+    #[tokio::test(start_paused = true)]
+    async fn keyboard_is_left_alone() {
+        // a keyboard in host mode on the receiver: never mode-switched, never listed
+        let (long, short, write, ctl) = tavo_hidpp::fixtures::g502_as(
+            tavo_hidpp::fixtures::KEYBOARD,
+            (2..=6).map(empty_slot).collect(),
+        );
+        let opener = FakeOpener::default();
+        let conn = Arc::new(Connection::spawn(long, short, write));
+        opener.receivers.lock().unwrap().push((PID, conn));
+        let (manager, _rx, _dir) = start(Arc::new(opener));
+        let last_slot = frame::request(6, 0, 1, &[0, 0, 0x5A]).to_vec();
+        let probed = async {
+            while !ctl.writes().contains(&last_slot) {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(30), probed)
+            .await
+            .expect("slots probed");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        assert!(manager.list().devices.is_empty());
+        assert!(
+            ctl.writes().iter().all(|w| w[2] != 0x09),
+            "touched onboard profiles"
+        );
     }
 
     #[tokio::test(start_paused = true)]

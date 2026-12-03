@@ -26,7 +26,10 @@ pub enum Reply {
 /// The reply to `req` in `frame`, or None for anything else (notifications, other programs' replies).
 pub fn match_reply(req: &[u8; 20], frame: &[u8]) -> Option<Reply> {
     if frame.len() >= 7 && frame[0] == SHORT {
-        return (frame[1] == req[1] && frame[2] == 0x8F && frame[3] == req[2] && frame[4] == req[3])
+        return (frame[1] == req[1]
+            && frame[2] == 0x8F
+            && frame[3] == req[2]
+            && frame[4] == req[3])
             .then(|| Reply::Offline(frame[5]));
     }
     if frame.len() < 20 || frame[0] != LONG || frame[1] != req[1] {
@@ -116,7 +119,10 @@ mod tests {
     fn notification_detected() {
         let f = padded(&[0x11, 0x01, 0x0A, 0x00, 0x00, 0x40]);
         let n = as_notification(&f).unwrap();
-        assert_eq!((n.device, n.feature_index, n.event, n.payload[1]), (1, 0x0A, 0, 0x40));
+        assert_eq!(
+            (n.device, n.feature_index, n.event, n.payload[1]),
+            (1, 0x0A, 0, 0x40)
+        );
         assert_eq!(as_notification(&padded(&[0x11, 0x01, 0x0A, 0x0B])), None);
     }
 }
