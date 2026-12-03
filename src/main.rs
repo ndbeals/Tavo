@@ -228,6 +228,47 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 
     if let Some(cmd) = args.first()
+        && cmd == "led"
+    {
+        // COLOR_LED_EFFECTS (0x8070), function numbers from libratbag. Read-only part.
+        let idx = feature(&d, 0x8070)?;
+        if let [_, zone, color] = args.as_slice() {
+            let zone: u8 = zone.parse().map_err(|_| "zone must be a number (0 = primary, 1 = logo)")?;
+            let (want, rgb) = match color.as_str() {
+                "off" => (0x0000, [0, 0, 0]),
+                hex if hex.len() == 6 => {
+                    let v = u32::from_str_radix(hex, 16).map_err(|_| "color must be RRGGBB hex or 'off'")?;
+                    (0x0001, [(v >> 16) as u8, (v >> 8) as u8, v as u8])
+                }
+                _ => return Err("color must be RRGGBB hex or 'off'".into()),
+            };
+            // setZoneEffect takes the effect's index in this zone's list, not its ID (G HUB capture 002)
+            let count = call(&d, idx, 1, &[zone])?[3];
+            let effect = (0..count)
+                .find(|&e| call(&d, idx, 2, &[zone, e]).is_ok_and(|p| u16::from_be_bytes([p[2], p[3]]) == want))
+                .ok_or("zone has no such effect")?;
+            // [zone][effect index][r][g][b][02 as G HUB sends] ... byte 12 = 0: RAM only, no flash (libratbag sends 1)
+            call(&d, idx, 3, &[zone, effect, rgb[0], rgb[1], rgb[2], 0x02])?;
+            println!("zone {zone}: {color}");
+            return Ok(());
+        }
+        let info = call(&d, idx, 0, &[])?; // getInfo
+        println!("zones: {}, ext caps 0x{:02X}", info[0], info[1]);
+        for zone in 0..info[0] {
+            let z = call(&d, idx, 1, &[zone])?; // getZoneInfo
+            let loc = u16::from_be_bytes([z[1], z[2]]);
+            println!("zone {zone}: location {loc} ({}), {} effects, persistency caps 0x{:02X}",
+                ["undefined", "primary", "logo"].get(loc as usize).unwrap_or(&"?"), z[3], z[4]);
+            for e in 0..z[3] {
+                let p = call(&d, idx, 2, &[zone, e])?; // getZoneEffectInfo
+                println!("  effect index {e}: id 0x{:04X}, caps 0x{:04X}, period {}",
+                    u16::from_be_bytes([p[2], p[3]]), u16::from_be_bytes([p[4], p[5]]), u16::from_be_bytes([p[6], p[7]]));
+            }
+        }
+        return Ok(());
+    }
+
+    if let Some(cmd) = args.first()
         && cmd == "battery"
     {
         let p = call(&d, feature(&d, 0x1001)?, 0, &[])?; // BATTERY_VOLTAGE.getBatteryInfo

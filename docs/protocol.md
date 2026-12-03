@@ -41,6 +41,24 @@ Source: `captures/002-ghub-startup.pcapng`. Function numbers match libratbag's `
 After switching to host mode G HUB immediately sends setReportRate(`02`), then sets DPI and LEDs.
 With G HUB quit, the mouse is back in onboard mode (1000 Hz, 800 DPI from its saved profile).
 
+## COLOR_LED_EFFECTS (0x8070 v4, index 0x07)
+
+Sources: `captures/002-ghub-startup.pcapng` (discovery), `captures/005-led-fixed-red.pcapng` (G HUB set primary → cyan, yellow, red). Function numbers from libratbag.
+
+| Function | Params | Reply / meaning | Confidence |
+|---|---|---|---|
+| 0 getInfo | | `02 00 03 00 04`: byte 0 = 2 zones | Observed |
+| 1 getZoneInfo | `[zone]` | `[zone] [location u16 BE] [effect count]`: zone 0 = primary (1), zone 1 = logo (2), 4 effects each | Observed, matches libratbag |
+| 2 getZoneEffectInfo | `[zone] [index]` | `[zone] [index] [effect id u16 BE] [caps u16] [period u16]`. Both zones: 0 = off (id 0), 1 = fixed (id 1), 2 = cycle (id 3), 3 = breathing (id 0x0A) | Observed |
+| 3 setZoneEffect | `[zone] [effect index] [10 effect bytes] [persist]` | Takes the effect's **index**, not its ID (cycle = id 3 but sent as `02`). G HUB sends persist byte (param 12) = `00`, RAM only. libratbag sends `01` (RAM + flash) | Confirmed in captures. Replayed from Rust in onboard mode: `led 0 00ff00` (primary green), `led 1 0000ff` (logo blue) |
+| D | `[zone] [?] [?]` | Sent every 4–16 s while idle, alternating zones. Probably effect sync | Guess |
+
+Effect bytes:
+- Fixed: `[r] [g] [b] [02]`. G HUB red = `11 01 07 3e 00 01 ff 00 00 02`. Meaning of `02` unknown (libratbag calls this byte "effect")
+- Cycle: `[00×5] [period ms u16 BE] [intensity %]`. G HUB startup: primary 16000 ms / 40%, logo 8000 ms / 10%
+
+Event 0 (sw_id 0, from the mouse): `[zone] [u16]` every few seconds, e.g. `01 0f 9e`. Probably the cycle position, answered by function D.
+
 ## BATTERY_VOLTAGE (0x1001, index 0x06)
 
 | Function | Params | Reply | Confidence |
