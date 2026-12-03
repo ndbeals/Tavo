@@ -130,6 +130,14 @@ impl Device {
             .any(|&(id, flags)| id == feature && flags & HIDDEN_OR_ENGINEERING == 0)
     }
 
+    /// Where `feature` sits in this device's table, to match its notifications.
+    pub fn feature_index(&self, feature: u16) -> Option<u8> {
+        self.features
+            .iter()
+            .position(|f| f.0 == feature)
+            .map(|i| i as u8)
+    }
+
     async fn read_name(&self) -> Result<String, HidppError> {
         if !self.has(DEVICE_NAME) {
             return Ok(String::new());

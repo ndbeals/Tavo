@@ -1,0 +1,41 @@
+[package]
+name = "tavo-daemon"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "tavod"
+path = "src/main.rs"
+
+[dependencies]
+tavo-core.workspace = true
+tavo-hidpp.workspace = true
+tavo-ipc.workspace = true
+async-hid.workspace = true
+futures-lite.workspace = true
+jsonrpsee = { workspace = true, features = ["macros", "server-core"] }
+serde_json.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "signal", "sync", "time"] }
+tokio-util.workspace = true
+tracing.workspace = true
+tracing-subscriber = { workspace = true, features = ["env-filter", "fmt", "registry"] }
+tracing-appender.workspace = true
+thiserror.workspace = true
+usage-rs.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_System_Console",
+    "Win32_System_Diagnostics_ToolHelp",
+] }
+
+[dev-dependencies]
+tavo-hidpp = { workspace = true, features = ["fake"] }
+tokio = { workspace = true, features = ["test-util", "process"] }
+tempfile.workspace = true

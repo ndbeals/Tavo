@@ -1,0 +1,250 @@
+//! `tavod`: the headless daemon that owns the mouse.
+//!
+//! `tavod [--instance <name>] [--no-hid] [--log-level <filter>]`. Exits 0 after a clean shutdown,
+//! `EXIT_ALREADY_RUNNING` (3) when the instance lock is held, 1 on startup errors.
+
+// No console window when started detached; a terminal's console is attached in main instead.
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
+mod args;
+mod battery_log;
+#[cfg(windows)]
+mod console_win;
+mod devices;
+mod ghub;
+mod logging;
+#[cfg(windows)]
+mod procs_win;
+mod rpc;
+
+use std::process::ExitCode;
+use std::sync::Arc;
+use std::time::Duration;
+
+use tavo_hidpp::battery_curve::find_ghub_curve;
+use tavo_ipc::lifecycle::{EXIT_ALREADY_RUNNING, STOP_TIMEOUT};
+use tavo_ipc::lock::{self, LockError};
+use tavo_ipc::{Instance, Paths, transport};
+use tokio::sync::broadcast;
+use tokio_util::sync::CancellationToken;
+use tracing::{error, info, warn};
+
+use crate::args::DaemonArgs;
+use crate::devices::{DeviceManager, HidOpener, NoDevices, Opener};
+use crate::rpc::DaemonRpc;
+
+/// How long stopping may take in all: IPC connections, then the devices.
+const SHUTDOWN_BUDGET: Duration = Duration::from_secs(4);
+/// The part of [`SHUTDOWN_BUDGET`] IPC connections get to close.
+const IPC_SHUTDOWN: Duration = Duration::from_millis(1500);
+/// How long leftover runtime tasks (e.g. a blocking HID call) may delay the exit.
+const RUNTIME_SHUTDOWN: Duration = Duration::from_secs(1);
+/// Events waiting for their slowest subscriber.
+const EVENT_CAPACITY: usize = 256;
+
+// The daemon must be gone before `tavo daemon stop` gives up waiting.
+const _: () =
+    assert!(SHUTDOWN_BUDGET.as_millis() + RUNTIME_SHUTDOWN.as_millis() < STOP_TIMEOUT.as_millis());
+// The devices get time after the IPC server.
+const _: () = assert!(IPC_SHUTDOWN.as_millis() < SHUTDOWN_BUDGET.as_millis());
+
+fn main() -> ExitCode {
+    #[cfg(windows)]
+    console_win::attach_parent_console();
+    let args = DaemonArgs::parse();
+
+    let instance = match args.instance.as_deref() {
+        Some(name) => Instance::new(name),
+        None => Instance::from_env(),
+    };
+    let instance = match instance {
+        Ok(instance) => instance,
+        Err(e) => return startup_error(e),
+    };
+    let paths = match Paths::for_instance(&instance) {
+        Ok(paths) => paths,
+        Err(e) => return startup_error(format!("could not create the instance directory: {e}")),
+    };
+    let lock = match lock::acquire(&paths) {
+        Ok(lock) => lock,
+        Err(LockError::AlreadyRunning { pid }) => {
+            let pid = pid.map_or_else(|| "unknown".to_owned(), |p| p.to_string());
+            eprintln!("tavod is already running (pid {pid})");
+            return ExitCode::from(EXIT_ALREADY_RUNNING as u8);
+        }
+        Err(e) => return startup_error(format!("could not take the instance lock: {e}")),
+    };
+    if let Err(e) = logging::init(&paths.log_dir, args.log_level.as_deref()) {
+        return startup_error(e);
+    }
+
+    let runtime = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(e) => {
+            error!(error = %e, "could not start the async runtime");
+            return ExitCode::FAILURE;
+        }
+    };
+    let code = match runtime.block_on(run(
+        &instance,
+        args.no_hid,
+        CancellationToken::new(),
+        &paths,
+    )) {
+        Ok(()) => {
+            info!("tavod stopped");
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            error!("startup failed: {e}");
+            // Also straight to stderr: the log filter may hide this crate's target.
+            eprintln!("tavod: startup failed: {e}");
+            ExitCode::FAILURE
+        }
+    };
+    // Bounded: a blocking HID call still in flight must not keep the process alive.
+    runtime.shutdown_timeout(RUNTIME_SHUTDOWN);
+    drop(lock);
+    code
+}
+
+/// Reports an error from before logging is up and returns the startup-failure exit code.
+fn startup_error(e: impl std::fmt::Display) -> ExitCode {
+    eprintln!("tavod: {e}");
+    ExitCode::FAILURE
+}
+
+/// Serves the instance until `shutdown` is cancelled (`daemon.shutdown`) or an OS signal arrives
+/// (Ctrl+C, console close), then shuts down in order.
+async fn run(
+    instance: &Instance,
+    no_hid: bool,
+    shutdown: CancellationToken,
+    paths: &Paths,
+) -> Result<(), String> {
+    let listener =
+        transport::bind(instance).map_err(|e| format!("could not bind the IPC endpoint: {e}"))?;
+    // Only the default instance opens devices: others are for development and tests.
+    let hid = !no_hid && instance.is_default();
+    let opener: Arc<dyn Opener> = if hid {
+        Arc::new(HidOpener::default())
+    } else {
+        Arc::new(NoDevices)
+    };
+    let events = broadcast::channel(EVENT_CAPACITY).0;
+    let devices = DeviceManager::start(opener, events, paths, find_ghub_curve);
+    let module = rpc::module(DaemonRpc::new(devices.clone(), shutdown.clone()));
+    let server = tokio::spawn(transport::serve(listener, module, shutdown.clone()));
+    info!(
+        instance = instance.name(),
+        pid = std::process::id(),
+        hid,
+        "tavod started"
+    );
+
+    tokio::select! {
+        () = shutdown.cancelled() => info!("shutdown requested, shutting down"),
+        () = os_signal() => {}
+    }
+
+    shutdown.cancel();
+    stop_in_order(server, devices.shutdown(), STOP_LIMITS).await;
+    Ok(())
+}
+
+/// Resolves on Ctrl+C or, on Windows, when the attached console window is closed (Windows
+/// then allows a few seconds to clean up). Logs which one.
+async fn os_signal() {
+    let ctrl_c = async {
+        match tokio::signal::ctrl_c().await {
+            Ok(()) => info!("ctrl-c received, shutting down"),
+            Err(e) => {
+                warn!(error = %e, "cannot listen for ctrl-c");
+                std::future::pending::<()>().await;
+            }
+        }
+    };
+    #[cfg(windows)]
+    let console_closed = async {
+        match tokio::signal::windows::ctrl_close() {
+            Ok(mut close) => {
+                close.recv().await;
+                info!("console closed, shutting down");
+            }
+            Err(e) => {
+                warn!(error = %e, "cannot listen for the console closing");
+                std::future::pending::<()>().await;
+            }
+        }
+    };
+    #[cfg(not(windows))]
+    let console_closed = std::future::pending::<()>();
+    tokio::select! {
+        () = ctrl_c => {}
+        () = console_closed => {}
+    }
+}
+
+/// How long each stage of stopping may take, counted from when stopping starts.
+#[derive(Clone, Copy)]
+struct StopLimits {
+    /// The IPC server's connections.
+    ipc: Duration,
+    /// Everything.
+    total: Duration,
+}
+
+const STOP_LIMITS: StopLimits = StopLimits {
+    ipc: IPC_SHUTDOWN,
+    total: SHUTDOWN_BUDGET,
+};
+
+/// Stops the IPC server, then the devices (spy off, onboard mode). Each is bounded so the whole stop
+/// stays within [`SHUTDOWN_BUDGET`]: a wedged connection or device is logged and abandoned, never
+/// waited on forever (the daemon would keep its lock with the pipe already gone).
+async fn stop_in_order<S, D>(server: S, devices: D, limits: StopLimits)
+where
+    S: Future<Output = Result<(), tokio::task::JoinError>>,
+    D: Future<Output = ()>,
+{
+    let start = tokio::time::Instant::now();
+    match tokio::time::timeout_at(start + limits.ipc, server).await {
+        Ok(Ok(())) => {}
+        Ok(Err(e)) => error!(error = %e, "IPC server task failed"),
+        Err(_) => warn!(
+            "IPC connections did not close within {:?}; exiting anyway",
+            limits.ipc
+        ),
+    }
+    if tokio::time::timeout_at(start + limits.total, devices)
+        .await
+        .is_err()
+    {
+        warn!("the devices did not shut down in time; exiting anyway");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::future::pending;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    /// A hung IPC server still leaves the devices their turn, and a hung device still ends the
+    /// stop within the budget.
+    #[tokio::test(start_paused = true)]
+    async fn stop_is_bounded_and_devices_get_their_turn() {
+        let start = tokio::time::Instant::now();
+        let reached = AtomicBool::new(false);
+        let devices = async {
+            reached.store(true, Ordering::SeqCst);
+            pending::<()>().await;
+        };
+        stop_in_order(pending(), devices, STOP_LIMITS).await;
+        assert!(reached.load(Ordering::SeqCst));
+        assert!(start.elapsed() <= SHUTDOWN_BUDGET, "{:?}", start.elapsed());
+    }
+}
