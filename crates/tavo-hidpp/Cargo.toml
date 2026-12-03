@@ -18,6 +18,9 @@ tokio = { workspace = true, features = ["rt", "sync", "time"] }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "sync", "time", "test-util"] }
+tempfile.workspace = true
+# Only the probe example uses hidapi.
+hidapi.workspace = true
 
 [lints]
 workspace = true

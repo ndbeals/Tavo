@@ -1,0 +1,458 @@
+//! One HID++ 2.0 device: its feature table, capabilities and the calls the daemon makes, behind the safety gates.
+
+use std::sync::Arc;
+
+use tavo_core::{
+    Battery, Capabilities, DeviceId, DeviceInfo, DpiCaps, Lighting, LightingEffect, LightingZone,
+    Link, Mode, OnboardProfile, ProfileSlot, ZoneLocation,
+};
+use tokio::sync::OnceCell;
+
+use crate::feature_ids::*;
+use crate::{Connection, HidppError, decode};
+
+/// Feature type flags 0x40 (hidden) and 0x20 (engineering): factory/test features, never called.
+const HIDDEN_OR_ENGINEERING: u8 = 0x60;
+
+pub struct Device {
+    conn: Arc<Connection>,
+    index: u8,
+    protocol: (u8, u8),
+    name: String,
+    /// (feature ID, type flags) by feature index.
+    features: Vec<(u16, u8)>,
+    capabilities: Capabilities,
+    sector_size: OnceCell<u16>,
+}
+
+impl Device {
+    /// Reads the protocol version, feature table, name and capabilities of the device at `index`.
+    pub async fn open(conn: Arc<Connection>, index: u8) -> Result<Device, HidppError> {
+        let v = conn.request(index, 0, 1, &[0, 0, 0x5A]).await?; // IRoot.getProtocolVersion
+        let fs = conn
+            .request(index, 0, 0, &FEATURE_SET.to_be_bytes())
+            .await?[0]; // IRoot.getFeature
+        if fs == 0 {
+            return Err(HidppError::NoFeature(FEATURE_SET));
+        }
+        let count = conn.request(index, fs, 0, &[]).await?[0]; // IFeatureSet.getCount, excludes ROOT
+        let mut features = vec![(ROOT, 0)];
+        for i in 1..=count {
+            let p = conn.request(index, fs, 1, &[i]).await?; // IFeatureSet.getFeatureID
+            features.push((u16::from_be_bytes([p[0], p[1]]), p[2]));
+        }
+        let mut dev = Device {
+            conn,
+            index,
+            protocol: (v[0], v[1]),
+            name: String::new(),
+            features,
+            capabilities: Capabilities {
+                dpi: None,
+                report_rates_hz: Vec::new(),
+                lighting: Vec::new(),
+                onboard_profiles: false,
+                buttons: None,
+                battery: false,
+            },
+            sector_size: OnceCell::new(),
+        };
+        dev.name = dev.read_name().await?;
+        dev.capabilities = dev.read_capabilities().await?;
+        Ok(dev)
+    }
+
+    pub fn info(&self, id: DeviceId, link: Link) -> DeviceInfo {
+        DeviceInfo {
+            id,
+            name: self.name.clone(),
+            link,
+            protocol: self.protocol,
+            capabilities: self.capabilities.clone(),
+        }
+    }
+
+    /// One request to `feature`. Refuses firmware-update features, hidden/engineering features, and anything
+    /// that writes flash (ONBOARD_PROFILES 6-8, persistent setZoneEffect): those go through `FlashWriter`.
+    pub async fn call(
+        &self,
+        feature: u16,
+        function: u8,
+        params: &[u8],
+    ) -> Result<[u8; 16], HidppError> {
+        if feature == ONBOARD_PROFILES && (6..=8).contains(&function) {
+            return Err(refused("flash writes go through FlashWriter"));
+        }
+        if feature == COLOR_LED_EFFECTS && function == 3 && params.get(12).is_some_and(|&b| b != 0)
+        {
+            return Err(refused("persistent lighting writes flash"));
+        }
+        self.call_unchecked(feature, function, params).await
+    }
+
+    /// `call` without the flash-write refusals; only for flash.rs.
+    pub(crate) async fn call_unchecked(
+        &self,
+        feature: u16,
+        function: u8,
+        params: &[u8],
+    ) -> Result<[u8; 16], HidppError> {
+        if function > 0x0F || params.len() > 16 {
+            return Err(refused(format!(
+                "function {function} with {} params",
+                params.len()
+            )));
+        }
+        if is_forbidden(feature) {
+            return Err(refused(format!(
+                "{feature:#06x} is a firmware-update feature"
+            )));
+        }
+        let index = self
+            .features
+            .iter()
+            .position(|f| f.0 == feature)
+            .ok_or(HidppError::NoFeature(feature))?;
+        if self.features[index].1 & HIDDEN_OR_ENGINEERING != 0 {
+            return Err(refused(format!(
+                "{feature:#06x} is a hidden or engineering feature"
+            )));
+        }
+        self.conn
+            .request(self.index, index as u8, function, params)
+            .await
+    }
+
+    /// The device has `feature` and it isn't hidden or engineering.
+    fn has(&self, feature: u16) -> bool {
+        self.features
+            .iter()
+            .any(|&(id, flags)| id == feature && flags & HIDDEN_OR_ENGINEERING == 0)
+    }
+
+    async fn read_name(&self) -> Result<String, HidppError> {
+        if !self.has(DEVICE_NAME) {
+            return Ok(String::new());
+        }
+        let len = self.call(DEVICE_NAME, 0, &[]).await?[0] as usize; // getDeviceNameCount
+        let mut name = Vec::with_capacity(len);
+        while name.len() < len {
+            let p = self.call(DEVICE_NAME, 1, &[name.len() as u8]).await?; // getDeviceName(offset)
+            name.extend_from_slice(&p[..(len - name.len()).min(16)]);
+        }
+        Ok(String::from_utf8_lossy(&name).into_owned())
+    }
+
+    async fn read_capabilities(&self) -> Result<Capabilities, HidppError> {
+        let dpi = if self.has(ADJUSTABLE_DPI) {
+            let p = self.call(ADJUSTABLE_DPI, 1, &[0]).await?; // getSensorDpiList, sensor 0
+            let words: Vec<u16> = p[1..15]
+                .chunks(2)
+                .map(|c| u16::from_be_bytes([c[0], c[1]]))
+                .collect();
+            Some(DpiCaps {
+                values: decode::dpi_list(&words),
+            })
+        } else {
+            None
+        };
+        let report_rates_hz = if self.has(REPORT_RATE) {
+            decode::report_rates_hz(self.call(REPORT_RATE, 0, &[]).await?[0]) // getReportRateList
+        } else {
+            Vec::new()
+        };
+        let mut lighting = Vec::new();
+        if self.has(COLOR_LED_EFFECTS) {
+            let zones = self.call(COLOR_LED_EFFECTS, 0, &[]).await?[0]; // getInfo
+            for zone in 0..zones {
+                let z = self.call(COLOR_LED_EFFECTS, 1, &[zone]).await?; // getZoneInfo
+                let mut effects = Vec::new();
+                for i in 0..z[3] {
+                    let e = self.call(COLOR_LED_EFFECTS, 2, &[zone, i]).await?; // getZoneEffectInfo
+                    effects.push(match u16::from_be_bytes([e[2], e[3]]) {
+                        0x00 => LightingEffect::Off,
+                        0x01 => LightingEffect::Fixed,
+                        0x03 => LightingEffect::Cycle,
+                        0x0A => LightingEffect::Breathing,
+                        id => LightingEffect::Other(id),
+                    });
+                }
+                let location = match u16::from_be_bytes([z[1], z[2]]) {
+                    1 => ZoneLocation::Primary,
+                    2 => ZoneLocation::Logo,
+                    l => ZoneLocation::Other(l),
+                };
+                lighting.push(LightingZone {
+                    index: zone,
+                    location,
+                    effects,
+                });
+            }
+        }
+        let buttons = if self.has(MOUSE_BUTTON_SPY) {
+            Some(self.call(MOUSE_BUTTON_SPY, 0, &[]).await?[0]) // button count
+        } else {
+            None
+        };
+        Ok(Capabilities {
+            dpi,
+            report_rates_hz,
+            lighting,
+            onboard_profiles: self.has(ONBOARD_PROFILES),
+            buttons,
+            battery: self.has(BATTERY_VOLTAGE),
+        })
+    }
+
+    pub async fn dpi(&self) -> Result<u16, HidppError> {
+        let p = self.call(ADJUSTABLE_DPI, 2, &[0]).await?; // getSensorDpi, sensor 0
+        Ok(u16::from_be_bytes([p[1], p[2]]))
+    }
+
+    /// RAM only, works in onboard mode. Returns the value read back.
+    pub async fn set_dpi(&self, dpi: u16) -> Result<u16, HidppError> {
+        let [hi, lo] = dpi.to_be_bytes();
+        self.call(ADJUSTABLE_DPI, 3, &[0, hi, lo]).await?; // setSensorDpi
+        self.dpi().await
+    }
+
+    pub async fn report_rate_hz(&self) -> Result<u16, HidppError> {
+        let p = self.call(REPORT_RATE, 1, &[]).await?; // getReportRate, interval in ms
+        Ok(1000 / p[0].max(1) as u16)
+    }
+
+    /// Needs host mode (the mouse rejects it in onboard mode); doesn't switch. Returns the value read back.
+    pub async fn set_report_rate(&self, hz: u16) -> Result<u16, HidppError> {
+        if !self.capabilities.report_rates_hz.contains(&hz) {
+            return Err(refused(format!(
+                "{hz} Hz not in {:?}",
+                self.capabilities.report_rates_hz
+            )));
+        }
+        self.call(REPORT_RATE, 2, &[(1000 / hz) as u8]).await?; // setReportRate(ms)
+        self.report_rate_hz().await
+    }
+
+    pub async fn mode(&self) -> Result<Mode, HidppError> {
+        match self.call(ONBOARD_PROFILES, 2, &[]).await?[0] {
+            // getOnboardMode
+            1 => Ok(Mode::Onboard),
+            2 => Ok(Mode::Host),
+            m => Err(HidppError::Io(format!("unknown onboard mode {m}"))),
+        }
+    }
+
+    /// setOnboardMode: a mode switch, not a flash write.
+    pub async fn set_mode(&self, mode: Mode) -> Result<(), HidppError> {
+        let m = match mode {
+            Mode::Onboard => 1,
+            Mode::Host => 2,
+        };
+        self.call(ONBOARD_PROFILES, 1, &[m]).await.map(drop)
+    }
+
+    /// setZoneEffect takes the effect's index in the zone's list, not its ID.
+    pub async fn set_lighting(&self, zone: u8, lighting: Lighting) -> Result<(), HidppError> {
+        let (want, [r, g, b]) = match lighting {
+            Lighting::Off => (LightingEffect::Off, [0; 3]),
+            Lighting::Fixed { rgb } => (LightingEffect::Fixed, rgb),
+        };
+        let effect = self
+            .capabilities
+            .lighting
+            .iter()
+            .find(|z| z.index == zone)
+            .and_then(|z| z.effects.iter().position(|e| *e == want))
+            .ok_or_else(|| refused(format!("zone {zone} has no {want:?} effect")))?;
+        // [zone][effect index][r][g][b][02 as G HUB sends]; byte 12 (persist) stays 0: RAM only, no flash
+        self.call(COLOR_LED_EFFECTS, 3, &[zone, effect as u8, r, g, b, 0x02])
+            .await
+            .map(drop)
+    }
+
+    /// `percent` is always None: the daemon fills it from a curve.
+    pub async fn battery(&self) -> Result<Battery, HidppError> {
+        Ok(decode::battery(&self.call(BATTERY_VOLTAGE, 0, &[]).await?)) // getBatteryInfo
+    }
+
+    /// Sector 0: 4 bytes per profile, `[sector u16][enabled][FF]`, until FF.
+    pub async fn profile_directory(&self) -> Result<Vec<ProfileSlot>, HidppError> {
+        let dir = self.read_sector(0).await?;
+        Ok(dir
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .take_while(|e| e[0] != 0xFF)
+            .map(|&[s0, s1, enabled, _]| ProfileSlot {
+                sector: u16::from_be_bytes([s0, s1]),
+                enabled: enabled == 1,
+            })
+            .collect())
+    }
+
+    /// From getProfilesDescr, read once.
+    pub(crate) async fn sector_size(&self) -> Result<u16, HidppError> {
+        let size = self.sector_size.get_or_try_init(|| async {
+            let p = self.call(ONBOARD_PROFILES, 0, &[]).await?; // getProfilesDescr
+            match u16::from_be_bytes([p[7], p[8]]) {
+                // a profile's fields reach byte 208, then the CRC
+                n if n >= 210 => Ok(n),
+                n => Err(HidppError::Io(format!("unexpected flash sector size {n}"))),
+            }
+        });
+        size.await.copied()
+    }
+
+    /// memoryRead (read-only), 16 bytes per call. The mouse rejects offsets past size-16, so the last read
+    /// starts there (as G HUB and libratbag do).
+    pub async fn read_sector(&self, sector: u16) -> Result<Vec<u8>, HidppError> {
+        let size = self.sector_size().await?;
+        let [s0, s1] = sector.to_be_bytes();
+        let mut data = vec![0; size as usize];
+        for offset in (0..size).step_by(16) {
+            let offset = offset.min(size - 16);
+            let [o0, o1] = offset.to_be_bytes();
+            let p = self.call(ONBOARD_PROFILES, 5, &[s0, s1, o0, o1]).await?;
+            data[offset as usize..][..16].copy_from_slice(&p);
+        }
+        Ok(data)
+    }
+
+    pub async fn onboard_profile(&self, sector: u16) -> Result<OnboardProfile, HidppError> {
+        Ok(decode::onboard_profile(
+            sector,
+            &self.read_sector(sector).await?,
+        ))
+    }
+
+    /// MOUSE_BUTTON_SPY start (fn 1) or stop (fn 2). Button reports arrive as notifications.
+    pub async fn spy(&self, enabled: bool) -> Result<(), HidppError> {
+        self.call(MOUSE_BUTTON_SPY, if enabled { 1 } else { 2 }, &[])
+            .await
+            .map(drop)
+    }
+}
+
+pub(crate) fn refused(why: impl Into<String>) -> HidppError {
+    HidppError::Refused(why.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use tavo_core::{ChargeStatus, DeviceId, LightingEffect, LightingZone, Link, ZoneLocation};
+
+    use super::*;
+    use crate::fixtures::{
+        SECTOR1, directory, hex, open_g502, profiles_descr, reply, sector_reads,
+    };
+
+    fn refused<T>(r: Result<T, HidppError>) -> bool {
+        matches!(r, Err(HidppError::Refused(_)))
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn opens_g502_capabilities() {
+        let (dev, _) = open_g502(vec![]).await;
+        let info = dev.info(
+            DeviceId::new(0x046D, 0xC539, 1),
+            Link::Receiver {
+                pid: 0xC539,
+                index: 1,
+            },
+        );
+        assert_eq!(
+            (info.name.as_str(), info.protocol),
+            ("G502 LIGHTSPEED", (4, 2))
+        );
+        let c = info.capabilities;
+        assert_eq!(c.report_rates_hz, [1000, 500, 250, 125]);
+        use LightingEffect::*;
+        let effects = vec![Off, Fixed, Cycle, Breathing];
+        let zone = |index, location| LightingZone {
+            index,
+            location,
+            effects: effects.clone(),
+        };
+        assert_eq!(
+            c.lighting,
+            [zone(0, ZoneLocation::Primary), zone(1, ZoneLocation::Logo)]
+        );
+        assert_eq!(c.buttons, Some(11));
+        assert!(c.onboard_profiles && c.battery);
+        let dpi = c.dpi.unwrap().values;
+        assert_eq!(
+            (dpi[..2].to_vec(), dpi.last()),
+            (vec![100, 150], Some(&25600))
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn refuses_dfu_and_engineering() {
+        let (dev, ctl) = open_g502(vec![]).await;
+        let before = ctl.writes().len();
+        assert!(refused(dev.call(0x00D0, 0, &[]).await)); // DFU, absent: refused, not NoFeature
+        assert!(refused(dev.call(0x1802, 0, &[]).await)); // flags 0x60
+        assert!(refused(dev.call(0x1E00, 0, &[]).await)); // flags 0x40
+        assert!(refused(dev.call(ONBOARD_PROFILES, 7, &[0; 16]).await));
+        assert!(refused(dev.call(ONBOARD_PROFILES, 0x16, &[]).await)); // would wrap to fn 6 in the frame
+        let mut persist = [0u8; 13];
+        persist[12] = 1;
+        assert!(refused(dev.call(COLOR_LED_EFFECTS, 3, &persist).await));
+        assert_eq!(
+            dev.call(0x2202, 0, &[]).await,
+            Err(HidppError::NoFeature(0x2202))
+        );
+        assert_eq!(ctl.writes().len(), before);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn lighting_never_persists() {
+        let (dev, ctl) = open_g502(vec![reply(0x07, 3, &[], &[])]).await;
+        dev.set_lighting(0, Lighting::Fixed { rgb: [255, 0, 0] })
+            .await
+            .unwrap();
+        let mut want = vec![0u8; 20];
+        want[..10].copy_from_slice(&hex("1101073b0001ff000002"));
+        assert_eq!(ctl.writes().last(), Some(&want));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn rate_outside_list_refused() {
+        let (dev, ctl) = open_g502(vec![]).await;
+        let before = ctl.writes().len();
+        assert!(refused(dev.set_report_rate(333).await));
+        assert_eq!(ctl.writes().len(), before);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn reads_settings_and_profiles() {
+        let mut more = vec![
+            reply(0x0C, 3, &[0, 0x06, 0x40], &[]),
+            reply(0x0C, 2, &[0], &[0, 0x06, 0x40]),
+            reply(0x0B, 1, &[], &[2]),
+            reply(0x09, 2, &[], &[1]),
+            reply(0x06, 0, &[], &hex("101e00")),
+            profiles_descr(),
+        ];
+        more.extend(sector_reads(0, &directory()));
+        more.extend(sector_reads(1, &hex(SECTOR1)));
+        let (dev, _) = open_g502(more).await;
+        assert_eq!(dev.set_dpi(1600).await, Ok(1600));
+        assert_eq!(dev.report_rate_hz().await, Ok(500));
+        assert_eq!(dev.mode().await, Ok(Mode::Onboard));
+        let b = dev.battery().await.unwrap();
+        assert_eq!(
+            (b.millivolts, b.status, b.percent),
+            (4126, ChargeStatus::Discharging, None)
+        );
+        let slots = dev.profile_directory().await.unwrap();
+        let slots: Vec<_> = slots.iter().map(|s| (s.sector, s.enabled)).collect();
+        assert_eq!(
+            slots,
+            [(1, true), (2, false), (3, false), (4, false), (5, false)]
+        );
+        let p = dev.onboard_profile(1).await.unwrap();
+        assert!(p.crc_ok);
+        assert_eq!(p.dpi_stages, [400, 1200, 2400, 2600, 2900]);
+    }
+}

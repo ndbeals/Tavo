@@ -27,7 +27,7 @@ pub fn binding(b: &[u8]) -> Binding {
     let target = || (u16::from_be_bytes([b[0] & 0x0F, b[1]]), arg);
     match b[0] {
         0x80 => match b[1] {
-            0x01 => Binding::MouseButton { n: arg.trailing_zeros() as u8 + 1 },
+            0x01 if arg != 0 => Binding::MouseButton { n: arg.trailing_zeros() as u8 + 1 },
             0x02 => Binding::Key { modifiers: b[2], key: b[3] },
             0x03 => Binding::Consumer { usage: arg },
             _ => Binding::Unknown { bytes },
@@ -92,17 +92,16 @@ pub fn report_rates_hz(flags: u8) -> Vec<u16> {
 
 /// ADJUSTABLE_DPI.getSensorDpiList words: values until 0; a word >= 0xE000 means "step (w & 0x1FFF)
 /// from the previous value up to the next value" (libratbag hidpp20_adjustable_dpi_get_sensors).
+/// The range end is always kept, even when the step doesn't land on it.
 pub fn dpi_list(words: &[u16]) -> Vec<u16> {
-    let mut out = Vec::new();
-    let mut it = words.iter().copied().take_while(|&w| w != 0);
+    let mut out: Vec<u16> = Vec::new();
+    let mut it = words.iter().copied().take_while(|&w| w != 0).peekable();
     while let Some(w) = it.next() {
-        if w >= 0xE000
-            && let (Some(&prev), Some(end)) = (out.last(), it.next())
-        {
-            let step = (w & 0x1FFF).max(1);
-            out.extend((prev + step..=end).step_by(step as usize));
-        } else {
+        if w < 0xE000 {
             out.push(w);
+        } else if let (Some(&prev), Some(&end)) = (out.last(), it.peek().filter(|&&e| e < 0xE000)) {
+            // the values between; `end` itself is pushed on the next turn
+            out.extend((prev..end).step_by((w & 0x1FFF).max(1) as usize).skip(1));
         }
     }
     out
@@ -125,13 +124,12 @@ pub fn battery(p: &[u8]) -> Battery {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fixtures::{SECTOR1, hex};
 
-    /// Sector 1 as G HUB wrote it in captures/003-onboard-profile-save.pcapng.
-    const SECTOR1: &str = "0204009001b0046009280a540bffffffff00ffffffffffffffffffffffffffff80010001800100028001000480010008800100108002006b900500008002006b000600009002000090010000ffffffffffffffffffffffffffffffffffffffff80010001800100028001000480010008800100108002006b900500008002006b000600029000000090000000ffffffffffffffffffffffffffffffffffffffff500052004f00460049004c0045005f004e0041004d0045005f00440045004600410055004c00540000000000000000000300000000001f400a00000300000000003e80280000ffffffffffffffffffffffffffffffffffffffffffff002ed0";
 
     #[test]
     fn profile_from_capture() {
-        let s: Vec<u8> = (0..SECTOR1.len()).step_by(2).map(|i| u8::from_str_radix(&SECTOR1[i..i + 2], 16).unwrap()).collect();
+        let s = hex(SECTOR1);
         assert_eq!(crc_ccitt(&s[..253]), 0x2ED0);
         assert_eq!(crc_ccitt(&[0xFF; 253]), 0xB92A); // the all-FF sector 6 in the same capture
         let p = onboard_profile(1, &s);
@@ -155,6 +153,8 @@ mod tests {
         assert_eq!(binding(&[0x10, 0x06, 0x00, 0x00]), Binding::StopMacro { sector: 6, offset: 0 });
         assert_eq!(binding(&[0x80, 0x02, 0x03, 0x06]), Binding::Key { modifiers: 3, key: 6 });
         assert_eq!(binding(&[0x80, 0x09, 0x00, 0x00]), Binding::Unknown { bytes: [0x80, 0x09, 0, 0] });
+        // a mouse-button binding with no button bit
+        assert_eq!(binding(&[0x80, 0x01, 0x00, 0x00]), Binding::Unknown { bytes: [0x80, 0x01, 0, 0] });
     }
 
     #[test]
@@ -167,6 +167,12 @@ mod tests {
     fn dpi_list_expands_ranges() {
         assert_eq!(dpi_list(&[100, 0xE000 | 50, 300, 0]), [100, 150, 200, 250, 300]);
         assert_eq!(dpi_list(&[400, 800, 0]), [400, 800]);
+        // the range end is kept even when the step doesn't land on it
+        assert_eq!(dpi_list(&[100, 0xE000 | 50, 275, 0]), [100, 150, 200, 250, 275]);
+        // a leading step word is neither a value nor a range start (stepping from 0xFFFF overflowed)
+        assert_eq!(dpi_list(&[0xFFFF, 400, 0xE000 | 50, 500, 0]), [400, 450, 500]);
+        // a step word with nothing before it is skipped, the value after it kept
+        assert_eq!(dpi_list(&[0xE000 | 50, 400, 800, 0]), [400, 800]);
     }
 
     #[test]

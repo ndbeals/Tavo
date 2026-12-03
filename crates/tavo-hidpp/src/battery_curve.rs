@@ -8,7 +8,8 @@ impl Curve {
     /// Rows of the `<discharge>` CDATA block: `index,volts,mWh` per line.
     pub fn parse_ghub_xml(xml: &str) -> Option<Curve> {
         let s = &xml[xml.find("<discharge")?..];
-        let s = &s[s.find("<![CDATA[")? + 9..s.find("]]>")?];
+        let s = &s[s.find("<![CDATA[")? + 9..];
+        let s = &s[..s.find("]]>")?];
         let rows: Vec<(f32, f32)> = s
             .lines()
             .filter_map(|l| {
@@ -56,5 +57,8 @@ mod tests {
         let xml = "<battery><charge><![CDATA[\n0,4.5,1\n]]></charge>\n<discharge><![CDATA[\n0,4.1,2.0\n1,3.9,60.0\nbad line\n2,3.6,100.0\n]]></discharge></battery>";
         assert_eq!(Curve::parse_ghub_xml(xml), Some(Curve(vec![(4.1, 2.0), (3.9, 60.0), (3.6, 100.0)])));
         assert_eq!(Curve::parse_ghub_xml("<battery/>"), None);
+        // markers missing or out of order: None, not a panic
+        assert_eq!(Curve::parse_ghub_xml("<discharge>]]><![CDATA[\n0,4.1,2.0\n"), None);
+        assert_eq!(Curve::parse_ghub_xml("<discharge>0,4.1,2.0]]>"), None);
     }
 }
