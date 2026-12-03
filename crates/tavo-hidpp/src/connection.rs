@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex as SyncMutex};
 use std::time::Duration;
 
 use tokio::sync::{Mutex, broadcast, mpsc, oneshot};
+use tokio::task::AbortHandle;
 
 use crate::HidppError;
 use crate::frame::{self, Notification, Reply};
@@ -45,6 +46,14 @@ pub struct Connection {
     turns: [Mutex<()>; 256],
     pending: Arc<SyncMutex<Pending>>,
     notes: broadcast::Sender<Notification>,
+    /// Reader and dispatcher tasks, aborted on drop so the HID handles close.
+    tasks: Vec<AbortHandle>,
+}
+
+impl Drop for Connection {
+    fn drop(&mut self) {
+        self.tasks.iter().for_each(AbortHandle::abort);
+    }
 }
 
 impl Connection {
@@ -55,16 +64,20 @@ impl Connection {
         write: impl FrameWrite,
     ) -> Connection {
         let (frames_tx, frames) = mpsc::channel(64);
-        spawn_reader(long, frames_tx.clone());
-        spawn_reader(short, frames_tx);
+        let mut tasks = vec![
+            spawn_reader(long, frames_tx.clone()),
+            spawn_reader(short, frames_tx),
+        ];
         let pending = Arc::new(SyncMutex::new(Pending::default()));
         let notes = broadcast::channel(256).0;
-        tokio::spawn(dispatch(frames, pending.clone(), notes.clone()));
+        let dispatcher = dispatch(frames, tasks.clone(), pending.clone(), notes.clone());
+        tasks.push(tokio::spawn(dispatcher).abort_handle());
         Connection {
             writer: Mutex::new(Box::new(write)),
             turns: std::array::from_fn(|_| Mutex::new(())),
             pending,
             notes,
+            tasks,
         }
     }
 
@@ -103,7 +116,10 @@ impl Connection {
     }
 }
 
-fn spawn_reader(mut reader: impl FrameRead, frames: mpsc::Sender<Result<Vec<u8>, HidppError>>) {
+fn spawn_reader(
+    mut reader: impl FrameRead,
+    frames: mpsc::Sender<Result<Vec<u8>, HidppError>>,
+) -> AbortHandle {
     tokio::spawn(async move {
         let mut buf = [0u8; 64];
         loop {
@@ -113,11 +129,13 @@ fn spawn_reader(mut reader: impl FrameRead, frames: mpsc::Sender<Result<Vec<u8>,
                 break;
             }
         }
-    });
+    })
+    .abort_handle()
 }
 
 async fn dispatch(
     mut frames: mpsc::Receiver<Result<Vec<u8>, HidppError>>,
+    readers: Vec<AbortHandle>,
     pending: Arc<SyncMutex<Pending>>,
     notes: broadcast::Sender<Notification>,
 ) {
@@ -143,6 +161,8 @@ async fn dispatch(
             Reply::Offline(_) => Err(HidppError::DeviceOffline),
         });
     }
+    // One reader failed; stop the other so its handle closes too.
+    readers.iter().for_each(AbortHandle::abort);
     let mut p = pending.lock().unwrap();
     p.closed = true;
     for (_, (_, tx)) in p.waiters.drain() {
@@ -245,5 +265,13 @@ mod tests {
             conn.request(1, 0, 1, &[]).await,
             Err(HidppError::Disconnected)
         );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn drop_closes_readers() {
+        let (l, s, w, ctl) = scripted(vec![]);
+        drop(Connection::spawn(l, s, w));
+        sleep(Duration::from_millis(1)).await;
+        assert!(ctl.readers_dropped());
     }
 }
