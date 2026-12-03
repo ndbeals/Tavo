@@ -114,7 +114,7 @@ Factory profiles 2–5: 1000 Hz, stages 400 / 800 / 1600 / 3200 / 6400.
 | `80 03 [usage u16 BE]` | Consumer control (media keys) |
 | `90 [code] 00 [profile]` | Special: 1 tilt left, 2 tilt right, 3 next DPI, 4 prev DPI, 5 cycle DPI, 6 default DPI, 7 DPI shift, 8–A profile next/prev/cycle, B G-shift, C battery indicator, … 11 scroll up |
 | `0S SS [offset u16 BE]` | Run macro at sector `SSS` (12 bits), offset (Solaar `ButtonBehavior.MACRO_EXECUTE`) |
-| `1S SS [offset u16 BE]` | **Stop** that macro (Solaar `MACRO_STOP`). Untested |
+| `1S SS [offset u16 BE]` | **Stop** that macro (Solaar `MACRO_STOP`). Confirmed: G8 = `10 06 00 00` stops the `03` macro on G9 |
 | `2…` | Stop all macros (Solaar `MACRO_STOP_ALL`). Untested |
 | `FF …` | Disabled / unused |
 
@@ -132,7 +132,7 @@ Confirmed: the user profile column matches G HUB's on-board profile view (G6 F16
 
 The flash format itself does support macros (libratbag `hidpp20.h`): opcodes `01` wait for release, `02` repeat while pressed, `03` repeat until cancelled, `40` delay (u16), `41`/`42` mouse button down/up, `43`/`44` key press/release, `45`/`46` consumer down/up, `60` jump, `FF` end. **Confirmed: `02` repeat-while-pressed works on-board**, which G HUB won't write. `cargo run -- macro-write 6 43000440003244000440003202FF` (press a, 50 ms, release a, 50 ms, `02`, `FF`) made G9 type `aaaa…` while held and stop on release, with G HUB closed. So `02` at the end = "jump back to the start while the button is still held".
 
-**`03` repeat-until-cancelled: loops forever.** Same macro ending in `03` started on a tap and kept typing after release. Pressing G9 again, left click and other buttons did **not** stop it; only switching the mouse off and on did. What "cancel" means is undocumented: libratbag only defines `03` (issue #1153: repeat "not supported"), and Solaar has no macro support. Lead, not tested: a second button bound as `1S SS …` (MACRO_STOP) or `2…` (MACRO_STOP_ALL) pointing at the same macro is probably the cancel. Don't put `03` on a button without a stop binding or a way to power-cycle. G9 was put back to the `02` macro afterwards. Opcode lengths: `00`–`1F` 1 byte, `40`–`5F` 3 bytes (args big-endian), `FF` end.
+**`03` repeat-until-cancelled: loops forever.** Same macro ending in `03` started on a tap and kept typing after release. Pressing G9 again, left click and other buttons did **not** stop it; only switching the mouse off and on did. What "cancel" means is undocumented: libratbag only defines `03` (issue #1153: repeat "not supported"), and Solaar has no macro support. **Confirmed: the cancel is a second button bound to MACRO_STOP** (`1S SS [offset]`, behavior nibble from Solaar) pointing at the same macro. Test: G9 = `03` macro, G8 = `10 06 00 00` (`cargo run -- bind G8 10060000`); tap G9 starts endless typing, G8 stops it. Re-pressing the start button does not. `2…` (MACRO_STOP_ALL) untested. Don't put `03` on a button without a stop binding. G9 was put back to the `02` macro afterwards. Opcode lengths: `00`–`1F` 1 byte, `40`–`5F` 3 bytes (args big-endian), `FF` end.
 
 ### Macros in host mode
 

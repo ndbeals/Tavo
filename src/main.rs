@@ -165,6 +165,21 @@ fn binding(b: &[u8]) -> String {
     }
 }
 
+/// FLASH WRITE of one whole sector, framed as G HUB does (capture 003): memoryAddrWrite, 16-byte memoryWrites,
+/// memoryWriteEnd. Then reads it back. Callers must guard which sectors they touch.
+fn write_sector(d: &HidDevice, idx: u8, sector: u16, data: &[u8]) -> Result<bool, String> {
+    let [s0, s1] = sector.to_be_bytes();
+    let [n0, n1] = (data.len() as u16).to_be_bytes();
+    call(d, idx, 6, &[s0, s1, 0, 0, n0, n1])?;
+    let mut padded = data.to_vec();
+    padded.resize(padded.len().div_ceil(16) * 16, 0xFF);
+    for chunk in padded.chunks(16) {
+        call(d, idx, 7, chunk)?;
+    }
+    call(d, idx, 8, &[])?;
+    Ok(read_sector(d, idx, sector, data.len() as u16)? == data)
+}
+
 /// Profile sector layout from docs/protocol.md (same as libratbag's hidpp20_internal_profile).
 fn decode_profile(s: &[u8]) -> String {
     let dpi: Vec<String> = (0..5).map(|i| u16::from_le_bytes([s[3 + 2 * i], s[4 + 2 * i]]).to_string()).collect();
@@ -335,18 +350,40 @@ fn main() -> Result<(), Box<dyn Error>> {
         if body.len() > size as usize - 2 || body.last() != Some(&0xFF) {
             return Err("macro must end with FF (END) and fit in the sector".into());
         }
-        let data = sector_with_crc(&body, size as usize);
-        let [s0, s1] = sector.to_be_bytes();
-        let [n0, n1] = size.to_be_bytes();
-        call(&d, idx, 6, &[s0, s1, 0, 0, n0, n1])?; // memoryAddrWrite
-        let mut padded = data.clone();
-        padded.resize(padded.len().div_ceil(16) * 16, 0xFF);
-        for chunk in padded.chunks(16) {
-            call(&d, idx, 7, chunk)?; // memoryWrite
+        let ok = write_sector(&d, idx, sector, &sector_with_crc(&body, size as usize))?;
+        println!("wrote sector {sector}: {}", if ok { "read-back matches" } else { "READ-BACK MISMATCH" });
+        return Ok(());
+    }
+
+    if let [cmd, button, hex] = args.as_slice()
+        && cmd == "bind"
+    {
+        // FLASH WRITE of the enabled profile: changes one 4-byte button binding. Backs up the old sector first.
+        let n: usize = button.trim_start_matches(['G', 'g']).parse().map_err(|_| "button must be G1..G16")?;
+        if !(1..=16).contains(&n) || hex.len() != 8 {
+            return Err("usage: bind G<1-16> <8 hex digits>".into());
         }
-        call(&d, idx, 8, &[])?; // memoryWriteEnd
-        let back = read_sector(&d, idx, sector, size)?;
-        println!("wrote sector {sector}: {}", if back == data { "read-back matches" } else { "READ-BACK MISMATCH" });
+        let binding_bytes: Vec<u8> = (0..8).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16)).collect::<Result<_, _>>().map_err(|_| "binding must be hex")?;
+        let idx = feature(&d, 0x8100)?;
+        let size = { let i = call(&d, idx, 0, &[])?; u16::from_be_bytes([i[7], i[8]]) };
+        let dir = read_sector(&d, idx, 0x0000, size)?;
+        let (pos, entry) = dir.chunks(4).take_while(|e| e[0] != 0xFF).enumerate().find(|(_, e)| e[2] == 1).ok_or("no enabled profile")?;
+        let sector = u16::from_be_bytes([entry[0], entry[1]]);
+        let mut s = read_sector(&d, idx, sector, size)?;
+        if crc_ccitt(&s[..s.len() - 2]) != u16::from_be_bytes([s[s.len() - 2], s[s.len() - 1]]) {
+            return Err(format!("profile sector {sector} has a bad CRC; not touching it").into());
+        }
+        let backup = format!("captures/backup-sector{sector}-{}.hex", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs());
+        std::fs::write(&backup, s.iter().map(|b| format!("{b:02x}")).collect::<String>())?;
+        let at = 32 + 4 * (n - 1);
+        println!("G{n}: {} -> {}", binding(&s[at..at + 4]), binding(&binding_bytes));
+        s[at..at + 4].copy_from_slice(&binding_bytes);
+        let size = s.len();
+        let crc = crc_ccitt(&s[..size - 2]);
+        s[size - 2..].copy_from_slice(&crc.to_be_bytes());
+        let ok = write_sector(&d, idx, sector, &s)?;
+        call(&d, idx, 3, &[0, pos as u8 + 1])?; // setCurrentProfile: reload it (libratbag: [00][profile number])
+        println!("wrote profile sector {sector}: {} (backup: {backup})", if ok { "read-back matches" } else { "READ-BACK MISMATCH" });
         return Ok(());
     }
 
