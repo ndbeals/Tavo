@@ -27,7 +27,7 @@ pub enum Commands {
     Led(LedArgs),
     /// Show the battery state
     Battery,
-    /// Show an onboard profile (the first when no sector is given)
+    /// Show an onboard profile (the enabled one when no sector is given)
     Profile(ProfileArgs),
     /// Print button presses for a while (default 15 seconds)
     Spy(SpyArgs),

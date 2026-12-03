@@ -36,19 +36,23 @@ const HIDPP_PAGE: u16 = 0xFF00;
 const HIDPP_LONG: u16 = 0x0002;
 const GHUB_CHECK: Duration = Duration::from_secs(2);
 const BATTERY_POLL: Duration = Duration::from_secs(5 * 60);
-/// Device index of a device on its own cable.
-const WIRED: u8 = 0xFF;
 
 /// Receivers (their devices sit at indexes 1-6), with the G HUB depot folder of their mouse's battery curve.
 /// shortcut: one receiver, its mouse taken to be the G502; key the curve by the mouse's own wireless PID when
 /// a second mouse is supported.
 const RECEIVERS: [(u16, &str); 1] = [(0xC539, "g502_wireless")];
 
+/// shortcut: only known receivers; wired mice and other receivers need a device-type check (HID++ 0x0005)
+/// before any mode change — add when supporting more mice
+fn known_receiver(pid: u16) -> bool {
+    RECEIVERS.iter().any(|r| r.0 == pid)
+}
+
 /// Where the manager finds processes and devices: the OS, or a fake in tests.
 pub trait Opener: Send + Sync {
     /// File names of the running processes.
     fn processes(&self) -> Vec<String>;
-    /// Opens every Logitech HID++ receiver or wired device present: (product ID, connection).
+    /// Opens every known receiver present (see `known_receiver`): (product ID, connection).
     fn open_receivers(&self) -> BoxFuture<'_, Vec<(u16, Arc<Connection>)>>;
     /// One item each time a HID device arrives or leaves.
     fn changes(&self) -> BoxStream<'static, ()>;
@@ -64,7 +68,7 @@ pub struct ManagedDevice {
 
 struct Entry {
     info: DeviceInfo,
-    /// Product ID of its receiver (or of itself, when wired).
+    /// Product ID of its receiver.
     pid: u16,
     managed: Arc<ManagedDevice>,
     log: BatteryLog,
@@ -127,6 +131,10 @@ impl DeviceManager {
         if state.ghub_running {
             return Err(ErrorCode::GhubRunning);
         }
+        if state.devices.is_empty() {
+            // the mouse may have woken since the last scan
+            self.inner.rescan.notify_one();
+        }
         (state.devices.iter())
             .find(|e| e.info.id == *id)
             .map(|e| e.managed.clone())
@@ -150,8 +158,12 @@ impl DeviceManager {
         f(managed).await.map_err(|e| self.inner.failed(id, e))
     }
 
+    /// Asks for a rescan when it finds nothing, as `get` does.
     pub fn list(&self) -> DevicesReply {
         let state = self.inner.state.lock().unwrap();
+        if state.devices.is_empty() && !state.ghub_running {
+            self.inner.rescan.notify_one();
+        }
         DevicesReply {
             ghub_running: state.ghub_running,
             devices: state.devices.iter().map(|e| e.info.clone()).collect(),
@@ -206,20 +218,29 @@ impl DeviceManager {
 
 async fn run(inner: Arc<Inner>) {
     let mut changes = inner.opener.changes();
-    let mut ghub = tokio::time::interval(GHUB_CHECK);
-    ghub.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    let start = tokio::time::Instant::now();
-    let mut battery = tokio::time::interval_at(start + BATTERY_POLL, BATTERY_POLL);
-    inner.check_ghub().await;
+    inner.check_ghub();
     inner.rescan().await;
-    loop {
-        tokio::select! {
-            _ = ghub.tick() => inner.check_ghub().await,
-            () = inner.rescan.notified() => inner.rescan().await,
-            Some(()) = changes.next() => inner.rescan().await,
-            _ = battery.tick() => inner.poll_battery().await,
+    // G HUB is checked beside the device work, so a slow rescan can't hold up letting go of the devices
+    let ghub = async {
+        let mut tick = tokio::time::interval(GHUB_CHECK);
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            tick.tick().await;
+            inner.check_ghub();
         }
-    }
+    };
+    let devices = async {
+        let start = tokio::time::Instant::now();
+        let mut battery = tokio::time::interval_at(start + BATTERY_POLL, BATTERY_POLL);
+        loop {
+            tokio::select! {
+                () = inner.rescan.notified() => inner.rescan().await,
+                Some(()) = changes.next() => inner.rescan().await,
+                _ = battery.tick() => inner.poll_battery().await,
+            }
+        }
+    };
+    tokio::join!(ghub, devices);
 }
 
 impl Inner {
@@ -227,8 +248,8 @@ impl Inner {
         let _ = self.events.send(event);
     }
 
-    /// Lets go of every device when G HUB starts, without a word to them; rescans when it stops.
-    async fn check_ghub(&self) {
+    /// Lets go of every device when G HUB starts, without a word to them; asks for a rescan when it stops.
+    fn check_ghub(&self) {
         let running = ghub::agent_running(&self.opener.processes());
         let removed = {
             let mut state = self.state.lock().unwrap();
@@ -252,7 +273,7 @@ impl Inner {
         }
         self.emit(Event::GhubRunning { running });
         if !running {
-            self.rescan().await;
+            self.rescan.notify_one();
         }
     }
 
@@ -284,18 +305,13 @@ impl Inner {
         }
     }
 
-    /// Opens the devices behind a receiver (indexes 1-6), or the wired device itself.
+    /// Opens the devices behind a receiver (indexes 1-6).
     /// shortcut: a receiver with nothing awake on it is closed again, so a mouse that wakes later shows up
-    /// at the next HID change; listen for the receiver's device-arrival reports if that bites.
+    /// at the next HID change or when a client finds no devices (`get`/`list` ask for a rescan); listen
+    /// for the receiver's device-arrival reports if that bites.
     async fn probe(&self, pid: u16, conn: Arc<Connection>) {
-        let receiver = RECEIVERS.iter().any(|r| r.0 == pid);
-        let indexes: Vec<u8> = if receiver {
-            (1..=6).collect()
-        } else {
-            vec![WIRED]
-        };
         let mut opened = Vec::new();
-        for index in indexes {
+        for index in 1..=6 {
             let device = match Device::open(conn.clone(), index).await {
                 Ok(device) => device,
                 Err(error) => {
@@ -304,12 +320,7 @@ impl Inner {
                 }
             };
             let id = DeviceId::new(LOGITECH, pid, index);
-            let link = if receiver {
-                Link::Receiver { pid, index }
-            } else {
-                Link::Wired
-            };
-            let info = device.info(id.clone(), link);
+            let info = device.info(id.clone(), Link::Receiver { pid, index });
             // left in host mode by a crash or a killed daemon
             if info.capabilities.onboard_profiles
                 && device.mode().await == Ok(Mode::Host)
@@ -343,7 +354,14 @@ impl Inner {
         }
         // announced once every slot has been asked, so a client's first call doesn't queue behind the probe
         let added: Vec<_> = opened.iter().map(|e| e.info.clone()).collect();
-        self.state.lock().unwrap().devices.extend(opened);
+        {
+            let mut state = self.state.lock().unwrap();
+            if state.ghub_running {
+                // G HUB started during the probe: let go without a word, as `check_ghub` does
+                return;
+            }
+            state.devices.extend(opened);
+        }
         for device in added {
             info!(id = %device.id.0, name = %device.name, "device added");
             self.emit(Event::DeviceAdded { device });
@@ -377,17 +395,19 @@ impl Inner {
         if b.status != ChargeStatus::Discharging {
             return b;
         }
+        // copied out so the curve is worked out with the lock released
         let found = (self.state.lock().unwrap().devices.iter())
             .find(|e| e.info.id == *id)
-            .map(|e| (e.pid, battery_log::learned_curve(&e.log.samples)));
-        let Some((pid, learned)) = found else {
+            .map(|e| (e.pid, e.log.samples.clone()));
+        let Some((pid, samples)) = found else {
             return b;
         };
         let ghub = RECEIVERS
             .iter()
             .find(|r| r.0 == pid)
             .and_then(|r| (self.curves)(r.1));
-        b.percent = ghub.or(learned).map(|c| c.percent(b.millivolts));
+        let curve = ghub.or_else(|| battery_log::learned_curve(&samples));
+        b.percent = curve.map(|c| c.percent(b.millivolts));
         b
     }
 
@@ -491,6 +511,7 @@ impl Opener for HidOpener {
                     d.vendor_id == LOGITECH
                         && d.usage_page == HIDPP_PAGE
                         && d.usage_id == HIDPP_LONG
+                        && known_receiver(d.product_id)
                 })
                 .map(|d| d.product_id)
                 .collect();
@@ -638,6 +659,27 @@ mod tests {
         assert!(changed.elapsed() <= GHUB_CHECK, "{:?}", changed.elapsed());
         let list = manager.list();
         assert!(list.ghub_running && list.devices.is_empty());
+    }
+
+    #[test]
+    fn only_known_receivers_are_opened() {
+        assert!(known_receiver(0xC539));
+        assert!(!known_receiver(0xC33C)); // a wired G keyboard
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn empty_list_asks_for_rescan() {
+        let (opener, _ctl) = g502_opener(1, vec![]);
+        // the mouse is asleep at start: no receiver to find
+        let receiver = opener.receivers.lock().unwrap().pop().unwrap();
+        let (manager, mut rx, _dir) = start(opener.clone());
+        tokio::time::sleep(Duration::from_millis(1)).await;
+        assert!(manager.list().devices.is_empty());
+
+        opener.receivers.lock().unwrap().push(receiver);
+        assert!(manager.list().devices.is_empty());
+        next(&mut rx, added).await;
+        assert_eq!(manager.list().devices.len(), 1);
     }
 
     #[tokio::test(start_paused = true)]

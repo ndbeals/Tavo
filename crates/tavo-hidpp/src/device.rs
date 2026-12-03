@@ -219,6 +219,13 @@ impl Device {
 
     /// RAM only, works in onboard mode. Returns the value read back.
     pub async fn set_dpi(&self, dpi: u16) -> Result<u16, HidppError> {
+        if let Some(caps) = &self.capabilities.dpi
+            && !caps.values.contains(&dpi)
+        {
+            return Err(refused(format!(
+                "{dpi} DPI is not a value the sensor takes"
+            )));
+        }
         let [hi, lo] = dpi.to_be_bytes();
         self.call(ADJUSTABLE_DPI, 3, &[0, hi, lo]).await?; // setSensorDpi
         self.dpi().await
@@ -283,19 +290,9 @@ impl Device {
         Ok(decode::battery(&self.call(BATTERY_VOLTAGE, 0, &[]).await?)) // getBatteryInfo
     }
 
-    /// Sector 0: 4 bytes per profile, `[sector u16][enabled][FF]`, until FF.
+    /// Sector 0, the list of profile sectors.
     pub async fn profile_directory(&self) -> Result<Vec<ProfileSlot>, HidppError> {
-        let dir = self.read_sector(0).await?;
-        Ok(dir
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .take_while(|e| e[0] != 0xFF)
-            .map(|&[s0, s1, enabled, _]| ProfileSlot {
-                sector: u16::from_be_bytes([s0, s1]),
-                enabled: enabled == 1,
-            })
-            .collect())
+        Ok(decode::profile_directory(&self.read_sector(0).await?))
     }
 
     /// From getProfilesDescr, read once.
@@ -303,8 +300,8 @@ impl Device {
         let size = self.sector_size.get_or_try_init(|| async {
             let p = self.call(ONBOARD_PROFILES, 0, &[]).await?; // getProfilesDescr
             match u16::from_be_bytes([p[7], p[8]]) {
-                // a profile's fields reach byte 208, then the CRC
-                n if n >= 210 => Ok(n),
+                // a profile's fields reach byte 208, then the CRC; a sector is never larger than 4 KiB
+                n if (210..=4096).contains(&n) => Ok(n),
                 n => Err(HidppError::Io(format!("unexpected flash sector size {n}"))),
             }
         });
@@ -422,6 +419,33 @@ mod tests {
         let mut want = vec![0u8; 20];
         want[..10].copy_from_slice(&hex("1101073b0001ff000002"));
         assert_eq!(ctl.writes().last(), Some(&want));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn dpi_outside_list_refused() {
+        let (dev, ctl) = open_g502(vec![]).await;
+        let before = ctl.writes().len();
+        assert!(refused(dev.set_dpi(123).await));
+        assert_eq!(ctl.writes().len(), before);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn oversized_sector_refused() {
+        // getProfilesDescr claims 4097-byte sectors
+        let (dev, ctl) = open_g502(vec![reply(
+            0x09,
+            0,
+            &[],
+            &[0, 0, 0, 0, 0, 0, 0, 0x10, 0x01],
+        )])
+        .await;
+        let before = ctl.writes().len();
+        assert!(matches!(dev.read_sector(1).await, Err(HidppError::Io(_))));
+        assert_eq!(
+            ctl.writes().len(),
+            before + 1,
+            "only getProfilesDescr was sent"
+        );
     }
 
     #[tokio::test(start_paused = true)]

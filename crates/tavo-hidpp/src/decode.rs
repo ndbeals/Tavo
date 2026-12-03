@@ -1,6 +1,8 @@
 //! Decoders for HID++ payloads and onboard-profile sectors.
 
-use tavo_core::{Battery, Binding, ButtonBinding, ChargeStatus, OnboardProfile, SpecialAction};
+use tavo_core::{
+    Battery, Binding, ButtonBinding, ChargeStatus, OnboardProfile, ProfileSlot, SpecialAction,
+};
 
 /// CRC-16/CCITT (seed 0xFFFF), as libratbag's hidpp_crc_ccitt. Stored big-endian in a sector's last 2 bytes.
 pub fn crc_ccitt(data: &[u8]) -> u16 {
@@ -9,6 +11,25 @@ pub fn crc_ccitt(data: &[u8]) -> u16 {
         x ^= x >> 4;
         (crc << 8) ^ ((x as u16) << 12) ^ ((x as u16) << 5) ^ x as u16
     })
+}
+
+/// The sector's last 2 bytes match the CRC of the rest.
+pub fn crc_ok(s: &[u8]) -> bool {
+    let n = s.len();
+    crc_ccitt(&s[..n - 2]) == u16::from_be_bytes([s[n - 2], s[n - 1]])
+}
+
+/// Sector 0: 4 bytes per profile, `[sector u16][enabled][FF]`, until FF.
+pub fn profile_directory(dir: &[u8]) -> Vec<ProfileSlot> {
+    dir.as_chunks::<4>()
+        .0
+        .iter()
+        .take_while(|e| e[0] != 0xFF)
+        .map(|&[s0, s1, enabled, _]| ProfileSlot {
+            sector: u16::from_be_bytes([s0, s1]),
+            enabled: enabled == 1,
+        })
+        .collect()
 }
 
 /// A flash sector holding `body`, padded with FF, CRC in the last 2 bytes (as G HUB writes sectors).
@@ -66,7 +87,6 @@ pub fn onboard_profile(sector: u16, s: &[u8]) -> OnboardProfile {
     )
     .map(|c| c.unwrap_or('?'))
     .collect();
-    let n = s.len();
     OnboardProfile {
         sector,
         name,
@@ -81,7 +101,7 @@ pub fn onboard_profile(sector: u16, s: &[u8]) -> OnboardProfile {
             .filter(|(_, b)| b[0] != 0xFF)
             .map(|(i, b)| ButtonBinding { button: i as u8 + 1, binding: binding(b) })
             .collect(),
-        crc_ok: crc_ccitt(&s[..n - 2]) == u16::from_be_bytes([s[n - 2], s[n - 1]]),
+        crc_ok: crc_ok(s),
     }
 }
 

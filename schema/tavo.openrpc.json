@@ -248,7 +248,7 @@
     },
     {
       "name": "device.onboard_profile",
-      "summary": "The onboard profile directory and one profile (the first when no sector is given).",
+      "summary": "The onboard profile directory and one profile (the enabled one when no sector is given).",
       "params": [
         {
           "name": "id",

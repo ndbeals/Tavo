@@ -58,7 +58,7 @@ pub trait TavoApi {
     #[method(name = "device.battery")]
     async fn device_battery(&self, id: DeviceId) -> RpcResult<Battery>;
 
-    /// The onboard profile directory and one profile (the first when no sector is given).
+    /// The onboard profile directory and one profile (the enabled one when no sector is given).
     #[method(name = "device.onboard_profile")]
     async fn device_onboard_profile(
         &self,

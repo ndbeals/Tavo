@@ -74,6 +74,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(debug_assertions)]
     #[should_panic]
     fn function_over_15_panics_in_debug() {
         request(1, 0x09, 0x16, &[]); // would wrap to function 6

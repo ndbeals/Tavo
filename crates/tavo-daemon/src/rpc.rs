@@ -122,9 +122,10 @@ impl TavoApiServer for DaemonRpc {
         (self.devices)
             .call(&id, |d| async move {
                 let directory = d.device.profile_directory().await?;
+                let enabled = directory.iter().find(|slot| slot.enabled);
                 let sector = sector
-                    .or(directory.first().map(|slot| slot.sector))
-                    .ok_or_else(|| HidppError::Refused("the profile directory is empty".into()))?;
+                    .or(enabled.map(|slot| slot.sector))
+                    .ok_or_else(|| HidppError::Refused("no enabled profile".into()))?;
                 let profile = d.device.onboard_profile(sector).await?;
                 Ok(OnboardReply { directory, profile })
             })

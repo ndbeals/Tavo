@@ -49,6 +49,7 @@ The default instance opens the real mouse. `run:daemon` starts it, and so can CL
 `devices` or `daemon start`. Agents ask first, or set `TAVO_INSTANCE=dev` for daemon and CLI.
 
 - G HUB's `lghub_agent.exe` must not be running: the daemon refuses to open the mouse while it is.
+- `tavo daemon stop` (and any daemon shutdown) puts the mouse back in onboard mode.
 - Never run `#[ignore]` hardware tests, the probe, or the default-instance daemon without the user's OK.
 - Hardware tests run one at a time (`mouse-hardware` group in `.config/nextest.toml`), only with
   G HUB closed: `mise exec -- cargo nextest run -p tavo-hidpp --run-ignored only`.

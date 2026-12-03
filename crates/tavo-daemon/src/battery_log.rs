@@ -87,7 +87,7 @@ pub fn learned_curve(samples: &[Sample]) -> Option<Curve> {
     let t0 = run[0].0;
     let rows = run
         .iter()
-        .map(|(t, mv, _)| (f32::from(*mv) / 1000.0, (t - t0) as f32 / 60.0))
+        .map(|(t, mv, _)| (f32::from(*mv) / 1000.0, t.saturating_sub(t0) as f32 / 60.0))
         .collect();
     (run[run.len() - 1].0 > t0).then_some(Curve(rows))
 }
@@ -109,6 +109,17 @@ mod tests {
         // the first sample at or below 4.0 V is 10 of 30 minutes in
         assert_eq!(curve.percent(4000), 67);
         assert_eq!(learned_curve(&samples[1..]), None);
+    }
+
+    #[test]
+    fn sample_before_full_does_not_panic() {
+        // a clock set back between readings
+        let samples = vec![
+            (1000, 4186, Full),
+            (500, 4000, Discharging),
+            (1600, 3500, Discharging),
+        ];
+        assert!(learned_curve(&samples).is_some());
     }
 
     #[test]
