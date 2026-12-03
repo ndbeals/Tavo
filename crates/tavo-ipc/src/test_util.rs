@@ -112,7 +112,12 @@ impl TavoApiServer for StubServer {
         Err(ErrorCode::NotAvailable.error("stub"))
     }
 
-    async fn device_spy(&self, _id: DeviceId, _enabled: bool) -> RpcResult<()> {
+    async fn device_spy(
+        &self,
+        _ext: &jsonrpsee::Extensions,
+        _id: DeviceId,
+        _enabled: bool,
+    ) -> RpcResult<()> {
         Err(ErrorCode::NotAvailable.error("stub"))
     }
 

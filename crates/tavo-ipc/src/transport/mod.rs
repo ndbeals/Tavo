@@ -11,4 +11,4 @@ pub use framing::{MAX_MESSAGE_BYTES, line_codec};
 pub use listener::bind;
 #[cfg(test)]
 pub(crate) use listener::socket_name;
-pub use server::{SUBSCRIPTION_BUFFER, serve};
+pub use server::{Peer, SUBSCRIPTION_BUFFER, serve};

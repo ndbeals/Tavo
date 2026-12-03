@@ -4,10 +4,10 @@ use super::line_codec;
 use futures_lite::StreamExt;
 use interprocess::local_socket::tokio::{Listener, Stream};
 use interprocess::local_socket::traits::tokio::Listener as _;
-use jsonrpsee::RpcModule;
 use jsonrpsee::types::{
     ErrorCode, ErrorObject, Id, InvalidRequest, Notification, Response, ResponsePayload,
 };
+use jsonrpsee::{ConnectionId, RpcModule};
 use serde_json::value::RawValue;
 use std::sync::Arc;
 use std::time::Duration;
@@ -31,6 +31,16 @@ const SHUTDOWN_GRACE: Duration = Duration::from_millis(250);
 /// Notifications of one call; ends at once for anything but a subscription.
 type Notifications = mpsc::Receiver<Box<RawValue>>;
 
+/// Who sent a call. [`serve`] puts one in every call's extensions; a method declared
+/// `with_extensions` reads it with `ext.get::<Peer>()`.
+#[derive(Debug, Clone)]
+pub struct Peer {
+    /// Unique among this server's connections.
+    pub id: ConnectionId,
+    /// Cancelled once the connection has closed.
+    pub closed: CancellationToken,
+}
+
 /// Accepts connections and answers each line through `module` until `shutdown` fires, then
 /// returns once every connection task has ended: each gets [`SHUTDOWN_GRACE`] to pass on its
 /// subscriptions' final notifications and again to write out what is queued. Callers should
@@ -40,6 +50,7 @@ type Notifications = mpsc::Receiver<Box<RawValue>>;
 pub async fn serve(listener: Listener, module: RpcModule<()>, shutdown: CancellationToken) {
     let module = Arc::new(module);
     let connections = TaskTracker::new();
+    let mut next_id = 0;
     loop {
         let accepted = tokio::select! {
             () = shutdown.cancelled() => break,
@@ -47,7 +58,9 @@ pub async fn serve(listener: Listener, module: RpcModule<()>, shutdown: Cancella
         };
         match accepted {
             Ok(stream) => {
-                connections.spawn(connection(stream, module.clone(), shutdown.clone()));
+                next_id += 1;
+                let id = ConnectionId(next_id);
+                connections.spawn(connection(stream, module.clone(), shutdown.clone(), id));
             }
             Err(error) => {
                 tracing::warn!(%error, "accepting an IPC connection failed");
@@ -65,7 +78,20 @@ pub async fn serve(listener: Listener, module: RpcModule<()>, shutdown: Cancella
 
 /// One client: answers its lines in order; subscription notifications are forwarded by
 /// per-call tasks into the same writer.
-async fn connection(stream: Stream, module: Arc<RpcModule<()>>, shutdown: CancellationToken) {
+async fn connection(
+    stream: Stream,
+    module: Arc<RpcModule<()>>,
+    shutdown: CancellationToken,
+    id: ConnectionId,
+) {
+    let peer = Peer {
+        id,
+        closed: CancellationToken::new(),
+    };
+    let _closed = peer.closed.clone().drop_guard();
+    // A clone shares the methods; only the extensions are this connection's own.
+    let mut module = RpcModule::clone(&module);
+    module.extensions_mut().insert(peer);
     let (reader, writer) = tokio::io::split(stream);
     let mut lines = FramedRead::new(reader, line_codec());
     let (out, out_rx) = mpsc::channel(SUBSCRIPTION_BUFFER);

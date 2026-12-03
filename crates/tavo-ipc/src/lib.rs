@@ -22,5 +22,5 @@ pub use instance::{
     config_dir, endpoint_name,
 };
 pub use schema::{json_schema_bundle, method_names, openrpc_document};
-pub use transport::{Client, ConnectError, connect};
+pub use transport::{Client, ConnectError, Peer, connect};
 pub use types::*;

@@ -68,7 +68,7 @@ pub trait TavoApi {
 
     /// Turns button reporting on or off. Enabling switches to host mode and starts button events;
     /// disabling stops them and restores onboard mode.
-    #[method(name = "device.spy")]
+    #[method(name = "device.spy", with_extensions)]
     async fn device_spy(&self, id: DeviceId, enabled: bool) -> RpcResult<()>;
 
     /// Writes raw macro bytes to a flash sector. Writes flash.
