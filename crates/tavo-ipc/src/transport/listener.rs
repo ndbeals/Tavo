@@ -1,0 +1,116 @@
+//! Binding the per-instance endpoint.
+
+use crate::{Instance, endpoint_name};
+use interprocess::local_socket::tokio::Listener;
+use interprocess::local_socket::{GenericNamespaced, ListenerOptions, Name, ToNsName};
+use std::io;
+
+/// Pipe DACL: full access for the current user's SID and SYSTEM, nothing else; `P` blocks
+/// inherited ACEs. The explicit user SID (rather than `OW`, the owner) matters when the daemon
+/// runs elevated: its default owner is then BUILTIN\Administrators, which the same user's
+/// normal token holds only as deny-only.
+#[cfg(windows)]
+fn pipe_sddl() -> io::Result<String> {
+    Ok(format!(
+        "D:P(A;;GA;;;{})(A;;GA;;;SY)",
+        crate::instance::user_id()?
+    ))
+}
+
+/// The endpoint's local-socket name (`\\.\pipe\tavo-{user SID}-{instance}` on Windows).
+pub(crate) fn socket_name(instance: &Instance) -> io::Result<Name<'static>> {
+    endpoint_name(instance)?.to_ns_name::<GenericNamespaced>()
+}
+
+/// Binds the instance's endpoint, reachable only by the current user and SYSTEM.
+///
+/// On Windows remote clients are rejected, and the first pipe instance is created exclusively
+/// (interprocess always sets `FILE_FLAG_FIRST_PIPE_INSTANCE`), so binding fails if the name is
+/// already taken, by a second daemon or a squatter.
+pub fn bind(instance: &Instance) -> io::Result<Listener> {
+    let options = ListenerOptions::new().name(socket_name(instance)?);
+    #[cfg(windows)]
+    let options = {
+        use interprocess::os::windows::local_socket::ListenerOptionsExt;
+        options.security_descriptor(security_descriptor(&pipe_sddl()?)?)
+    };
+    options.create_tokio()
+}
+
+#[cfg(windows)]
+fn security_descriptor(
+    sddl: &str,
+) -> io::Result<interprocess::os::windows::security_descriptor::SecurityDescriptor> {
+    let sddl = widestring::U16CString::from_str(sddl).map_err(io::Error::other)?;
+    interprocess::os::windows::security_descriptor::SecurityDescriptor::deserialize(&sddl)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_util::{LineClient, unique_instance};
+    use interprocess::local_socket::traits::tokio::Listener as _;
+
+    #[tokio::test]
+    async fn bound_endpoint_admits_the_creating_user() {
+        let instance = unique_instance();
+        let listener = bind(&instance).unwrap();
+        let accept = tokio::spawn(async move { listener.accept().await.map(drop) });
+        let _client = LineClient::connect(&instance).await;
+        tokio::time::timeout(std::time::Duration::from_secs(2), accept)
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn pipe_dacl_is_user_and_system_only() {
+        use interprocess::os::windows::security_descriptor::AsSecurityDescriptorExt;
+        const DACL_SECURITY_INFORMATION: u32 = 4;
+        let sddl = pipe_sddl().unwrap();
+        let sid = crate::instance::user_id().unwrap();
+        assert_eq!(sddl, format!("D:P(A;;GA;;;{sid})(A;;GA;;;SY)"));
+        let sd = security_descriptor(&sddl).unwrap();
+        let dacl = sd
+            .serialize(DACL_SECURITY_INFORMATION, |s| s.to_string_lossy())
+            .unwrap();
+        assert_eq!(dacl, sddl);
+    }
+
+    /// Control for the test above: interprocess really applies the descriptor, so a pipe whose
+    /// DACL admits only SYSTEM refuses us.
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn security_descriptor_is_applied_to_the_pipe() {
+        use interprocess::local_socket::tokio::Stream;
+        use interprocess::local_socket::traits::tokio::Stream as _;
+        use interprocess::os::windows::local_socket::ListenerOptionsExt;
+        let instance = unique_instance();
+        let _listener = ListenerOptions::new()
+            .name(socket_name(&instance).unwrap())
+            .security_descriptor(security_descriptor("D:P(A;;GA;;;SY)").unwrap())
+            .create_tokio()
+            .unwrap();
+        let err = Stream::connect(socket_name(&instance).unwrap())
+            .await
+            .unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::PermissionDenied, "{err}");
+        // The client helper turns that into a hint rather than a bare I/O error.
+        assert!(matches!(
+            crate::connect(&instance).await,
+            Err(crate::ConnectError::AccessDenied)
+        ));
+    }
+
+    #[tokio::test]
+    async fn second_bind_of_the_same_instance_fails() {
+        let instance = unique_instance();
+        let _first = bind(&instance).unwrap();
+        assert!(
+            bind(&instance).is_err(),
+            "first-pipe-instance should refuse a second listener"
+        );
+    }
+}

@@ -1,0 +1,1384 @@
+{
+  "openrpc": "1.4.1",
+  "info": {
+    "title": "G HUB replacement daemon",
+    "version": "0.1.0"
+  },
+  "methods": [
+    {
+      "name": "daemon.info",
+      "summary": "Daemon version, protocol version, pid and uptime.",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/DaemonInfo"
+        }
+      }
+    },
+    {
+      "name": "daemon.shutdown",
+      "summary": "Acknowledges, then shuts the daemon down gracefully.",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "null"
+        }
+      }
+    },
+    {
+      "name": "devices.list",
+      "summary": "Devices known right now, and whether G HUB is running.",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/DevicesReply"
+        }
+      }
+    },
+    {
+      "name": "device.dpi",
+      "summary": "Current DPI.",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/DeviceId"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0,
+          "maximum": 65535
+        }
+      }
+    },
+    {
+      "name": "device.set_dpi",
+      "summary": "Sets the DPI; replies with the DPI now in effect.",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/DeviceId"
+          }
+        },
+        {
+          "name": "dpi",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "uint16",
+            "minimum": 0,
+            "maximum": 65535
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0,
+          "maximum": 65535
+        }
+      }
+    },
+    {
+      "name": "device.report_rate",
+      "summary": "Current report rate in Hz.",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/DeviceId"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0,
+          "maximum": 65535
+        }
+      }
+    },
+    {
+      "name": "device.set_report_rate",
+      "summary": "Sets the report rate in Hz (switches to host mode first when needed); replies with the rate now in effect.",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/DeviceId"
+          }
+        },
+        {
+          "name": "hz",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "uint16",
+            "minimum": 0,
+            "maximum": 65535
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0,
+          "maximum": 65535
+        }
+      }
+    },
+    {
+      "name": "device.mode",
+      "summary": "Whether the device runs its onboard profile or is driven by the host.",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/DeviceId"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Mode"
+        }
+      }
+    },
+    {
+      "name": "device.set_mode",
+      "summary": "Switches between onboard and host mode.",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/DeviceId"
+          }
+        },
+        {
+          "name": "mode",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Mode"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "null"
+        }
+      }
+    },
+    {
+      "name": "device.set_lighting",
+      "summary": "Sets one lighting zone.",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/DeviceId"
+          }
+        },
+        {
+          "name": "zone",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "uint8",
+            "minimum": 0,
+            "maximum": 255
+          }
+        },
+        {
+          "name": "lighting",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Lighting"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "null"
+        }
+      }
+    },
+    {
+      "name": "device.battery",
+      "summary": "Battery state.",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/DeviceId"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Battery"
+        }
+      }
+    },
+    {
+      "name": "device.onboard_profile",
+      "summary": "The onboard profile directory and one profile (the first when no sector is given).",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/DeviceId"
+          }
+        },
+        {
+          "name": "sector",
+          "required": true,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint16",
+            "minimum": 0,
+            "maximum": 65535
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/OnboardReply"
+        }
+      }
+    },
+    {
+      "name": "device.spy",
+      "summary": "Turns button reporting on or off. Enabling switches to host mode and starts button events; disabling stops them and restores onboard mode.",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/DeviceId"
+          }
+        },
+        {
+          "name": "enabled",
+          "required": true,
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "null"
+        }
+      }
+    },
+    {
+      "name": "debug.macro_write",
+      "summary": "Writes raw macro bytes to a flash sector. Writes flash.",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/DeviceId"
+          }
+        },
+        {
+          "name": "sector",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "uint16",
+            "minimum": 0,
+            "maximum": 65535
+          }
+        },
+        {
+          "name": "body",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "uint8",
+              "minimum": 0,
+              "maximum": 255
+            }
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "null"
+        }
+      }
+    },
+    {
+      "name": "debug.bind",
+      "summary": "Rebinds one button with raw binding bytes. Writes flash; replies with the backup file path.",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/DeviceId"
+          }
+        },
+        {
+          "name": "button",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "uint8",
+            "minimum": 0,
+            "maximum": 255
+          }
+        },
+        {
+          "name": "binding",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "uint8",
+              "minimum": 0,
+              "maximum": 255
+            },
+            "minItems": 4,
+            "maxItems": 4
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "name": "rpc.discover",
+      "summary": "This API's OpenRPC document.",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": true
+      }
+    },
+    {
+      "name": "subscribe",
+      "summary": "Current state for the topics, then live events. The first notifications are the current state (for `devices`, one `device_added` per known device); each is delivered as an `event` notification and the result is the subscription id.",
+      "params": [
+        {
+          "name": "topics",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Topic"
+            }
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/SubscriptionId"
+        }
+      },
+      "x-tavo-notification": {
+        "method": "event",
+        "schema": {
+          "$ref": "#/components/schemas/Event"
+        },
+        "errors": [
+          {
+            "$ref": "#/components/errors/ShuttingDown"
+          },
+          {
+            "$ref": "#/components/errors/Lagged"
+          }
+        ]
+      }
+    },
+    {
+      "name": "unsubscribe",
+      "summary": "Cancels a subscription made with `subscribe`. Takes the id positionally (`\"params\":[id]`); the result is false when no such subscription is open.",
+      "params": [
+        {
+          "name": "subscription",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/SubscriptionId"
+          }
+        }
+      ],
+      "paramStructure": "by-position",
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "boolean"
+        }
+      }
+    }
+  ],
+  "components": {
+    "schemas": {
+      "DaemonInfo": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "description": "Daemon build version."
+          },
+          "protocol_version": {
+            "type": "string",
+            "description": "Protocol version the daemon speaks."
+          },
+          "pid": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0,
+            "description": "Operating-system process id."
+          },
+          "uptime_secs": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0,
+            "description": "Seconds since the daemon started."
+          }
+        },
+        "required": [
+          "version",
+          "protocol_version",
+          "pid",
+          "uptime_secs"
+        ],
+        "description": "Facts about the running daemon."
+      },
+      "DevicesReply": {
+        "type": "object",
+        "properties": {
+          "ghub_running": {
+            "type": "boolean",
+            "description": "Whether Logitech G HUB is running (it fights over the device, so the daemon refuses writes)."
+          },
+          "devices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeviceInfo"
+            },
+            "description": "Devices known right now."
+          }
+        },
+        "required": [
+          "ghub_running",
+          "devices"
+        ],
+        "description": "The reply to `devices.list`."
+      },
+      "DeviceInfo": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/DeviceId"
+          },
+          "name": {
+            "type": "string"
+          },
+          "link": {
+            "$ref": "#/components/schemas/Link"
+          },
+          "protocol": {
+            "type": "array",
+            "maxItems": 2,
+            "minItems": 2,
+            "items": [
+              {
+                "type": "integer",
+                "format": "uint8",
+                "minimum": 0,
+                "maximum": 255
+              },
+              {
+                "type": "integer",
+                "format": "uint8",
+                "minimum": 0,
+                "maximum": 255
+              }
+            ]
+          },
+          "capabilities": {
+            "$ref": "#/components/schemas/Capabilities"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "link",
+          "protocol",
+          "capabilities"
+        ]
+      },
+      "DeviceId": {
+        "type": "string"
+      },
+      "Link": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "receiver"
+              },
+              "pid": {
+                "type": "integer",
+                "format": "uint16",
+                "minimum": 0,
+                "maximum": 65535
+              },
+              "index": {
+                "type": "integer",
+                "format": "uint8",
+                "minimum": 0,
+                "maximum": 255
+              }
+            },
+            "required": [
+              "type",
+              "pid",
+              "index"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "wired"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          }
+        ]
+      },
+      "Capabilities": {
+        "type": "object",
+        "properties": {
+          "dpi": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DpiCaps"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "report_rates_hz": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "uint16",
+              "minimum": 0,
+              "maximum": 65535
+            }
+          },
+          "lighting": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LightingZone"
+            }
+          },
+          "onboard_profiles": {
+            "type": "boolean"
+          },
+          "buttons": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint8",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "battery": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "report_rates_hz",
+          "lighting",
+          "onboard_profiles",
+          "battery"
+        ]
+      },
+      "DpiCaps": {
+        "type": "object",
+        "properties": {
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "uint16",
+              "minimum": 0,
+              "maximum": 65535
+            },
+            "description": "Expanded list, ascending."
+          }
+        },
+        "required": [
+          "values"
+        ]
+      },
+      "LightingZone": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "integer",
+            "format": "uint8",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "location": {
+            "$ref": "#/components/schemas/ZoneLocation"
+          },
+          "effects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LightingEffect"
+            }
+          }
+        },
+        "required": [
+          "index",
+          "location",
+          "effects"
+        ]
+      },
+      "ZoneLocation": {
+        "oneOf": [
+          {
+            "type": "string",
+            "enum": [
+              "primary",
+              "logo"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "other": {
+                "type": "integer",
+                "format": "uint16",
+                "minimum": 0,
+                "maximum": 65535
+              }
+            },
+            "required": [
+              "other"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "LightingEffect": {
+        "oneOf": [
+          {
+            "type": "string",
+            "enum": [
+              "off",
+              "fixed",
+              "cycle",
+              "breathing"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "other": {
+                "type": "integer",
+                "format": "uint16",
+                "minimum": 0,
+                "maximum": 65535
+              }
+            },
+            "required": [
+              "other"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "Mode": {
+        "type": "string",
+        "enum": [
+          "onboard",
+          "host"
+        ]
+      },
+      "Lighting": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "off"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "fixed"
+              },
+              "rgb": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "uint8",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                "minItems": 3,
+                "maxItems": 3
+              }
+            },
+            "required": [
+              "type",
+              "rgb"
+            ]
+          }
+        ]
+      },
+      "Battery": {
+        "type": "object",
+        "properties": {
+          "millivolts": {
+            "type": "integer",
+            "format": "uint16",
+            "minimum": 0,
+            "maximum": 65535
+          },
+          "status": {
+            "$ref": "#/components/schemas/ChargeStatus"
+          },
+          "critical": {
+            "type": "boolean"
+          },
+          "percent": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint8",
+            "minimum": 0,
+            "maximum": 255
+          }
+        },
+        "required": [
+          "millivolts",
+          "status",
+          "critical"
+        ]
+      },
+      "ChargeStatus": {
+        "type": "string",
+        "enum": [
+          "discharging",
+          "charging",
+          "full",
+          "not_charging",
+          "unknown"
+        ]
+      },
+      "OnboardReply": {
+        "type": "object",
+        "properties": {
+          "directory": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileSlot"
+            },
+            "description": "The device's profile directory."
+          },
+          "profile": {
+            "description": "The profile that was read.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OnboardProfile"
+              }
+            ]
+          }
+        },
+        "required": [
+          "directory",
+          "profile"
+        ],
+        "description": "The reply to `device.onboard_profile`."
+      },
+      "ProfileSlot": {
+        "type": "object",
+        "properties": {
+          "sector": {
+            "type": "integer",
+            "format": "uint16",
+            "minimum": 0,
+            "maximum": 65535
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "sector",
+          "enabled"
+        ]
+      },
+      "OnboardProfile": {
+        "type": "object",
+        "properties": {
+          "sector": {
+            "type": "integer",
+            "format": "uint16",
+            "minimum": 0,
+            "maximum": 65535
+          },
+          "name": {
+            "type": "string"
+          },
+          "report_rate_hz": {
+            "type": "integer",
+            "format": "uint16",
+            "minimum": 0,
+            "maximum": 65535
+          },
+          "dpi_stages": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "uint16",
+              "minimum": 0,
+              "maximum": 65535
+            }
+          },
+          "default_stage": {
+            "type": "integer",
+            "format": "uint8",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "shift_stage": {
+            "type": "integer",
+            "format": "uint8",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "buttons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ButtonBinding"
+            }
+          },
+          "crc_ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "sector",
+          "name",
+          "report_rate_hz",
+          "dpi_stages",
+          "default_stage",
+          "shift_stage",
+          "buttons",
+          "crc_ok"
+        ]
+      },
+      "ButtonBinding": {
+        "type": "object",
+        "properties": {
+          "button": {
+            "type": "integer",
+            "format": "uint8",
+            "minimum": 0,
+            "maximum": 255,
+            "description": "G number, 1-based."
+          },
+          "binding": {
+            "$ref": "#/components/schemas/Binding"
+          }
+        },
+        "required": [
+          "button",
+          "binding"
+        ]
+      },
+      "Binding": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "mouse_button"
+              },
+              "n": {
+                "type": "integer",
+                "format": "uint8",
+                "minimum": 0,
+                "maximum": 255
+              }
+            },
+            "required": [
+              "type",
+              "n"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "key"
+              },
+              "modifiers": {
+                "type": "integer",
+                "format": "uint8",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "key": {
+                "type": "integer",
+                "format": "uint8",
+                "minimum": 0,
+                "maximum": 255
+              }
+            },
+            "required": [
+              "type",
+              "modifiers",
+              "key"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "consumer"
+              },
+              "usage": {
+                "type": "integer",
+                "format": "uint16",
+                "minimum": 0,
+                "maximum": 65535
+              }
+            },
+            "required": [
+              "type",
+              "usage"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "special"
+              },
+              "action": {
+                "$ref": "#/components/schemas/SpecialAction"
+              }
+            },
+            "required": [
+              "type",
+              "action"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "macro"
+              },
+              "sector": {
+                "type": "integer",
+                "format": "uint16",
+                "minimum": 0,
+                "maximum": 65535
+              },
+              "offset": {
+                "type": "integer",
+                "format": "uint16",
+                "minimum": 0,
+                "maximum": 65535
+              }
+            },
+            "required": [
+              "type",
+              "sector",
+              "offset"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "stop_macro"
+              },
+              "sector": {
+                "type": "integer",
+                "format": "uint16",
+                "minimum": 0,
+                "maximum": 65535
+              },
+              "offset": {
+                "type": "integer",
+                "format": "uint16",
+                "minimum": 0,
+                "maximum": 65535
+              }
+            },
+            "required": [
+              "type",
+              "sector",
+              "offset"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "stop_all_macros"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "disabled"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "unknown"
+              },
+              "bytes": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "uint8",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                "minItems": 4,
+                "maxItems": 4
+              }
+            },
+            "required": [
+              "type",
+              "bytes"
+            ]
+          }
+        ]
+      },
+      "SpecialAction": {
+        "oneOf": [
+          {
+            "type": "string",
+            "enum": [
+              "no_op",
+              "tilt_left",
+              "tilt_right",
+              "next_dpi",
+              "previous_dpi",
+              "cycle_dpi",
+              "default_dpi",
+              "dpi_shift",
+              "next_profile",
+              "previous_profile",
+              "cycle_profile",
+              "g_shift",
+              "battery_indicator",
+              "enable_profile",
+              "performance_switch",
+              "host",
+              "scroll_down",
+              "scroll_up"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "other": {
+                "type": "integer",
+                "format": "uint8",
+                "minimum": 0,
+                "maximum": 255
+              }
+            },
+            "required": [
+              "other"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "Topic": {
+        "oneOf": [
+          {
+            "type": "string",
+            "const": "devices",
+            "description": "Devices appearing and disappearing, and whether G HUB runs."
+          },
+          {
+            "type": "string",
+            "const": "battery",
+            "description": "Battery readings."
+          },
+          {
+            "type": "string",
+            "const": "buttons",
+            "description": "Button presses (needs `device.spy` on)."
+          }
+        ],
+        "description": "A subscribable group of events."
+      },
+      "SubscriptionId": {
+        "type": "integer",
+        "format": "uint64",
+        "minimum": 0,
+        "maximum": 9007199254740991,
+        "description": "Identifies a subscription: a JSON integer from 0 to 2^53 - 1 (so it is exact in JavaScript),\nchosen at random by the daemon. `subscribe` returns it, every `event` notification carries it\nin `params.subscription`, and `unsubscribe` takes it back."
+      },
+      "Event": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "device_added"
+              },
+              "device": {
+                "description": "The device.",
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/DeviceInfo"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "type",
+              "device"
+            ],
+            "description": "A device appeared (also sent for each known device as the `devices` snapshot)."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "device_removed"
+              },
+              "id": {
+                "description": "The device that went away.",
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/DeviceId"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "description": "A device went away."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "ghub_running"
+              },
+              "running": {
+                "type": "boolean",
+                "description": "Whether G HUB is running now."
+              }
+            },
+            "required": [
+              "type",
+              "running"
+            ],
+            "description": "G HUB started or stopped."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "battery"
+              },
+              "id": {
+                "description": "The device it is about.",
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/DeviceId"
+                  }
+                ]
+              },
+              "battery": {
+                "description": "The reading.",
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Battery"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "type",
+              "id",
+              "battery"
+            ],
+            "description": "A new battery reading."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "buttons"
+              },
+              "id": {
+                "description": "The device the buttons are on.",
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/DeviceId"
+                  }
+                ]
+              },
+              "pressed": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "uint8",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                "description": "G numbers (1-based) of the buttons held down now."
+              }
+            },
+            "required": [
+              "type",
+              "id",
+              "pressed"
+            ],
+            "description": "The set of pressed buttons changed."
+          }
+        ],
+        "description": "An event pushed to subscribers."
+      }
+    },
+    "errors": {
+      "ShuttingDown": {
+        "code": -32001,
+        "message": "The daemon is shutting down. Ends open subscriptions; the connection closes next."
+      },
+      "Lagged": {
+        "code": -32002,
+        "message": "The subscriber fell behind and events were dropped. Ends the subscription; resubscribe for a fresh snapshot."
+      },
+      "Internal": {
+        "code": -32003,
+        "message": "Unexpected daemon-side failure. Any method may return it."
+      },
+      "NotAvailable": {
+        "code": -32004,
+        "message": "The method isn't available yet in this daemon."
+      },
+      "Refused": {
+        "code": -32005,
+        "message": "The daemon refused the request; the message says why."
+      },
+      "DeviceNotFound": {
+        "code": -32006,
+        "message": "No device has that id."
+      },
+      "DeviceOffline": {
+        "code": -32007,
+        "message": "The device is known but not reachable now."
+      },
+      "GhubRunning": {
+        "code": -32008,
+        "message": "G HUB is running, so the daemon will not write to the device."
+      },
+      "Hidpp": {
+        "code": -32009,
+        "message": "The device answered with a HID++ error."
+      }
+    }
+  }
+}

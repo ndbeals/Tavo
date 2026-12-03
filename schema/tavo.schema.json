@@ -1,0 +1,889 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "tavo IPC types",
+  "definitions": {
+    "DaemonInfo": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "string",
+          "description": "Daemon build version."
+        },
+        "protocol_version": {
+          "type": "string",
+          "description": "Protocol version the daemon speaks."
+        },
+        "pid": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "description": "Operating-system process id."
+        },
+        "uptime_secs": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "description": "Seconds since the daemon started."
+        }
+      },
+      "required": [
+        "version",
+        "protocol_version",
+        "pid",
+        "uptime_secs"
+      ],
+      "description": "Facts about the running daemon."
+    },
+    "DevicesReply": {
+      "type": "object",
+      "properties": {
+        "ghub_running": {
+          "type": "boolean",
+          "description": "Whether Logitech G HUB is running (it fights over the device, so the daemon refuses writes)."
+        },
+        "devices": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DeviceInfo"
+          },
+          "description": "Devices known right now."
+        }
+      },
+      "required": [
+        "ghub_running",
+        "devices"
+      ],
+      "description": "The reply to `devices.list`."
+    },
+    "DeviceInfo": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/DeviceId"
+        },
+        "name": {
+          "type": "string"
+        },
+        "link": {
+          "$ref": "#/definitions/Link"
+        },
+        "protocol": {
+          "type": "array",
+          "maxItems": 2,
+          "minItems": 2,
+          "items": [
+            {
+              "type": "integer",
+              "format": "uint8",
+              "minimum": 0,
+              "maximum": 255
+            },
+            {
+              "type": "integer",
+              "format": "uint8",
+              "minimum": 0,
+              "maximum": 255
+            }
+          ]
+        },
+        "capabilities": {
+          "$ref": "#/definitions/Capabilities"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "link",
+        "protocol",
+        "capabilities"
+      ]
+    },
+    "DeviceId": {
+      "type": "string"
+    },
+    "Link": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "receiver"
+            },
+            "pid": {
+              "type": "integer",
+              "format": "uint16",
+              "minimum": 0,
+              "maximum": 65535
+            },
+            "index": {
+              "type": "integer",
+              "format": "uint8",
+              "minimum": 0,
+              "maximum": 255
+            }
+          },
+          "required": [
+            "type",
+            "pid",
+            "index"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "wired"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        }
+      ]
+    },
+    "Capabilities": {
+      "type": "object",
+      "properties": {
+        "dpi": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/DpiCaps"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "report_rates_hz": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint16",
+            "minimum": 0,
+            "maximum": 65535
+          }
+        },
+        "lighting": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/LightingZone"
+          }
+        },
+        "onboard_profiles": {
+          "type": "boolean"
+        },
+        "buttons": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint8",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "battery": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "report_rates_hz",
+        "lighting",
+        "onboard_profiles",
+        "battery"
+      ]
+    },
+    "DpiCaps": {
+      "type": "object",
+      "properties": {
+        "values": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint16",
+            "minimum": 0,
+            "maximum": 65535
+          },
+          "description": "Expanded list, ascending."
+        }
+      },
+      "required": [
+        "values"
+      ]
+    },
+    "LightingZone": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "format": "uint8",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "location": {
+          "$ref": "#/definitions/ZoneLocation"
+        },
+        "effects": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/LightingEffect"
+          }
+        }
+      },
+      "required": [
+        "index",
+        "location",
+        "effects"
+      ]
+    },
+    "ZoneLocation": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "primary",
+            "logo"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "other": {
+              "type": "integer",
+              "format": "uint16",
+              "minimum": 0,
+              "maximum": 65535
+            }
+          },
+          "required": [
+            "other"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "LightingEffect": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "off",
+            "fixed",
+            "cycle",
+            "breathing"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "other": {
+              "type": "integer",
+              "format": "uint16",
+              "minimum": 0,
+              "maximum": 65535
+            }
+          },
+          "required": [
+            "other"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Mode": {
+      "type": "string",
+      "enum": [
+        "onboard",
+        "host"
+      ]
+    },
+    "Lighting": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "off"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "fixed"
+            },
+            "rgb": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "uint8",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "minItems": 3,
+              "maxItems": 3
+            }
+          },
+          "required": [
+            "type",
+            "rgb"
+          ]
+        }
+      ]
+    },
+    "Battery": {
+      "type": "object",
+      "properties": {
+        "millivolts": {
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "status": {
+          "$ref": "#/definitions/ChargeStatus"
+        },
+        "critical": {
+          "type": "boolean"
+        },
+        "percent": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint8",
+          "minimum": 0,
+          "maximum": 255
+        }
+      },
+      "required": [
+        "millivolts",
+        "status",
+        "critical"
+      ]
+    },
+    "ChargeStatus": {
+      "type": "string",
+      "enum": [
+        "discharging",
+        "charging",
+        "full",
+        "not_charging",
+        "unknown"
+      ]
+    },
+    "OnboardReply": {
+      "type": "object",
+      "properties": {
+        "directory": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ProfileSlot"
+          },
+          "description": "The device's profile directory."
+        },
+        "profile": {
+          "description": "The profile that was read.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/OnboardProfile"
+            }
+          ]
+        }
+      },
+      "required": [
+        "directory",
+        "profile"
+      ],
+      "description": "The reply to `device.onboard_profile`."
+    },
+    "ProfileSlot": {
+      "type": "object",
+      "properties": {
+        "sector": {
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "sector",
+        "enabled"
+      ]
+    },
+    "OnboardProfile": {
+      "type": "object",
+      "properties": {
+        "sector": {
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "name": {
+          "type": "string"
+        },
+        "report_rate_hz": {
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "dpi_stages": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint16",
+            "minimum": 0,
+            "maximum": 65535
+          }
+        },
+        "default_stage": {
+          "type": "integer",
+          "format": "uint8",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "shift_stage": {
+          "type": "integer",
+          "format": "uint8",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "buttons": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ButtonBinding"
+          }
+        },
+        "crc_ok": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "sector",
+        "name",
+        "report_rate_hz",
+        "dpi_stages",
+        "default_stage",
+        "shift_stage",
+        "buttons",
+        "crc_ok"
+      ]
+    },
+    "ButtonBinding": {
+      "type": "object",
+      "properties": {
+        "button": {
+          "type": "integer",
+          "format": "uint8",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "G number, 1-based."
+        },
+        "binding": {
+          "$ref": "#/definitions/Binding"
+        }
+      },
+      "required": [
+        "button",
+        "binding"
+      ]
+    },
+    "Binding": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "mouse_button"
+            },
+            "n": {
+              "type": "integer",
+              "format": "uint8",
+              "minimum": 0,
+              "maximum": 255
+            }
+          },
+          "required": [
+            "type",
+            "n"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "key"
+            },
+            "modifiers": {
+              "type": "integer",
+              "format": "uint8",
+              "minimum": 0,
+              "maximum": 255
+            },
+            "key": {
+              "type": "integer",
+              "format": "uint8",
+              "minimum": 0,
+              "maximum": 255
+            }
+          },
+          "required": [
+            "type",
+            "modifiers",
+            "key"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "consumer"
+            },
+            "usage": {
+              "type": "integer",
+              "format": "uint16",
+              "minimum": 0,
+              "maximum": 65535
+            }
+          },
+          "required": [
+            "type",
+            "usage"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "special"
+            },
+            "action": {
+              "$ref": "#/definitions/SpecialAction"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "macro"
+            },
+            "sector": {
+              "type": "integer",
+              "format": "uint16",
+              "minimum": 0,
+              "maximum": 65535
+            },
+            "offset": {
+              "type": "integer",
+              "format": "uint16",
+              "minimum": 0,
+              "maximum": 65535
+            }
+          },
+          "required": [
+            "type",
+            "sector",
+            "offset"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "stop_macro"
+            },
+            "sector": {
+              "type": "integer",
+              "format": "uint16",
+              "minimum": 0,
+              "maximum": 65535
+            },
+            "offset": {
+              "type": "integer",
+              "format": "uint16",
+              "minimum": 0,
+              "maximum": 65535
+            }
+          },
+          "required": [
+            "type",
+            "sector",
+            "offset"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "stop_all_macros"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "disabled"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "unknown"
+            },
+            "bytes": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "uint8",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "minItems": 4,
+              "maxItems": 4
+            }
+          },
+          "required": [
+            "type",
+            "bytes"
+          ]
+        }
+      ]
+    },
+    "SpecialAction": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "no_op",
+            "tilt_left",
+            "tilt_right",
+            "next_dpi",
+            "previous_dpi",
+            "cycle_dpi",
+            "default_dpi",
+            "dpi_shift",
+            "next_profile",
+            "previous_profile",
+            "cycle_profile",
+            "g_shift",
+            "battery_indicator",
+            "enable_profile",
+            "performance_switch",
+            "host",
+            "scroll_down",
+            "scroll_up"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "other": {
+              "type": "integer",
+              "format": "uint8",
+              "minimum": 0,
+              "maximum": 255
+            }
+          },
+          "required": [
+            "other"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Topic": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "devices",
+          "description": "Devices appearing and disappearing, and whether G HUB runs."
+        },
+        {
+          "type": "string",
+          "const": "battery",
+          "description": "Battery readings."
+        },
+        {
+          "type": "string",
+          "const": "buttons",
+          "description": "Button presses (needs `device.spy` on)."
+        }
+      ],
+      "description": "A subscribable group of events."
+    },
+    "SubscriptionId": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "maximum": 9007199254740991,
+      "description": "Identifies a subscription: a JSON integer from 0 to 2^53 - 1 (so it is exact in JavaScript),\nchosen at random by the daemon. `subscribe` returns it, every `event` notification carries it\nin `params.subscription`, and `unsubscribe` takes it back."
+    },
+    "Event": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "device_added"
+            },
+            "device": {
+              "description": "The device.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/DeviceInfo"
+                }
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "device"
+          ],
+          "description": "A device appeared (also sent for each known device as the `devices` snapshot)."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "device_removed"
+            },
+            "id": {
+              "description": "The device that went away.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/DeviceId"
+                }
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "id"
+          ],
+          "description": "A device went away."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "ghub_running"
+            },
+            "running": {
+              "type": "boolean",
+              "description": "Whether G HUB is running now."
+            }
+          },
+          "required": [
+            "type",
+            "running"
+          ],
+          "description": "G HUB started or stopped."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "battery"
+            },
+            "id": {
+              "description": "The device it is about.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/DeviceId"
+                }
+              ]
+            },
+            "battery": {
+              "description": "The reading.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Battery"
+                }
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "battery"
+          ],
+          "description": "A new battery reading."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "buttons"
+            },
+            "id": {
+              "description": "The device the buttons are on.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/DeviceId"
+                }
+              ]
+            },
+            "pressed": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "uint8",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "description": "G numbers (1-based) of the buttons held down now."
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "pressed"
+          ],
+          "description": "The set of pressed buttons changed."
+        }
+      ],
+      "description": "An event pushed to subscribers."
+    }
+  }
+}
