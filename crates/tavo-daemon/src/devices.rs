@@ -450,7 +450,11 @@ async fn forward_buttons(
     events: broadcast::Sender<Event>,
 ) {
     loop {
-        match notes.recv().await {
+        let note = notes.recv().await;
+        if let Ok(n) = &note {
+            debug!(device = n.device, feature = n.feature_index, event = n.event, payload = ?&n.payload[..4], "notification");
+        }
+        match note {
             Ok(n) if n.device == index && n.feature_index == feature => {
                 let mask = u16::from_be_bytes([n.payload[0], n.payload[1]]);
                 let pressed = (0..16u8)

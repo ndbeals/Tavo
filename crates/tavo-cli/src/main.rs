@@ -20,8 +20,10 @@ use crate::cli::{Cli, Commands, DaemonCommand, DebugCommand};
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 const DEFAULT_SPY_SECONDS: u64 = 15;
-/// Time the daemon gets to rescan after reporting no devices.
-const RESCAN_WAIT: Duration = Duration::from_secs(1);
+/// How long to keep asking after the daemon reports no devices: a freshly started daemon
+/// (or a just-woken mouse) needs a few seconds to probe the receiver. The first scan took about 4 s on a G502.
+const RESCAN_WAIT: Duration = Duration::from_secs(10);
+const RESCAN_POLL: Duration = Duration::from_millis(500);
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
@@ -140,15 +142,20 @@ fn mode_name(m: &Mode) -> &'static str {
     }
 }
 
-/// The daemon's device list. An empty list makes the daemon rescan, so it asks once more after a moment
-/// for a mouse that was asleep.
+/// The daemon's device list. An empty list makes the daemon rescan, so it keeps asking for a while
+/// for a mouse that was asleep or a daemon that is still on its first scan.
 async fn devices_list(client: &Client) -> Result<DevicesReply> {
-    let reply = rpc(client.devices_list().await)?;
-    if !reply.devices.is_empty() || reply.ghub_running {
-        return Ok(reply);
+    let deadline = tokio::time::Instant::now() + RESCAN_WAIT;
+    loop {
+        let reply = rpc(client.devices_list().await)?;
+        if !reply.devices.is_empty()
+            || reply.ghub_running
+            || tokio::time::Instant::now() >= deadline
+        {
+            return Ok(reply);
+        }
+        tokio::time::sleep(RESCAN_POLL).await;
     }
-    tokio::time::sleep(RESCAN_WAIT).await;
-    rpc(client.devices_list().await)
 }
 
 async fn led(client: &Client, id: DeviceId, args: &[String]) -> Result<()> {

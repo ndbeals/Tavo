@@ -311,10 +311,11 @@ mod tests {
         let (opener, ctl) = g502_opener(
             1,
             vec![
-                reply(0x09, 1, &[2], &[]), // setOnboardMode(host)
-                reply(0x0A, 1, &[], &[]),  // spy start
-                reply(0x0A, 2, &[], &[]),  // spy stop
-                reply(0x09, 1, &[1], &[]), // setOnboardMode(onboard)
+                reply(0x09, 1, &[2], &[]),             // setOnboardMode(host)
+                reply(0x0A, 3, &[], &[1, 2, 3, 4, 5]), // remap table read
+                reply(0x0A, 1, &[], &[]),              // spy start
+                reply(0x0A, 2, &[], &[]),              // spy stop
+                reply(0x09, 1, &[1], &[]),             // setOnboardMode(onboard)
             ],
         );
         let (manager, mut rx, _dir) = start(opener);

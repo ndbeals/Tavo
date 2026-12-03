@@ -332,6 +332,10 @@ impl Device {
 
     /// MOUSE_BUTTON_SPY start (fn 1) or stop (fn 2). Button reports arrive as notifications.
     pub async fn spy(&self, enabled: bool) -> Result<(), HidppError> {
+        if enabled {
+            // G HUB and the probe (where spy worked on hardware) read the remap table before starting.
+            self.call(MOUSE_BUTTON_SPY, 3, &[]).await?;
+        }
         self.call(MOUSE_BUTTON_SPY, if enabled { 1 } else { 2 }, &[])
             .await
             .map(drop)
