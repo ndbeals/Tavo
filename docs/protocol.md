@@ -128,7 +128,16 @@ Factory profiles 2–5: 1000 Hz, stages 400 / 800 / 1600 / 3200 / 6400.
 G6 = sniper, G7/G8 = DPI down/up and G10/G11 = tilt match the factory roles, which is how binding n = G(n+1) was worked out.
 Confirmed: the user profile column matches G HUB's on-board profile view (G6 F16, G7 cycle DPI, G8 F16, G9 macro). G HUB's desktop/host profile is separate (there G6 is DPI shift). G HUB shows G9 as a left-click repeat macro, but sector 6 was written as all `FF`: the user changed the profile in G HUB after that save, so the flash is out of date. Why it's empty: Logitech says only "No Repeat" macros work in on-board memory (https://support.logi.com/hc/en-au/articles/22102343233943); repeat-while-held, toggle and sequence macros don't. G HUB still writes the macro binding but leaves the macro sector blank (`FF` = END), so G9 probably does nothing on-board.
 
-The flash format itself does support macros (libratbag `hidpp20.h`): opcodes `01` wait for release, `02` repeat while pressed, `03` repeat until cancelled, `40` delay (u16), `41`/`42` mouse button down/up, `43`/`44` key press/release, `45`/`46` consumer down/up, `60` jump, `FF` end. Whether `02` works on this firmware is untested (testing it costs a flash write).
+The flash format itself does support macros (libratbag `hidpp20.h`): opcodes `01` wait for release, `02` repeat while pressed, `03` repeat until cancelled, `40` delay (u16), `41`/`42` mouse button down/up, `43`/`44` key press/release, `45`/`46` consumer down/up, `60` jump, `FF` end. **Confirmed: `02` repeat-while-pressed works on-board**, which G HUB won't write. `cargo run -- macro-write 6 43000440003244000440003202FF` (press a, 50 ms, release a, 50 ms, `02`, `FF`) made G9 type `aaaa…` while held and stop on release, with G HUB closed. So `02` at the end = "jump back to the start while the button is still held". Opcode lengths: `00`–`1F` 1 byte, `40`–`5F` 3 bytes (args big-endian), `FF` end.
+
+### Macros in host mode
+
+The mouse doesn't run them. G HUB does:
+- In host mode G HUB starts MOUSE_BUTTON_SPY (0x8110, index 0x0A). The mouse then reports every button press to G HUB as an event (`00 MM` bitmask, capture 001)
+- At startup G HUB sent 0x8110 functions 0, 3, 1, then 4 with `01 02 03 04 05` (capture 002). Probably get-count, get-remap, start-spy and set-remap. Names are a guess
+- G HUB then types the macro itself through its virtual keyboard driver (`LGHUBDEVICE\VID_046D&PID_C232`, "Logitech G HUB Virtual Keyboard" in Device Manager)
+
+That's why repeat/toggle macros only work while G HUB runs.
 
 Note: `setSensorDpi` (0x2201 function 3) **does** work in onboard mode (our tool: 800 → 1600). It's temporary and writes no flash.
 
