@@ -156,7 +156,10 @@ fn binding(b: &[u8]) -> String {
             _ => format!("HID no-op {:02X?}", b),
         },
         0x90 => SPECIAL.get(b[1] as usize).map_or(format!("special 0x{:02X}", b[1]), |s| s.to_string()),
-        0x00 => format!("macro at sector {}, offset {}", b[1], b[3]),
+        // high nibble = behavior (Solaar ButtonBehavior): 0 run macro, 1 stop macro, 2 stop all macros
+        0x00..=0x0F => format!("macro at sector {}, offset {}", u16::from_be_bytes([b[0] & 0x0F, b[1]]), u16::from_be_bytes([b[2], b[3]])),
+        0x10..=0x1F => format!("stop macro at sector {}, offset {}", u16::from_be_bytes([b[0] & 0x0F, b[1]]), u16::from_be_bytes([b[2], b[3]])),
+        0x20..=0x2F => "stop all macros".into(),
         0xFF => "disabled".into(),
         _ => format!("unknown {:02X?}", b),
     }
@@ -275,6 +278,45 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
         }
         return Ok(());
+    }
+
+    if let Some(cmd) = args.first()
+        && cmd == "spy"
+    {
+        // MOUSE_BUTTON_SPY (0x8110), functions as G HUB uses them (captures 002/003):
+        // 0 = button count, 3 = remap table, 1 = start, 2 = stop
+        let secs: u64 = args.get(1).map_or(Ok(15), |s| s.parse()).map_err(|_| "seconds must be a number")?;
+        let idx = feature(&d, 0x8110)?;
+        println!("buttons: {}, remap table: {:02X?}", call(&d, idx, 0, &[])?[0], &call(&d, idx, 3, &[])?[..5]);
+        // G HUB only spies in host mode; switch like it does and put the mode back afterwards
+        let profiles = feature(&d, 0x8100)?;
+        let mode = call(&d, profiles, 2, &[])?[0];
+        if mode != 2 {
+            call(&d, profiles, 1, &[2])?;
+            println!("switched to host mode");
+        }
+        call(&d, idx, 1, &[])?;
+        println!("spying for {secs} s: press buttons");
+        let start = Instant::now();
+        let mut buf = [0u8; 64];
+        let result = (|| -> Result<(), String> {
+            while start.elapsed() < Duration::from_secs(secs) {
+                let n = d.read_timeout(&mut buf, 200).map_err(|e| e.to_string())?;
+                if n >= 6 && buf[0] == LONG && buf[1] == DEVICE && buf[2] == idx && buf[3] & 0x0F == 0 {
+                    let mask = u16::from_be_bytes([buf[4], buf[5]]);
+                    let held: Vec<String> = (0..16).filter(|b| mask & (1 << b) != 0).map(|b| format!("G{}", b + 1)).collect();
+                    println!("{:6.2}s  {}", start.elapsed().as_secs_f32(), if held.is_empty() { "released".into() } else { held.join("+") });
+                }
+            }
+            Ok(())
+        })();
+        call(&d, idx, 2, &[])?; // always stop, even if reading failed
+        println!("spy stopped");
+        if mode != 2 {
+            call(&d, profiles, 1, &[mode])?;
+            println!("back to onboard mode");
+        }
+        return Ok(result?);
     }
 
     if let [cmd, sector, hex] = args.as_slice()

@@ -113,7 +113,9 @@ Factory profiles 2–5: 1000 Hz, stages 400 / 800 / 1600 / 3200 / 6400.
 | `80 02 [mods] [key]` | Keyboard key, HID usage; mods = HID modifier bits (1 Ctrl, 2 Shift, 4 Alt, 8 Win) |
 | `80 03 [usage u16 BE]` | Consumer control (media keys) |
 | `90 [code] 00 [profile]` | Special: 1 tilt left, 2 tilt right, 3 next DPI, 4 prev DPI, 5 cycle DPI, 6 default DPI, 7 DPI shift, 8–A profile next/prev/cycle, B G-shift, C battery indicator, … 11 scroll up |
-| `00 [sector] 00 [offset]` | Macro stored in flash |
+| `0S SS [offset u16 BE]` | Run macro at sector `SSS` (12 bits), offset (Solaar `ButtonBehavior.MACRO_EXECUTE`) |
+| `1S SS [offset u16 BE]` | **Stop** that macro (Solaar `MACRO_STOP`). Untested |
+| `2…` | Stop all macros (Solaar `MACRO_STOP_ALL`). Untested |
 | `FF …` | Disabled / unused |
 
 | Button | Factory (sector 2) | User profile (sector 1) |
@@ -128,13 +130,27 @@ Factory profiles 2–5: 1000 Hz, stages 400 / 800 / 1600 / 3200 / 6400.
 G6 = sniper, G7/G8 = DPI down/up and G10/G11 = tilt match the factory roles, which is how binding n = G(n+1) was worked out.
 Confirmed: the user profile column matches G HUB's on-board profile view (G6 F16, G7 cycle DPI, G8 F16, G9 macro). G HUB's desktop/host profile is separate (there G6 is DPI shift). G HUB shows G9 as a left-click repeat macro, but sector 6 was written as all `FF`: the user changed the profile in G HUB after that save, so the flash is out of date. Why it's empty: Logitech says only "No Repeat" macros work in on-board memory (https://support.logi.com/hc/en-au/articles/22102343233943); repeat-while-held, toggle and sequence macros don't. G HUB still writes the macro binding but leaves the macro sector blank (`FF` = END), so G9 probably does nothing on-board.
 
-The flash format itself does support macros (libratbag `hidpp20.h`): opcodes `01` wait for release, `02` repeat while pressed, `03` repeat until cancelled, `40` delay (u16), `41`/`42` mouse button down/up, `43`/`44` key press/release, `45`/`46` consumer down/up, `60` jump, `FF` end. **Confirmed: `02` repeat-while-pressed works on-board**, which G HUB won't write. `cargo run -- macro-write 6 43000440003244000440003202FF` (press a, 50 ms, release a, 50 ms, `02`, `FF`) made G9 type `aaaa…` while held and stop on release, with G HUB closed. So `02` at the end = "jump back to the start while the button is still held". Opcode lengths: `00`–`1F` 1 byte, `40`–`5F` 3 bytes (args big-endian), `FF` end.
+The flash format itself does support macros (libratbag `hidpp20.h`): opcodes `01` wait for release, `02` repeat while pressed, `03` repeat until cancelled, `40` delay (u16), `41`/`42` mouse button down/up, `43`/`44` key press/release, `45`/`46` consumer down/up, `60` jump, `FF` end. **Confirmed: `02` repeat-while-pressed works on-board**, which G HUB won't write. `cargo run -- macro-write 6 43000440003244000440003202FF` (press a, 50 ms, release a, 50 ms, `02`, `FF`) made G9 type `aaaa…` while held and stop on release, with G HUB closed. So `02` at the end = "jump back to the start while the button is still held".
+
+**`03` repeat-until-cancelled: loops forever.** Same macro ending in `03` started on a tap and kept typing after release. Pressing G9 again, left click and other buttons did **not** stop it; only switching the mouse off and on did. What "cancel" means is undocumented: libratbag only defines `03` (issue #1153: repeat "not supported"), and Solaar has no macro support. Lead, not tested: a second button bound as `1S SS …` (MACRO_STOP) or `2…` (MACRO_STOP_ALL) pointing at the same macro is probably the cancel. Don't put `03` on a button without a stop binding or a way to power-cycle. G9 was put back to the `02` macro afterwards. Opcode lengths: `00`–`1F` 1 byte, `40`–`5F` 3 bytes (args big-endian), `FF` end.
 
 ### Macros in host mode
 
 The mouse doesn't run them. G HUB does:
 - In host mode G HUB starts MOUSE_BUTTON_SPY (0x8110, index 0x0A). The mouse then reports every button press to G HUB as an event (`00 MM` bitmask, capture 001)
-- At startup G HUB sent 0x8110 functions 0, 3, 1, then 4 with `01 02 03 04 05` (capture 002). Probably get-count, get-remap, start-spy and set-remap. Names are a guess
+- 0x8110 functions, from captures 002/003 and confirmed with `cargo run -- spy`:
+
+| Function | Params | Reply | Meaning |
+|---|---|---|---|
+| 0 | | `0B` | Button count: 11 (G1–G11) |
+| 3 | | `01 02 03 04 05` | Current remap table |
+| 4 | `01 02 03 04 05` | | Set remap table (G HUB writes the same values) |
+| 1 | | | Start spy. G HUB sends it right after setOnboardMode(host) |
+| 2 | | | Stop spy. G HUB sends it before setOnboardMode(onboard) |
+
+- Spy events: `[mask u16 BE]`, bit n = G(n+1), `00 00` = all released. Our tool saw G1, G4–G9 press/release in host mode
+- Left click still clicked normally while spying, so the `01–05` table probably keeps G1–G5 as native buttons and G6+ go to software only
+- Not tested: whether spy works in onboard mode
 - G HUB then types the macro itself through its virtual keyboard driver (`LGHUBDEVICE\VID_046D&PID_C232`, "Logitech G HUB Virtual Keyboard" in Device Manager)
 
 That's why repeat/toggle macros only work while G HUB runs.
