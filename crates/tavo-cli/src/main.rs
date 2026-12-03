@@ -1,0 +1,261 @@
+//! `tavo`: command-line client for the daemon.
+
+mod cli;
+mod render;
+
+use std::process::ExitCode;
+use std::time::Duration;
+
+use jsonrpsee::core::ClientError;
+use tavo_core::{DeviceId, Lighting, Mode};
+use tavo_ipc::lifecycle::{
+    StartOptions, StopOutcome, connect_or_start, ensure_compatible, stop_daemon,
+};
+use tavo_ipc::{Client, ConnectError, Event, Instance, TavoApiClient, Topic, connect};
+
+use crate::cli::{Cli, Commands, DaemonCommand, DebugCommand};
+
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+const DEFAULT_SPY_SECONDS: u64 = 15;
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    // One current-thread runtime for every command; IPC needs its I/O and timer drivers.
+    let runtime = match tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    match runtime.block_on(run(cli)) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            eprintln!("{message}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Turns an RPC failure into a message a person can act on.
+fn rpc<T>(r: std::result::Result<T, ClientError>) -> Result<T> {
+    r.map_err(|e| match e {
+        ClientError::Call(obj) => render::friendly_error(obj.code(), obj.message()).into(),
+        other => other.to_string().into(),
+    })
+}
+
+async fn run(cli: Cli) -> Result<()> {
+    let instance = Instance::from_env()?;
+    let command = match cli.command {
+        Commands::Daemon(d) => return daemon(&instance, d.command).await,
+        command => command,
+    };
+    let client = connect_or_start(&instance, &StartOptions::default()).await?;
+    ensure_compatible(&client).await?;
+    if let Commands::Devices = command {
+        print!(
+            "{}",
+            render::render_devices(&rpc(client.devices_list().await)?)
+        );
+        return Ok(());
+    }
+    let id = pick_device(&client, cli.device.as_deref()).await?;
+    match command {
+        Commands::Dpi(a) => match a.value {
+            Some(v) => println!("DPI: {}", rpc(client.device_set_dpi(id, v).await)?),
+            None => println!("DPI: {}", rpc(client.device_dpi(id).await)?),
+        },
+        Commands::Rate(a) => match a.hz {
+            Some(hz) => {
+                println!(
+                    "report rate: {} Hz",
+                    rpc(client.device_set_report_rate(id, hz).await)?
+                );
+                println!("{}", render::HOST_MODE_WARNING);
+            }
+            None => println!(
+                "report rate: {} Hz",
+                rpc(client.device_report_rate(id).await)?
+            ),
+        },
+        Commands::Mode(a) => match a.mode.as_deref() {
+            None => println!("mode: {}", mode_name(&rpc(client.device_mode(id).await)?)),
+            Some(m) => {
+                let mode = match m {
+                    "onboard" => Mode::Onboard,
+                    "host" => Mode::Host,
+                    other => {
+                        return Err(format!("mode must be onboard or host, not {other:?}").into());
+                    }
+                };
+                rpc(client.device_set_mode(id, mode.clone()).await)?;
+                println!("mode: {}", mode_name(&mode));
+            }
+        },
+        Commands::Led(a) => led(&client, id, &a.args).await?,
+        Commands::Battery => print!(
+            "{}",
+            render::render_battery(&rpc(client.device_battery(id).await)?)
+        ),
+        Commands::Profile(a) => {
+            let reply = rpc(client.device_onboard_profile(id, a.sector).await)?;
+            print!(
+                "{}{}",
+                render::render_directory(&reply.directory),
+                render::render_profile(&reply.profile)
+            );
+        }
+        Commands::Spy(a) => spy(&client, id, a.seconds.unwrap_or(DEFAULT_SPY_SECONDS)).await?,
+        Commands::Debug(d) => match d.command {
+            DebugCommand::MacroWrite(a) => {
+                rpc(client
+                    .debug_macro_write(id, a.sector, render::parse_hex(&a.hex)?)
+                    .await)?;
+                println!("wrote sector {}", a.sector);
+            }
+            DebugCommand::Bind(a) => {
+                let binding: [u8; 4] = render::parse_hex(&a.hex)?
+                    .try_into()
+                    .map_err(|_| "binding must be exactly 4 bytes (8 hex digits)")?;
+                let backup = rpc(client.debug_bind(id, a.button, binding).await)?;
+                println!("rebound G{}; backup written to {backup}", a.button);
+            }
+        },
+        Commands::Devices | Commands::Daemon(_) => unreachable!("handled above"),
+    }
+    Ok(())
+}
+
+fn mode_name(m: &Mode) -> &'static str {
+    match m {
+        Mode::Onboard => "onboard",
+        Mode::Host => "host",
+    }
+}
+
+/// `--device` when given; otherwise the only connected device.
+async fn pick_device(client: &Client, wanted: Option<&str>) -> Result<DeviceId> {
+    let devices = rpc(client.devices_list().await)?.devices;
+    if let Some(w) = wanted {
+        return devices
+            .into_iter()
+            .find(|d| d.id.0 == w)
+            .map(|d| d.id)
+            .ok_or_else(|| format!("no device {w}; see `tavo devices`").into());
+    }
+    let mut it = devices.into_iter();
+    match (it.next(), it.next()) {
+        (Some(d), None) => Ok(d.id),
+        (None, _) => Err("no device connected".into()),
+        (Some(first), Some(second)) => Err(format!(
+            "more than one device ({}, {}, ...): pick one with --device ID",
+            first.id.0, second.id.0
+        )
+        .into()),
+    }
+}
+
+async fn led(client: &Client, id: DeviceId, args: &[String]) -> Result<()> {
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let parse_lighting = |s: &str| -> Result<Lighting> {
+        if s == "off" {
+            Ok(Lighting::Off)
+        } else {
+            Ok(Lighting::Fixed {
+                rgb: render::parse_color(s)?,
+            })
+        }
+    };
+    match args.as_slice() {
+        [] => {
+            let devices = rpc(client.devices_list().await)?.devices;
+            let caps = devices.iter().find(|d| d.id == id).map(|d| &d.capabilities);
+            for z in caps.into_iter().flat_map(|c| &c.lighting) {
+                println!("zone {}: {:?}", z.index, z.location);
+            }
+        }
+        ["off"] => {
+            let devices = rpc(client.devices_list().await)?.devices;
+            let zones: Vec<u8> = devices
+                .iter()
+                .filter(|d| d.id == id)
+                .flat_map(|d| d.capabilities.lighting.iter().map(|z| z.index))
+                .collect();
+            for zone in zones {
+                rpc(client
+                    .device_set_lighting(id.clone(), zone, Lighting::Off)
+                    .await)?;
+            }
+            println!("lighting off");
+        }
+        [zone, color] => {
+            let zone: u8 = zone
+                .parse()
+                .map_err(|_| format!("zone {zone:?} is not a number"))?;
+            rpc(client
+                .device_set_lighting(id, zone, parse_lighting(color)?)
+                .await)?;
+            println!("zone {zone}: {color}");
+        }
+        _ => return Err("usage: tavo led [ZONE COLOR|off]".into()),
+    }
+    Ok(())
+}
+
+/// Holds the connection open; the daemon stops the spy and restores onboard mode when it closes.
+async fn spy(client: &Client, id: DeviceId, seconds: u64) -> Result<()> {
+    let mut sub = rpc(client.subscribe_events(vec![Topic::Buttons]).await)?;
+    rpc(client.device_spy(id.clone(), true).await)?;
+    println!("Listening for {seconds} s (mouse is in host mode meanwhile)...");
+    let deadline = tokio::time::sleep(Duration::from_secs(seconds));
+    tokio::pin!(deadline);
+    loop {
+        tokio::select! {
+            () = &mut deadline => break,
+            event = sub.next() => match event {
+                Some(Ok(Event::Buttons { id: from, pressed })) if from == id => {
+                    let names: Vec<String> = pressed.iter().map(|n| format!("G{n}")).collect();
+                    println!("{}", if names.is_empty() { "(released)".to_owned() } else { names.join(" ") });
+                }
+                Some(Ok(_)) => {}
+                Some(Err(e)) => return Err(e.into()),
+                None => return Err("the daemon closed the connection".into()),
+            },
+        }
+    }
+    rpc(client.device_spy(id, false).await)?;
+    Ok(())
+}
+
+async fn daemon(instance: &Instance, cmd: DaemonCommand) -> Result<()> {
+    match cmd {
+        DaemonCommand::Start => {
+            let client = connect_or_start(instance, &StartOptions::default()).await?;
+            println!(
+                "tavod running (pid {})",
+                rpc(client.daemon_info().await)?.pid
+            );
+        }
+        DaemonCommand::Stop => match stop_daemon(instance).await? {
+            StopOutcome::Stopped => println!("tavod stopped"),
+            StopOutcome::NotRunning => println!("tavod is not running"),
+        },
+        DaemonCommand::Status => match connect(instance).await {
+            Ok(client) => {
+                let i = rpc(client.daemon_info().await)?;
+                println!(
+                    "tavod {} running (pid {}, up {}s, protocol {})",
+                    i.version, i.pid, i.uptime_secs, i.protocol_version
+                );
+            }
+            Err(ConnectError::NotRunning) => println!("tavod is not running"),
+            Err(e) => return Err(e.into()),
+        },
+    }
+    Ok(())
+}
