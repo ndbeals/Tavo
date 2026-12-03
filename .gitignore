@@ -47,6 +47,10 @@ compare-*.txt
 /graphify-out/
 /.vscode/
 *.code-workspace
+/.claude/
 
 # USB captures can contain keystrokes and other devices' traffic
 /captures/
+
+# Stitch designs, prompts and project ids (see the stitch-project skill)
+/.stitch/

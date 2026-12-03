@@ -16,3 +16,11 @@ These apply to every command, script and test that talks to the mouse or its rec
 - **Never send anything to the firmware-update features** (DFU, HID++ feature IDs `0x00C2` and `0x00D0`). They can brick the mouse.
 - **Onboard-profile writes (feature `0x8100`) go to flash**, which wears out after a limited number of writes. Prefer host-mode commands while testing, and never run flash writes in a loop.
 - **Only one program talks to the mouse at a time.** Quit G HUB fully (tray icon and `lghub_agent.exe`) before running our code, or it will overwrite our changes.
+
+## Designing UI with Stitch
+
+The app's window is designed in Google Stitch through the `stitch` MCP server (user-level). Read
+the `stitch-project` skill before any Stitch call: it covers where designs live (`.stitch/`), how
+the MCP behaves and the privacy rules (prompts and uploads go to Google, so use made-up sample data
+only). The other Stitch skills in `.claude/skills/` come from `google-labs-code/stitch-skills`
+(versions in `skills-lock.json`). Stitch's HTML is a reference only: the window is built by hand.
