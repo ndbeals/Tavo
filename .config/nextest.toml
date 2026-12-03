@@ -1,8 +1,7 @@
 [test-groups]
 mouse-hardware = { max-threads = 1 }
 
-# nextest rejects a filter naming a package that doesn't exist yet. Enable once tavo-hidpp exists
-# (Task 4):
-# [[profile.default.overrides]]
-# filter = 'package(tavo-hidpp)'
-# test-group = 'mouse-hardware'
+# One test at a time in the crate that can talk to the mouse.
+[[profile.default.overrides]]
+filter = 'package(tavo-hidpp)'
+test-group = 'mouse-hardware'

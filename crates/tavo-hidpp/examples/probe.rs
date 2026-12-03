@@ -373,7 +373,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         if crc_ccitt(&s[..s.len() - 2]) != u16::from_be_bytes([s[s.len() - 2], s[s.len() - 1]]) {
             return Err(format!("profile sector {sector} has a bad CRC; not touching it").into());
         }
-        let backup = format!("captures/backup-sector{sector}-{}.hex", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs());
+        // the repo's captures/ (gitignored), wherever cargo is run from
+        let captures = concat!(env!("CARGO_MANIFEST_DIR"), "/../../captures");
+        std::fs::create_dir_all(captures)?;
+        let backup = format!("{captures}/backup-sector{sector}-{}.hex", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs());
         std::fs::write(&backup, s.iter().map(|b| format!("{b:02x}")).collect::<String>())?;
         let at = 32 + 4 * (n - 1);
         println!("G{n}: {} -> {}", binding(&s[at..at + 4]), binding(&binding_bytes));

@@ -6,6 +6,8 @@ pub const LONG: u8 = 0x11;
 pub const SW_ID: u8 = 0x0B;
 
 pub fn request(device: u8, feature_index: u8, function: u8, params: &[u8]) -> [u8; 20] {
+    // a function over 15 would wrap into another function's bits (16 → 0, 0x16 → 6)
+    debug_assert!(params.len() <= 16 && function <= 15);
     let mut f = [0u8; 20];
     f[..4].copy_from_slice(&[LONG, device, feature_index, (function << 4) | SW_ID]);
     f[4..4 + params.len()].copy_from_slice(params);
@@ -69,6 +71,12 @@ mod tests {
         let r = request(1, 0x05, 1, &[0xAA, 0xBB]);
         assert_eq!(&r[..6], &[0x11, 0x01, 0x05, 0x1B, 0xAA, 0xBB]);
         assert!(r[6..].iter().all(|&b| b == 0));
+    }
+
+    #[test]
+    #[should_panic]
+    fn function_over_15_panics_in_debug() {
+        request(1, 0x09, 0x16, &[]); // would wrap to function 6
     }
 
     #[test]
