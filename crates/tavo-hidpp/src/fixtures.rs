@@ -88,6 +88,15 @@ pub fn g502() -> (FakeRead, FakeRead, FakeWrite, FakeControl) {
 
 /// `g502()` followed by `more`.
 pub fn g502_then(more: Vec<Exchange>) -> (FakeRead, FakeRead, FakeWrite, FakeControl) {
+    g502_as(MOUSE, more)
+}
+
+/// DEVICE_NAME getDeviceType values.
+pub const MOUSE: u8 = 3;
+pub const KEYBOARD: u8 = 0;
+
+/// `g502_then`, with the device reporting `kind` as its type.
+pub fn g502_as(kind: u8, more: Vec<Exchange>) -> (FakeRead, FakeRead, FakeWrite, FakeControl) {
     let mut s = vec![
         reply(0, 1, &[0, 0, 0x5A], &[4, 2, 0x5A]),
         reply(0, 0, &[0x00, 0x01], &[0x01, 0x00, 0x01]),
@@ -99,6 +108,7 @@ pub fn g502_then(more: Vec<Exchange>) -> (FakeRead, FakeRead, FakeWrite, FakeCon
     }
     s.push(reply(0x03, 0, &[], &[NAME.len() as u8]));
     s.push(reply(0x03, 1, &[0], NAME.as_bytes()));
+    s.push(reply(0x03, 2, &[], &[kind]));
     // getSensorDpiList was never captured: a made-up list (100, step 50, up to 25600) in libratbag's format
     s.push(reply(0x0C, 1, &[0], &hex("000064e0326400")));
     s.push(reply(0x0B, 0, &[], &[0x8B]));

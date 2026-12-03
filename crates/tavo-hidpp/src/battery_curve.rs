@@ -23,8 +23,14 @@ impl Curve {
     /// Remaining charge: share of the curve's total energy not yet used at this voltage.
     pub fn percent(&self, mv: u16) -> u8 {
         let v = mv as f32 / 1000.0;
-        let Some(total) = self.0.last().map(|r| r.1) else { return 0 };
-        let used = self.0.iter().find(|(cv, _)| *cv <= v).map_or(total, |r| r.1);
+        let Some(total) = self.0.last().map(|r| r.1) else {
+            return 0;
+        };
+        let used = self
+            .0
+            .iter()
+            .find(|(cv, _)| *cv <= v)
+            .map_or(total, |r| r.1);
         (100.0 * (1.0 - used / total)).round() as u8
     }
 }
@@ -55,10 +61,16 @@ mod tests {
     #[test]
     fn parses_inline_xml() {
         let xml = "<battery><charge><![CDATA[\n0,4.5,1\n]]></charge>\n<discharge><![CDATA[\n0,4.1,2.0\n1,3.9,60.0\nbad line\n2,3.6,100.0\n]]></discharge></battery>";
-        assert_eq!(Curve::parse_ghub_xml(xml), Some(Curve(vec![(4.1, 2.0), (3.9, 60.0), (3.6, 100.0)])));
+        assert_eq!(
+            Curve::parse_ghub_xml(xml),
+            Some(Curve(vec![(4.1, 2.0), (3.9, 60.0), (3.6, 100.0)]))
+        );
         assert_eq!(Curve::parse_ghub_xml("<battery/>"), None);
         // markers missing or out of order: None, not a panic
-        assert_eq!(Curve::parse_ghub_xml("<discharge>]]><![CDATA[\n0,4.1,2.0\n"), None);
+        assert_eq!(
+            Curve::parse_ghub_xml("<discharge>]]><![CDATA[\n0,4.1,2.0\n"),
+            None
+        );
         assert_eq!(Curve::parse_ghub_xml("<discharge>0,4.1,2.0]]>"), None);
     }
 }

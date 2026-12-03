@@ -1,13 +1,18 @@
 //! Pure output formatting and input parsing for the CLI.
 
 use tavo_core::{
-    Battery, Binding, Capabilities, ChargeStatus, DeviceInfo, LightingEffect, Link, OnboardProfile,
-    ProfileSlot, ZoneLocation,
+    Battery, Binding, Capabilities, ChargeStatus, DeviceId, DeviceInfo, LightingEffect, Link,
+    OnboardProfile, ProfileSlot, ZoneLocation,
 };
 use tavo_ipc::{DevicesReply, ErrorCode};
 
 /// The warning printed after a change that leaves the mouse in host mode.
 pub const HOST_MODE_WARNING: &str = "Mouse is in host mode: buttons G6 and up won't work until `tavo mode onboard` or the daemon stops.";
+
+pub const GHUB_RUNNING: &str =
+    "G HUB is running: quit it fully (tray icon and lghub_agent.exe) and try again";
+
+const NO_DEVICES: &str = "No devices connected: the mouse may be asleep or switched off; move it to wake it and try again";
 
 pub fn render_battery(b: &Battery) -> String {
     let status = match b.status {
@@ -130,8 +135,9 @@ pub fn render_devices(r: &DevicesReply) -> String {
             "G HUB is running: quit it (tray icon and lghub_agent.exe) before changing settings\n",
         );
     }
-    if r.devices.is_empty() {
-        out.push_str("No devices connected\n");
+    if r.devices.is_empty() && !r.ghub_running {
+        out.push_str(NO_DEVICES);
+        out.push('\n');
     }
     for d in &r.devices {
         out.push_str(&render_device(d));
@@ -151,13 +157,34 @@ fn render_device(d: &DeviceInfo) -> String {
     )
 }
 
+/// `wanted` (from `--device`) when given; otherwise the only connected device.
+pub fn pick_device(r: &DevicesReply, wanted: Option<&str>) -> Result<DeviceId, String> {
+    if r.ghub_running {
+        return Err(GHUB_RUNNING.to_owned());
+    }
+    if let Some(w) = wanted {
+        return (r.devices.iter())
+            .find(|d| d.id.0 == w)
+            .map(|d| d.id.clone())
+            .ok_or_else(|| format!("no device {w}; see `tavo devices`"));
+    }
+    match r.devices.as_slice() {
+        [d] => Ok(d.id.clone()),
+        [] => Err(NO_DEVICES.to_owned()),
+        [first, second, ..] => Err(format!(
+            "more than one device ({}, {}, ...): pick one with --device ID",
+            first.id.0, second.id.0
+        )),
+    }
+}
+
 /// A friendly message for a daemon error code; falls back to the daemon's own message.
 pub fn friendly_error(code: i32, message: &str) -> String {
     let known = |c: ErrorCode| c.code() == code;
     if known(ErrorCode::DeviceOffline) {
         "mouse is asleep or switched off".to_owned()
     } else if known(ErrorCode::GhubRunning) {
-        "G HUB is running: quit it fully (tray icon and lghub_agent.exe) and try again".to_owned()
+        GHUB_RUNNING.to_owned()
     } else if known(ErrorCode::DeviceNotFound) {
         format!("no such device ({message}); see `tavo devices`")
     } else if known(ErrorCode::Refused) {
@@ -269,6 +296,65 @@ mod tests {
         });
         assert!(text.starts_with("046d:c539/1  G502"), "{text}");
         assert!(text.contains("report rates: 125, 1000 Hz"));
+    }
+
+    fn reply(ghub_running: bool, ids: &[&str]) -> DevicesReply {
+        DevicesReply {
+            ghub_running,
+            devices: ids
+                .iter()
+                .map(|id| DeviceInfo {
+                    id: DeviceId(id.to_string()),
+                    name: "G502".into(),
+                    link: Link::Wired,
+                    protocol: (4, 2),
+                    capabilities: Capabilities {
+                        dpi: None,
+                        report_rates_hz: vec![],
+                        lighting: vec![],
+                        onboard_profiles: true,
+                        buttons: None,
+                        battery: true,
+                    },
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn device_choice() {
+        let a = "046d:c539/1";
+        assert_eq!(
+            pick_device(&reply(true, &[]), None),
+            Err(GHUB_RUNNING.to_owned())
+        );
+        assert_eq!(
+            pick_device(&reply(true, &[a]), Some(a)),
+            Err(GHUB_RUNNING.to_owned())
+        );
+        assert!(
+            pick_device(&reply(false, &[]), None)
+                .unwrap_err()
+                .contains("asleep")
+        );
+        assert_eq!(
+            pick_device(&reply(false, &[a]), None),
+            Ok(DeviceId(a.into()))
+        );
+        assert_eq!(
+            pick_device(&reply(false, &[a]), Some(a)),
+            Ok(DeviceId(a.into()))
+        );
+        assert!(
+            pick_device(&reply(false, &[a]), Some("x"))
+                .unwrap_err()
+                .contains("no device x")
+        );
+        assert!(
+            pick_device(&reply(false, &[a, "b"]), None)
+                .unwrap_err()
+                .contains("--device")
+        );
     }
 
     #[test]

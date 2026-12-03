@@ -1,6 +1,8 @@
 //! Decoders for HID++ payloads and onboard-profile sectors.
 
-use tavo_core::{Battery, Binding, ButtonBinding, ChargeStatus, OnboardProfile, SpecialAction};
+use tavo_core::{
+    Battery, Binding, ButtonBinding, ChargeStatus, OnboardProfile, ProfileSlot, SpecialAction,
+};
 
 /// CRC-16/CCITT (seed 0xFFFF), as libratbag's hidpp_crc_ccitt. Stored big-endian in a sector's last 2 bytes.
 pub fn crc_ccitt(data: &[u8]) -> u16 {
@@ -9,6 +11,25 @@ pub fn crc_ccitt(data: &[u8]) -> u16 {
         x ^= x >> 4;
         (crc << 8) ^ ((x as u16) << 12) ^ ((x as u16) << 5) ^ x as u16
     })
+}
+
+/// The sector's last 2 bytes match the CRC of the rest.
+pub fn crc_ok(s: &[u8]) -> bool {
+    let n = s.len();
+    crc_ccitt(&s[..n - 2]) == u16::from_be_bytes([s[n - 2], s[n - 1]])
+}
+
+/// Sector 0: 4 bytes per profile, `[sector u16][enabled][FF]`, until FF.
+pub fn profile_directory(dir: &[u8]) -> Vec<ProfileSlot> {
+    dir.as_chunks::<4>()
+        .0
+        .iter()
+        .take_while(|e| e[0] != 0xFF)
+        .map(|&[s0, s1, enabled, _]| ProfileSlot {
+            sector: u16::from_be_bytes([s0, s1]),
+            enabled: enabled == 1,
+        })
+        .collect()
 }
 
 /// A flash sector holding `body`, padded with FF, CRC in the last 2 bytes (as G HUB writes sectors).
@@ -27,12 +48,19 @@ pub fn binding(b: &[u8]) -> Binding {
     let target = || (u16::from_be_bytes([b[0] & 0x0F, b[1]]), arg);
     match b[0] {
         0x80 => match b[1] {
-            0x01 if arg != 0 => Binding::MouseButton { n: arg.trailing_zeros() as u8 + 1 },
-            0x02 => Binding::Key { modifiers: b[2], key: b[3] },
+            0x01 if arg != 0 => Binding::MouseButton {
+                n: arg.trailing_zeros() as u8 + 1,
+            },
+            0x02 => Binding::Key {
+                modifiers: b[2],
+                key: b[3],
+            },
             0x03 => Binding::Consumer { usage: arg },
             _ => Binding::Unknown { bytes },
         },
-        0x90 => Binding::Special { action: special(b[1]) },
+        0x90 => Binding::Special {
+            action: special(b[1]),
+        },
         // high nibble = behavior (Solaar ButtonBehavior): 0 run macro, 1 stop macro, 2 stop all macros
         0x00..=0x0F => {
             let (sector, offset) = target();
@@ -51,9 +79,24 @@ pub fn binding(b: &[u8]) -> Binding {
 fn special(code: u8) -> SpecialAction {
     use SpecialAction::*;
     const TABLE: [SpecialAction; 18] = [
-        NoOp, TiltLeft, TiltRight, NextDpi, PreviousDpi, CycleDpi, DefaultDpi, DpiShift, NextProfile,
-        PreviousProfile, CycleProfile, GShift, BatteryIndicator, EnableProfile, PerformanceSwitch, Host,
-        ScrollDown, ScrollUp,
+        NoOp,
+        TiltLeft,
+        TiltRight,
+        NextDpi,
+        PreviousDpi,
+        CycleDpi,
+        DefaultDpi,
+        DpiShift,
+        NextProfile,
+        PreviousProfile,
+        CycleProfile,
+        GShift,
+        BatteryIndicator,
+        EnableProfile,
+        PerformanceSwitch,
+        Host,
+        ScrollDown,
+        ScrollUp,
     ];
     TABLE.get(code as usize).cloned().unwrap_or(Other(code))
 }
@@ -62,16 +105,20 @@ fn special(code: u8) -> SpecialAction {
 /// Stage indexes are 0-based as stored. Unused button slots (first byte 0xFF) are skipped.
 pub fn onboard_profile(sector: u16, s: &[u8]) -> OnboardProfile {
     let name = char::decode_utf16(
-        s[160..208].chunks(2).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|&u| u != 0 && u != 0xFFFF),
+        s[160..208]
+            .chunks(2)
+            .map(|c| u16::from_le_bytes([c[0], c[1]]))
+            .take_while(|&u| u != 0 && u != 0xFFFF),
     )
     .map(|c| c.unwrap_or('?'))
     .collect();
-    let n = s.len();
     OnboardProfile {
         sector,
         name,
         report_rate_hz: 1000 / s[0].max(1) as u16,
-        dpi_stages: (0..5).map(|i| u16::from_le_bytes([s[3 + 2 * i], s[4 + 2 * i]])).collect(),
+        dpi_stages: (0..5)
+            .map(|i| u16::from_le_bytes([s[3 + 2 * i], s[4 + 2 * i]]))
+            .collect(),
         default_stage: s[1],
         shift_stage: s[2],
         // binding n is button G(n+1): matches the factory profile's G6 sniper ... G11 tilt left
@@ -79,15 +126,21 @@ pub fn onboard_profile(sector: u16, s: &[u8]) -> OnboardProfile {
             .chunks(4)
             .enumerate()
             .filter(|(_, b)| b[0] != 0xFF)
-            .map(|(i, b)| ButtonBinding { button: i as u8 + 1, binding: binding(b) })
+            .map(|(i, b)| ButtonBinding {
+                button: i as u8 + 1,
+                binding: binding(b),
+            })
             .collect(),
-        crc_ok: crc_ccitt(&s[..n - 2]) == u16::from_be_bytes([s[n - 2], s[n - 1]]),
+        crc_ok: crc_ok(s),
     }
 }
 
 /// REPORT_RATE.getReportRateList: bit n set = (n+1) ms supported. Returned as Hz, fastest first.
 pub fn report_rates_hz(flags: u8) -> Vec<u16> {
-    (0..8).filter(|n| flags & (1 << n) != 0).map(|n| 1000 / (n + 1)).collect()
+    (0..8)
+        .filter(|n| flags & (1 << n) != 0)
+        .map(|n| 1000 / (n + 1))
+        .collect()
 }
 
 /// ADJUSTABLE_DPI.getSensorDpiList words: values until 0; a word >= 0xE000 means "step (w & 0x1FFF)
@@ -118,14 +171,18 @@ pub fn battery(p: &[u8]) -> Battery {
         (true, 2) => ChargeStatus::NotCharging,
         _ => ChargeStatus::Unknown,
     };
-    Battery { millivolts: u16::from_be_bytes([p[0], p[1]]), status, critical: flags & 0x20 != 0, percent: None }
+    Battery {
+        millivolts: u16::from_be_bytes([p[0], p[1]]),
+        status,
+        critical: flags & 0x20 != 0,
+        percent: None,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::fixtures::{SECTOR1, hex};
-
 
     #[test]
     fn profile_from_capture() {
@@ -140,21 +197,65 @@ mod tests {
         assert_eq!(p.buttons.len(), 11);
         assert_eq!(p.buttons[0].binding, Binding::MouseButton { n: 1 });
         assert_eq!(p.buttons[4].binding, Binding::MouseButton { n: 5 });
-        assert_eq!(p.buttons[5].binding, Binding::Key { modifiers: 0, key: 0x6B });
-        assert_eq!(p.buttons[6].binding, Binding::Special { action: SpecialAction::CycleDpi });
-        assert_eq!(p.buttons[8].binding, Binding::Macro { sector: 6, offset: 0 });
-        assert_eq!(p.buttons[10].binding, Binding::Special { action: SpecialAction::TiltLeft });
+        assert_eq!(
+            p.buttons[5].binding,
+            Binding::Key {
+                modifiers: 0,
+                key: 0x6B
+            }
+        );
+        assert_eq!(
+            p.buttons[6].binding,
+            Binding::Special {
+                action: SpecialAction::CycleDpi
+            }
+        );
+        assert_eq!(
+            p.buttons[8].binding,
+            Binding::Macro {
+                sector: 6,
+                offset: 0
+            }
+        );
+        assert_eq!(
+            p.buttons[10].binding,
+            Binding::Special {
+                action: SpecialAction::TiltLeft
+            }
+        );
         // G HUB's all-FF sector 6 from the same capture
         assert_eq!(&sector_with_crc(&[0xFF], 255)[253..], &[0xB9, 0x2A]);
     }
 
     #[test]
     fn stop_macro_binding() {
-        assert_eq!(binding(&[0x10, 0x06, 0x00, 0x00]), Binding::StopMacro { sector: 6, offset: 0 });
-        assert_eq!(binding(&[0x80, 0x02, 0x03, 0x06]), Binding::Key { modifiers: 3, key: 6 });
-        assert_eq!(binding(&[0x80, 0x09, 0x00, 0x00]), Binding::Unknown { bytes: [0x80, 0x09, 0, 0] });
+        assert_eq!(
+            binding(&[0x10, 0x06, 0x00, 0x00]),
+            Binding::StopMacro {
+                sector: 6,
+                offset: 0
+            }
+        );
+        assert_eq!(
+            binding(&[0x80, 0x02, 0x03, 0x06]),
+            Binding::Key {
+                modifiers: 3,
+                key: 6
+            }
+        );
+        assert_eq!(
+            binding(&[0x80, 0x09, 0x00, 0x00]),
+            Binding::Unknown {
+                bytes: [0x80, 0x09, 0, 0]
+            }
+        );
         // a mouse-button binding with no button bit
-        assert_eq!(binding(&[0x80, 0x01, 0x00, 0x00]), Binding::Unknown { bytes: [0x80, 0x01, 0, 0] });
+        assert_eq!(
+            binding(&[0x80, 0x01, 0x00, 0x00]),
+            Binding::Unknown {
+                bytes: [0x80, 0x01, 0, 0]
+            }
+        );
     }
 
     #[test]
@@ -165,12 +266,21 @@ mod tests {
 
     #[test]
     fn dpi_list_expands_ranges() {
-        assert_eq!(dpi_list(&[100, 0xE000 | 50, 300, 0]), [100, 150, 200, 250, 300]);
+        assert_eq!(
+            dpi_list(&[100, 0xE000 | 50, 300, 0]),
+            [100, 150, 200, 250, 300]
+        );
         assert_eq!(dpi_list(&[400, 800, 0]), [400, 800]);
         // the range end is kept even when the step doesn't land on it
-        assert_eq!(dpi_list(&[100, 0xE000 | 50, 275, 0]), [100, 150, 200, 250, 275]);
+        assert_eq!(
+            dpi_list(&[100, 0xE000 | 50, 275, 0]),
+            [100, 150, 200, 250, 275]
+        );
         // a leading step word is neither a value nor a range start (stepping from 0xFFFF overflowed)
-        assert_eq!(dpi_list(&[0xFFFF, 400, 0xE000 | 50, 500, 0]), [400, 450, 500]);
+        assert_eq!(
+            dpi_list(&[0xFFFF, 400, 0xE000 | 50, 500, 0]),
+            [400, 450, 500]
+        );
         // a step word with nothing before it is skipped, the value after it kept
         assert_eq!(dpi_list(&[0xE000 | 50, 400, 800, 0]), [400, 800]);
     }
@@ -178,7 +288,10 @@ mod tests {
     #[test]
     fn battery_flags() {
         let b = battery(&[0x10, 0x1E, 0x00]);
-        assert_eq!((b.millivolts, b.status, b.critical, b.percent), (4126, ChargeStatus::Discharging, false, None));
+        assert_eq!(
+            (b.millivolts, b.status, b.critical, b.percent),
+            (4126, ChargeStatus::Discharging, false, None)
+        );
         assert_eq!(battery(&[0x10, 0x1E, 0x81]).status, ChargeStatus::Full);
         assert!(battery(&[0x10, 0x1E, 0x20]).critical);
     }

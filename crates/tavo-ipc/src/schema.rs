@@ -146,7 +146,7 @@ fn methods() -> Vec<MethodDoc> {
         ),
         edit_method(
             "device.onboard_profile",
-            "The onboard profile directory and one profile (the first when no sector is given).",
+            "The onboard profile directory and one profile (the enabled one when no sector is given).",
             vec![
                 param("id", |g| g.subschema_for::<DeviceId>()),
                 param("sector", |g| g.subschema_for::<Option<u16>>()),

@@ -40,7 +40,11 @@ fn call(d: &HidDevice, feature_index: u8, function: u8, params: &[u8]) -> Result
         let n = d.read_timeout(&mut buf, 200).map_err(|e| e.to_string())?;
         match match_reply(&req, &buf[..n]) {
             Some(Ok(p)) => return Ok(p),
-            Some(Err(code)) => return Err(format!("HID++ error 0x{code:02X} (feature index 0x{feature_index:02X}, function {function})")),
+            Some(Err(code)) => {
+                return Err(format!(
+                    "HID++ error 0x{code:02X} (feature index 0x{feature_index:02X}, function {function})"
+                ));
+            }
             None => {}
         }
     }
@@ -95,7 +99,10 @@ fn feature(d: &HidDevice, id: u16) -> Result<u8, String> {
 
 /// REPORT_RATE.getReportRateList: bit n set = (n+1) ms supported. Returned as Hz, fastest first.
 fn rates_hz(flags: u8) -> Vec<u16> {
-    (0..8).filter(|n| flags & (1 << n) != 0).map(|n| 1000 / (n + 1)).collect()
+    (0..8)
+        .filter(|n| flags & (1 << n) != 0)
+        .map(|n| 1000 / (n + 1))
+        .collect()
 }
 
 /// CRC-16/CCITT (seed 0xFFFF), as libratbag's hidpp_crc_ccitt. Stored big-endian in a sector's last 2 bytes.
@@ -133,9 +140,24 @@ fn sector_with_crc(body: &[u8], size: usize) -> Vec<u8> {
 /// One 4-byte button binding from a profile (layout and codes from libratbag's hidpp20.h).
 fn binding(b: &[u8]) -> String {
     const SPECIAL: [&str; 18] = [
-        "no-op", "tilt left", "tilt right", "next DPI", "previous DPI", "cycle DPI", "default DPI", "DPI shift (sniper)",
-        "next profile", "previous profile", "cycle profile", "G-shift", "battery indicator", "enable profile",
-        "performance switch", "host", "scroll down", "scroll up",
+        "no-op",
+        "tilt left",
+        "tilt right",
+        "next DPI",
+        "previous DPI",
+        "cycle DPI",
+        "default DPI",
+        "DPI shift (sniper)",
+        "next profile",
+        "previous profile",
+        "cycle profile",
+        "G-shift",
+        "battery indicator",
+        "enable profile",
+        "performance switch",
+        "host",
+        "scroll down",
+        "scroll up",
     ];
     let key = |k: u8| match k {
         0x04..=0x1D => ((b'a' + k - 0x04) as char).to_string(),
@@ -147,18 +169,43 @@ fn binding(b: &[u8]) -> String {
     };
     match b[0] {
         0x80 => match b[1] {
-            0x01 => format!("mouse button {}", u16::from_be_bytes([b[2], b[3]]).trailing_zeros() + 1),
+            0x01 => format!(
+                "mouse button {}",
+                u16::from_be_bytes([b[2], b[3]]).trailing_zeros() + 1
+            ),
             0x02 => {
-                let mods: Vec<&str> = ["Ctrl", "Shift", "Alt", "Win"].into_iter().enumerate().filter(|(i, _)| b[2] & (1 << i) != 0).map(|(_, m)| m).collect();
-                format!("key {}{}", mods.iter().map(|m| format!("{m}+")).collect::<String>(), key(b[3]))
+                let mods: Vec<&str> = ["Ctrl", "Shift", "Alt", "Win"]
+                    .into_iter()
+                    .enumerate()
+                    .filter(|(i, _)| b[2] & (1 << i) != 0)
+                    .map(|(_, m)| m)
+                    .collect();
+                format!(
+                    "key {}{}",
+                    mods.iter().map(|m| format!("{m}+")).collect::<String>(),
+                    key(b[3])
+                )
             }
-            0x03 => format!("consumer control 0x{:04X}", u16::from_be_bytes([b[2], b[3]])),
+            0x03 => format!(
+                "consumer control 0x{:04X}",
+                u16::from_be_bytes([b[2], b[3]])
+            ),
             _ => format!("HID no-op {:02X?}", b),
         },
-        0x90 => SPECIAL.get(b[1] as usize).map_or(format!("special 0x{:02X}", b[1]), |s| s.to_string()),
+        0x90 => SPECIAL
+            .get(b[1] as usize)
+            .map_or(format!("special 0x{:02X}", b[1]), |s| s.to_string()),
         // high nibble = behavior (Solaar ButtonBehavior): 0 run macro, 1 stop macro, 2 stop all macros
-        0x00..=0x0F => format!("macro at sector {}, offset {}", u16::from_be_bytes([b[0] & 0x0F, b[1]]), u16::from_be_bytes([b[2], b[3]])),
-        0x10..=0x1F => format!("stop macro at sector {}, offset {}", u16::from_be_bytes([b[0] & 0x0F, b[1]]), u16::from_be_bytes([b[2], b[3]])),
+        0x00..=0x0F => format!(
+            "macro at sector {}, offset {}",
+            u16::from_be_bytes([b[0] & 0x0F, b[1]]),
+            u16::from_be_bytes([b[2], b[3]])
+        ),
+        0x10..=0x1F => format!(
+            "stop macro at sector {}, offset {}",
+            u16::from_be_bytes([b[0] & 0x0F, b[1]]),
+            u16::from_be_bytes([b[2], b[3]])
+        ),
         0x20..=0x2F => "stop all macros".into(),
         0xFF => "disabled".into(),
         _ => format!("unknown {:02X?}", b),
@@ -182,9 +229,14 @@ fn write_sector(d: &HidDevice, idx: u8, sector: u16, data: &[u8]) -> Result<bool
 
 /// Profile sector layout from docs/protocol.md (same as libratbag's hidpp20_internal_profile).
 fn decode_profile(s: &[u8]) -> String {
-    let dpi: Vec<String> = (0..5).map(|i| u16::from_le_bytes([s[3 + 2 * i], s[4 + 2 * i]]).to_string()).collect();
+    let dpi: Vec<String> = (0..5)
+        .map(|i| u16::from_le_bytes([s[3 + 2 * i], s[4 + 2 * i]]).to_string())
+        .collect();
     let name: String = char::decode_utf16(
-        s[160..208].chunks(2).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|&u| u != 0 && u != 0xFFFF),
+        s[160..208]
+            .chunks(2)
+            .map(|c| u16::from_le_bytes([c[0], c[1]]))
+            .take_while(|&u| u != 0 && u != 0xFFFF),
     )
     .map(|c| c.unwrap_or('?'))
     .collect();
@@ -198,7 +250,13 @@ fn decode_profile(s: &[u8]) -> String {
         s[2] + 1,
         if crc_ok { "ok" } else { "BAD" },
         // binding n is button G(n+1): matches the factory profile's G6 sniper ... G11 tilt left
-        s[32..96].chunks(4).enumerate().filter(|(_, b)| b[0] != 0xFF).map(|(i, b)| format!("  G{}: {}", i + 1, binding(b))).collect::<Vec<_>>().join("\n"),
+        s[32..96]
+            .chunks(4)
+            .enumerate()
+            .filter(|(_, b)| b[0] != 0xFF)
+            .map(|(i, b)| format!("  G{}: {}", i + 1, binding(b)))
+            .collect::<Vec<_>>()
+            .join("\n"),
     )
 }
 
@@ -234,7 +292,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     let api = HidApi::new()?;
     let info = api
         .device_list()
-        .find(|d| d.vendor_id() == VID && d.product_id() == PID && d.usage_page() == 0xFF00 && d.usage() == 0x0002)
+        .find(|d| {
+            d.vendor_id() == VID
+                && d.product_id() == PID
+                && d.usage_page() == 0xFF00
+                && d.usage() == 0x0002
+        })
         .ok_or("receiver's HID++ long-report interface (usage page 0xFF00, usage 2) not found")?;
     let d = info.open_device(&api)?;
 
@@ -260,11 +323,14 @@ fn main() -> Result<(), Box<dyn Error>> {
         // COLOR_LED_EFFECTS (0x8070), function numbers from libratbag. Read-only part.
         let idx = feature(&d, 0x8070)?;
         if let [_, zone, color] = args.as_slice() {
-            let zone: u8 = zone.parse().map_err(|_| "zone must be a number (0 = primary, 1 = logo)")?;
+            let zone: u8 = zone
+                .parse()
+                .map_err(|_| "zone must be a number (0 = primary, 1 = logo)")?;
             let (want, rgb) = match color.as_str() {
                 "off" => (0x0000, [0, 0, 0]),
                 hex if hex.len() == 6 => {
-                    let v = u32::from_str_radix(hex, 16).map_err(|_| "color must be RRGGBB hex or 'off'")?;
+                    let v = u32::from_str_radix(hex, 16)
+                        .map_err(|_| "color must be RRGGBB hex or 'off'")?;
                     (0x0001, [(v >> 16) as u8, (v >> 8) as u8, v as u8])
                 }
                 _ => return Err("color must be RRGGBB hex or 'off'".into()),
@@ -272,7 +338,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             // setZoneEffect takes the effect's index in this zone's list, not its ID (G HUB capture 002)
             let count = call(&d, idx, 1, &[zone])?[3];
             let effect = (0..count)
-                .find(|&e| call(&d, idx, 2, &[zone, e]).is_ok_and(|p| u16::from_be_bytes([p[2], p[3]]) == want))
+                .find(|&e| {
+                    call(&d, idx, 2, &[zone, e])
+                        .is_ok_and(|p| u16::from_be_bytes([p[2], p[3]]) == want)
+                })
                 .ok_or("zone has no such effect")?;
             // [zone][effect index][r][g][b][02 as G HUB sends] ... byte 12 = 0: RAM only, no flash (libratbag sends 1)
             call(&d, idx, 3, &[zone, effect, rgb[0], rgb[1], rgb[2], 0x02])?;
@@ -284,12 +353,22 @@ fn main() -> Result<(), Box<dyn Error>> {
         for zone in 0..info[0] {
             let z = call(&d, idx, 1, &[zone])?; // getZoneInfo
             let loc = u16::from_be_bytes([z[1], z[2]]);
-            println!("zone {zone}: location {loc} ({}), {} effects, persistency caps 0x{:02X}",
-                ["undefined", "primary", "logo"].get(loc as usize).unwrap_or(&"?"), z[3], z[4]);
+            println!(
+                "zone {zone}: location {loc} ({}), {} effects, persistency caps 0x{:02X}",
+                ["undefined", "primary", "logo"]
+                    .get(loc as usize)
+                    .unwrap_or(&"?"),
+                z[3],
+                z[4]
+            );
             for e in 0..z[3] {
                 let p = call(&d, idx, 2, &[zone, e])?; // getZoneEffectInfo
-                println!("  effect index {e}: id 0x{:04X}, caps 0x{:04X}, period {}",
-                    u16::from_be_bytes([p[2], p[3]]), u16::from_be_bytes([p[4], p[5]]), u16::from_be_bytes([p[6], p[7]]));
+                println!(
+                    "  effect index {e}: id 0x{:04X}, caps 0x{:04X}, period {}",
+                    u16::from_be_bytes([p[2], p[3]]),
+                    u16::from_be_bytes([p[4], p[5]]),
+                    u16::from_be_bytes([p[6], p[7]])
+                );
             }
         }
         return Ok(());
@@ -300,9 +379,16 @@ fn main() -> Result<(), Box<dyn Error>> {
     {
         // MOUSE_BUTTON_SPY (0x8110), functions as G HUB uses them (captures 002/003):
         // 0 = button count, 3 = remap table, 1 = start, 2 = stop
-        let secs: u64 = args.get(1).map_or(Ok(15), |s| s.parse()).map_err(|_| "seconds must be a number")?;
+        let secs: u64 = args
+            .get(1)
+            .map_or(Ok(15), |s| s.parse())
+            .map_err(|_| "seconds must be a number")?;
         let idx = feature(&d, 0x8110)?;
-        println!("buttons: {}, remap table: {:02X?}", call(&d, idx, 0, &[])?[0], &call(&d, idx, 3, &[])?[..5]);
+        println!(
+            "buttons: {}, remap table: {:02X?}",
+            call(&d, idx, 0, &[])?[0],
+            &call(&d, idx, 3, &[])?[..5]
+        );
         // G HUB only spies in host mode; switch like it does and put the mode back afterwards
         let profiles = feature(&d, 0x8100)?;
         let mode = call(&d, profiles, 2, &[])?[0];
@@ -317,10 +403,26 @@ fn main() -> Result<(), Box<dyn Error>> {
         let result = (|| -> Result<(), String> {
             while start.elapsed() < Duration::from_secs(secs) {
                 let n = d.read_timeout(&mut buf, 200).map_err(|e| e.to_string())?;
-                if n >= 6 && buf[0] == LONG && buf[1] == DEVICE && buf[2] == idx && buf[3] & 0x0F == 0 {
+                if n >= 6
+                    && buf[0] == LONG
+                    && buf[1] == DEVICE
+                    && buf[2] == idx
+                    && buf[3] & 0x0F == 0
+                {
                     let mask = u16::from_be_bytes([buf[4], buf[5]]);
-                    let held: Vec<String> = (0..16).filter(|b| mask & (1 << b) != 0).map(|b| format!("G{}", b + 1)).collect();
-                    println!("{:6.2}s  {}", start.elapsed().as_secs_f32(), if held.is_empty() { "released".into() } else { held.join("+") });
+                    let held: Vec<String> = (0..16)
+                        .filter(|b| mask & (1 << b) != 0)
+                        .map(|b| format!("G{}", b + 1))
+                        .collect();
+                    println!(
+                        "{:6.2}s  {}",
+                        start.elapsed().as_secs_f32(),
+                        if held.is_empty() {
+                            "released".into()
+                        } else {
+                            held.join("+")
+                        }
+                    );
                 }
             }
             Ok(())
@@ -339,19 +441,40 @@ fn main() -> Result<(), Box<dyn Error>> {
     {
         // FLASH WRITE (CLAUDE.md: once per run, never in a loop). Only for macro sectors, never profiles.
         let idx = feature(&d, 0x8100)?;
-        let size = { let i = call(&d, idx, 0, &[])?; u16::from_be_bytes([i[7], i[8]]) };
+        let size = {
+            let i = call(&d, idx, 0, &[])?;
+            u16::from_be_bytes([i[7], i[8]])
+        };
         let sector: u16 = sector.parse().map_err(|_| "sector must be a number")?;
         let dir = read_sector(&d, idx, 0x0000, size)?;
-        let profile_sectors: Vec<u16> = dir.chunks(4).take_while(|e| e[0] != 0xFF).map(|e| u16::from_be_bytes([e[0], e[1]])).collect();
+        let profile_sectors: Vec<u16> = dir
+            .chunks(4)
+            .take_while(|e| e[0] != 0xFF)
+            .map(|e| u16::from_be_bytes([e[0], e[1]]))
+            .collect();
         if sector == 0 || sector >= 0x100 || profile_sectors.contains(&sector) {
-            return Err(format!("refusing sector {sector}: directory, ROM or a profile sector ({profile_sectors:?})").into());
+            return Err(format!(
+                "refusing sector {sector}: directory, ROM or a profile sector ({profile_sectors:?})"
+            )
+            .into());
         }
-        let body: Vec<u8> = (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(hex.get(i..i + 2).unwrap_or("x"), 16)).collect::<Result<_, _>>().map_err(|_| "macro must be hex bytes")?;
+        let body: Vec<u8> = (0..hex.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(hex.get(i..i + 2).unwrap_or("x"), 16))
+            .collect::<Result<_, _>>()
+            .map_err(|_| "macro must be hex bytes")?;
         if body.len() > size as usize - 2 || body.last() != Some(&0xFF) {
             return Err("macro must end with FF (END) and fit in the sector".into());
         }
         let ok = write_sector(&d, idx, sector, &sector_with_crc(&body, size as usize))?;
-        println!("wrote sector {sector}: {}", if ok { "read-back matches" } else { "READ-BACK MISMATCH" });
+        println!(
+            "wrote sector {sector}: {}",
+            if ok {
+                "read-back matches"
+            } else {
+                "READ-BACK MISMATCH"
+            }
+        );
         return Ok(());
     }
 
@@ -359,15 +482,30 @@ fn main() -> Result<(), Box<dyn Error>> {
         && cmd == "bind"
     {
         // FLASH WRITE of the enabled profile: changes one 4-byte button binding. Backs up the old sector first.
-        let n: usize = button.trim_start_matches(['G', 'g']).parse().map_err(|_| "button must be G1..G16")?;
+        let n: usize = button
+            .trim_start_matches(['G', 'g'])
+            .parse()
+            .map_err(|_| "button must be G1..G16")?;
         if !(1..=16).contains(&n) || hex.len() != 8 {
             return Err("usage: bind G<1-16> <8 hex digits>".into());
         }
-        let binding_bytes: Vec<u8> = (0..8).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16)).collect::<Result<_, _>>().map_err(|_| "binding must be hex")?;
+        let binding_bytes: Vec<u8> = (0..8)
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&hex[i..i + 2], 16))
+            .collect::<Result<_, _>>()
+            .map_err(|_| "binding must be hex")?;
         let idx = feature(&d, 0x8100)?;
-        let size = { let i = call(&d, idx, 0, &[])?; u16::from_be_bytes([i[7], i[8]]) };
+        let size = {
+            let i = call(&d, idx, 0, &[])?;
+            u16::from_be_bytes([i[7], i[8]])
+        };
         let dir = read_sector(&d, idx, 0x0000, size)?;
-        let (pos, entry) = dir.chunks(4).take_while(|e| e[0] != 0xFF).enumerate().find(|(_, e)| e[2] == 1).ok_or("no enabled profile")?;
+        let (pos, entry) = dir
+            .chunks(4)
+            .take_while(|e| e[0] != 0xFF)
+            .enumerate()
+            .find(|(_, e)| e[2] == 1)
+            .ok_or("no enabled profile")?;
         let sector = u16::from_be_bytes([entry[0], entry[1]]);
         let mut s = read_sector(&d, idx, sector, size)?;
         if crc_ccitt(&s[..s.len() - 2]) != u16::from_be_bytes([s[s.len() - 2], s[s.len() - 1]]) {
@@ -376,17 +514,36 @@ fn main() -> Result<(), Box<dyn Error>> {
         // the repo's captures/ (gitignored), wherever cargo is run from
         let captures = concat!(env!("CARGO_MANIFEST_DIR"), "/../../captures");
         std::fs::create_dir_all(captures)?;
-        let backup = format!("{captures}/backup-sector{sector}-{}.hex", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs());
-        std::fs::write(&backup, s.iter().map(|b| format!("{b:02x}")).collect::<String>())?;
+        let backup = format!(
+            "{captures}/backup-sector{sector}-{}.hex",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_secs()
+        );
+        std::fs::write(
+            &backup,
+            s.iter().map(|b| format!("{b:02x}")).collect::<String>(),
+        )?;
         let at = 32 + 4 * (n - 1);
-        println!("G{n}: {} -> {}", binding(&s[at..at + 4]), binding(&binding_bytes));
+        println!(
+            "G{n}: {} -> {}",
+            binding(&s[at..at + 4]),
+            binding(&binding_bytes)
+        );
         s[at..at + 4].copy_from_slice(&binding_bytes);
         let size = s.len();
         let crc = crc_ccitt(&s[..size - 2]);
         s[size - 2..].copy_from_slice(&crc.to_be_bytes());
         let ok = write_sector(&d, idx, sector, &s)?;
         call(&d, idx, 3, &[0, pos as u8 + 1])?; // setCurrentProfile: reload it (libratbag: [00][profile number])
-        println!("wrote profile sector {sector}: {} (backup: {backup})", if ok { "read-back matches" } else { "READ-BACK MISMATCH" });
+        println!(
+            "wrote profile sector {sector}: {} (backup: {backup})",
+            if ok {
+                "read-back matches"
+            } else {
+                "READ-BACK MISMATCH"
+            }
+        );
         return Ok(());
     }
 
@@ -404,10 +561,16 @@ fn main() -> Result<(), Box<dyn Error>> {
             (true, 2) => "not charging",
             _ => "unknown",
         };
-        println!("voltage: {mv} mV\nstatus: {status} (flags 0x{flags:02X}){}", if flags & 0x20 != 0 { ", CRITICAL" } else { "" });
+        println!(
+            "voltage: {mv} mV\nstatus: {status} (flags 0x{flags:02X}){}",
+            if flags & 0x20 != 0 { ", CRITICAL" } else { "" }
+        );
         match ghub_discharge_curve() {
             // the discharge curve doesn't apply while charging (G HUB uses a separate charging curve)
-            Some(c) if flags & 0x80 == 0 => println!("charge: {}% (G HUB's discharge curve)", battery_percent(&c, mv)),
+            Some(c) if flags & 0x80 == 0 => println!(
+                "charge: {}% (G HUB's discharge curve)",
+                battery_percent(&c, mv)
+            ),
             Some(_) => {}
             None => println!("charge: unknown (G HUB's battery.xml not found)"),
         }
@@ -423,13 +586,20 @@ fn main() -> Result<(), Box<dyn Error>> {
         let dir = read_sector(&d, idx, 0x0000, size)?;
         println!("profiles in flash (sector, enabled):");
         for e in dir.chunks(4).take_while(|e| e[0] != 0xFF) {
-            println!("  sector {}: {}", u16::from_be_bytes([e[0], e[1]]), if e[2] == 1 { "enabled" } else { "disabled" });
+            println!(
+                "  sector {}: {}",
+                u16::from_be_bytes([e[0], e[1]]),
+                if e[2] == 1 { "enabled" } else { "disabled" }
+            );
         }
         let sector: u16 = match args.get(1) {
             Some(v) => v.parse().map_err(|_| "sector must be a number")?,
             None => 1,
         };
-        println!("\n--- sector {sector} ---\n{}", decode_profile(&read_sector(&d, idx, sector, size)?));
+        println!(
+            "\n--- sector {sector} ---\n{}",
+            decode_profile(&read_sector(&d, idx, sector, size)?)
+        );
         return Ok(());
     }
 
@@ -442,7 +612,14 @@ fn main() -> Result<(), Box<dyn Error>> {
         println!("supported: {supported:?} Hz\nrate before: {} Hz", get(&d)?);
         // ONBOARD_PROFILES.getOnboardMode (read-only): 1 = onboard, 2 = host. Solaar says rate changes may need host mode.
         let mode = call(&d, feature(&d, 0x8100)?, 2, &[])?[0];
-        println!("mode: {}", match mode { 1 => "onboard", 2 => "host", _ => "?" });
+        println!(
+            "mode: {}",
+            match mode {
+                1 => "onboard",
+                2 => "host",
+                _ => "?",
+            }
+        );
         if let Some(value) = args.get(1) {
             let hz: u16 = value.parse().map_err(|_| "rate must be a number in Hz")?;
             if !supported.contains(&hz) {
@@ -469,7 +646,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     for i in 1..=count {
         let p = call(&d, fs, 1, &[i])?; // IFeatureSet.getFeatureID
         let id = u16::from_be_bytes([p[0], p[1]]);
-        println!("| 0x{i:02X} | 0x{id:04X} | {} | 0x{:02X} | {} |", name(id), p[2], p[3]);
+        println!(
+            "| 0x{i:02X} | 0x{id:04X} | {} | 0x{:02X} | {} |",
+            name(id),
+            p[2],
+            p[3]
+        );
     }
     Ok(())
 }
@@ -490,13 +672,31 @@ mod tests {
 
     #[test]
     fn profile_from_capture() {
-        let s: Vec<u8> = (0..SECTOR1.len()).step_by(2).map(|i| u8::from_str_radix(&SECTOR1[i..i + 2], 16).unwrap()).collect();
+        let s: Vec<u8> = (0..SECTOR1.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&SECTOR1[i..i + 2], 16).unwrap())
+            .collect();
         assert_eq!(crc_ccitt(&s[..253]), 0x2ED0);
         assert_eq!(crc_ccitt(&[0xFF; 253]), 0xB92A); // the all-FF sector 6 in the same capture
         let p = decode_profile(&s);
-        assert!(p.contains("DPI stages: 400 / 1200 / 2400 / 2600 / 2900"), "{p}");
-        assert!(p.contains("report rate: 500 Hz") && p.contains("PROFILE_NAME_DEFAULT") && p.contains("CRC: ok"), "{p}");
-        for line in ["G1: mouse button 1", "G5: mouse button 5", "G6: key F16", "G7: cycle DPI", "G9: macro at sector 6, offset 0", "G11: tilt left"] {
+        assert!(
+            p.contains("DPI stages: 400 / 1200 / 2400 / 2600 / 2900"),
+            "{p}"
+        );
+        assert!(
+            p.contains("report rate: 500 Hz")
+                && p.contains("PROFILE_NAME_DEFAULT")
+                && p.contains("CRC: ok"),
+            "{p}"
+        );
+        for line in [
+            "G1: mouse button 1",
+            "G5: mouse button 5",
+            "G6: key F16",
+            "G7: cycle DPI",
+            "G9: macro at sector 6, offset 0",
+            "G11: tilt left",
+        ] {
             assert!(p.contains(line), "missing {line:?} in\n{p}");
         }
         assert!(!p.contains("G12"), "{p}");

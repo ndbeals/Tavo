@@ -81,8 +81,9 @@ impl Connection {
         }
     }
 
-    /// Sends one request and waits up to 2 s for its reply payload.
-    pub async fn request(
+    /// Sends one request and waits up to 2 s for its reply payload. Crate-only: callers outside go
+    /// through `Device`, whose gates refuse firmware-update features and flash writes.
+    pub(crate) async fn request(
         &self,
         device: u8,
         feature_index: u8,

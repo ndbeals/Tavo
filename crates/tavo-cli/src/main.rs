@@ -11,13 +11,19 @@ use tavo_core::{DeviceId, Lighting, Mode};
 use tavo_ipc::lifecycle::{
     StartOptions, StopOutcome, connect_or_start, ensure_compatible, stop_daemon,
 };
-use tavo_ipc::{Client, ConnectError, Event, Instance, TavoApiClient, Topic, connect};
+use tavo_ipc::{
+    Client, ConnectError, DevicesReply, Event, Instance, TavoApiClient, Topic, connect,
+};
 
 use crate::cli::{Cli, Commands, DaemonCommand, DebugCommand};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 const DEFAULT_SPY_SECONDS: u64 = 15;
+/// How long to keep asking after the daemon reports no devices: a freshly started daemon
+/// (or a just-woken mouse) needs a few seconds to probe the receiver. The first scan took about 4 s on a G502.
+const RESCAN_WAIT: Duration = Duration::from_secs(10);
+const RESCAN_POLL: Duration = Duration::from_millis(500);
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
@@ -57,14 +63,12 @@ async fn run(cli: Cli) -> Result<()> {
     };
     let client = connect_or_start(&instance, &StartOptions::default()).await?;
     ensure_compatible(&client).await?;
+    let devices = devices_list(&client).await?;
     if let Commands::Devices = command {
-        print!(
-            "{}",
-            render::render_devices(&rpc(client.devices_list().await)?)
-        );
+        print!("{}", render::render_devices(&devices));
         return Ok(());
     }
-    let id = pick_device(&client, cli.device.as_deref()).await?;
+    let id = render::pick_device(&devices, cli.device.as_deref())?;
     match command {
         Commands::Dpi(a) => match a.value {
             Some(v) => println!("DPI: {}", rpc(client.device_set_dpi(id, v).await)?),
@@ -138,25 +142,19 @@ fn mode_name(m: &Mode) -> &'static str {
     }
 }
 
-/// `--device` when given; otherwise the only connected device.
-async fn pick_device(client: &Client, wanted: Option<&str>) -> Result<DeviceId> {
-    let devices = rpc(client.devices_list().await)?.devices;
-    if let Some(w) = wanted {
-        return devices
-            .into_iter()
-            .find(|d| d.id.0 == w)
-            .map(|d| d.id)
-            .ok_or_else(|| format!("no device {w}; see `tavo devices`").into());
-    }
-    let mut it = devices.into_iter();
-    match (it.next(), it.next()) {
-        (Some(d), None) => Ok(d.id),
-        (None, _) => Err("no device connected".into()),
-        (Some(first), Some(second)) => Err(format!(
-            "more than one device ({}, {}, ...): pick one with --device ID",
-            first.id.0, second.id.0
-        )
-        .into()),
+/// The daemon's device list. An empty list makes the daemon rescan, so it keeps asking for a while
+/// for a mouse that was asleep or a daemon that is still on its first scan.
+async fn devices_list(client: &Client) -> Result<DevicesReply> {
+    let deadline = tokio::time::Instant::now() + RESCAN_WAIT;
+    loop {
+        let reply = rpc(client.devices_list().await)?;
+        if !reply.devices.is_empty()
+            || reply.ghub_running
+            || tokio::time::Instant::now() >= deadline
+        {
+            return Ok(reply);
+        }
+        tokio::time::sleep(RESCAN_POLL).await;
     }
 }
 

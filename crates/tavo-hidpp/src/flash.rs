@@ -7,7 +7,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tokio::time::Instant;
 
-use crate::decode::{crc_ccitt, sector_with_crc};
+use tavo_core::ProfileSlot;
+
+use crate::decode::{self, crc_ok, sector_with_crc};
 use crate::device::refused;
 use crate::feature_ids::ONBOARD_PROFILES;
 use crate::{Device, HidppError};
@@ -41,8 +43,7 @@ impl FlashWriter {
     ) -> Result<(), HidppError> {
         check_sector(sector)?;
         self.check_rate()?;
-        if dev
-            .profile_directory()
+        if checked_directory(dev)
             .await?
             .iter()
             .any(|p| p.sector == sector)
@@ -71,7 +72,7 @@ impl FlashWriter {
             return Err(refused("button must be G1..G16"));
         }
         self.check_rate()?;
-        let dir = dev.profile_directory().await?;
+        let dir = checked_directory(dev).await?;
         let (pos, slot) = dir
             .iter()
             .enumerate()
@@ -80,7 +81,7 @@ impl FlashWriter {
         check_sector(slot.sector)?;
         let mut s = dev.read_sector(slot.sector).await?;
         let n = s.len();
-        if crc_ccitt(&s[..n - 2]) != u16::from_be_bytes([s[n - 2], s[n - 1]]) {
+        if !crc_ok(&s) {
             return Err(refused(format!(
                 "profile sector {} has a bad CRC",
                 slot.sector
@@ -170,6 +171,15 @@ fn check_sector(sector: u16) -> Result<(), HidppError> {
     Ok(())
 }
 
+/// The profile directory, refused when its CRC doesn't match: a write must not trust a bad read.
+async fn checked_directory(dev: &Device) -> Result<Vec<ProfileSlot>, HidppError> {
+    let dir = dev.read_sector(0).await?;
+    if !crc_ok(&dir) {
+        return Err(refused("the profile directory (sector 0) has a bad CRC"));
+    }
+    Ok(decode::profile_directory(&dir))
+}
+
 async fn verify(dev: &Device, sector: u16, data: &[u8]) -> Result<(), HidppError> {
     if dev.read_sector(sector).await? != data {
         return Err(HidppError::Io(format!(
@@ -214,6 +224,19 @@ mod tests {
         assert!(refused(flash.write_macro(&dev, 0, &body).await));
         assert!(refused(flash.write_macro(&dev, 0x100, &body).await));
         assert!(refused(flash.write_macro(&dev, 1, &body).await));
+        assert_eq!(flash_writes(&ctl.writes()), 0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn write_macro_refuses_bad_directory_crc() {
+        let mut bad = directory();
+        bad[0] ^= 1;
+        let mut more = vec![profiles_descr()];
+        more.extend(sector_reads(0, &bad));
+        let (dev, ctl) = open_g502(more).await;
+        let dir = tempfile::tempdir().unwrap();
+        let mut flash = FlashWriter::new(dir.path().into());
+        assert!(refused(flash.write_macro(&dev, 6, &hex(MACRO)).await));
         assert_eq!(flash_writes(&ctl.writes()), 0);
     }
 

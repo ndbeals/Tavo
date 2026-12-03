@@ -35,7 +35,7 @@ Source: `captures/002-ghub-startup.pcapng`. Function numbers match libratbag's `
 | 1 setOnboardMode | `01` onboard / `02` host | `01` twice while reading, then `02` at the end | Mode switch, not a flash write. G HUB sends it on every start |
 | 2 getOnboardMode | | yes | Reply byte 0: 1 = onboard, 2 = host |
 | 4 getCurrentProfile | | yes | |
-| 5 memoryRead | `[00] [page] [00] [offset]` | 196 times | Reads all profile memory, 16 bytes per call. Read-only |
+| 5 memoryRead | `[00] [page] [00] [offset]` | 196 times | Reads all profile memory, 16 bytes per call. Read-only. Works in host mode too (hardware test `read_sector_in_host_mode`, 2026-12-03: sector 0 read in full) |
 | B getCurrentDpiIndex | | yes | |
 
 After switching to host mode G HUB immediately sends setReportRate(`02`), then sets DPI and LEDs.
@@ -145,7 +145,7 @@ The mouse doesn't run them. G HUB does:
 | 0 | | `0B` | Button count: 11 (G1–G11) |
 | 3 | | `01 02 03 04 05` | Current remap table |
 | 4 | `01 02 03 04 05` | | Set remap table (G HUB writes the same values) |
-| 1 | | | Start spy. G HUB sends it right after setOnboardMode(host) |
+| 1 | | | Start spy. G HUB sends it right after setOnboardMode(host). **Read fn 3 first**: without it the mouse sent no button events to tavod (2026-12-03 end-to-end run); with fn 3 then fn 1 every press arrived |
 | 2 | | | Stop spy. G HUB sends it before setOnboardMode(onboard) |
 
 - Spy events: `[mask u16 BE]`, bit n = G(n+1), `00 00` = all released. Our tool saw G1, G4–G9 press/release in host mode

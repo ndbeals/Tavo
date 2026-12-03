@@ -122,9 +122,10 @@ impl TavoApiServer for DaemonRpc {
         (self.devices)
             .call(&id, |d| async move {
                 let directory = d.device.profile_directory().await?;
+                let enabled = directory.iter().find(|slot| slot.enabled);
                 let sector = sector
-                    .or(directory.first().map(|slot| slot.sector))
-                    .ok_or_else(|| HidppError::Refused("the profile directory is empty".into()))?;
+                    .or(enabled.map(|slot| slot.sector))
+                    .ok_or_else(|| HidppError::Refused("no enabled profile".into()))?;
                 let profile = d.device.onboard_profile(sector).await?;
                 Ok(OnboardReply { directory, profile })
             })
@@ -310,10 +311,11 @@ mod tests {
         let (opener, ctl) = g502_opener(
             1,
             vec![
-                reply(0x09, 1, &[2], &[]), // setOnboardMode(host)
-                reply(0x0A, 1, &[], &[]),  // spy start
-                reply(0x0A, 2, &[], &[]),  // spy stop
-                reply(0x09, 1, &[1], &[]), // setOnboardMode(onboard)
+                reply(0x09, 1, &[2], &[]),             // setOnboardMode(host)
+                reply(0x0A, 3, &[], &[1, 2, 3, 4, 5]), // remap table read
+                reply(0x0A, 1, &[], &[]),              // spy start
+                reply(0x0A, 2, &[], &[]),              // spy stop
+                reply(0x09, 1, &[1], &[]),             // setOnboardMode(onboard)
             ],
         );
         let (manager, mut rx, _dir) = start(opener);

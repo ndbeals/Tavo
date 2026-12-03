@@ -36,13 +36,18 @@ const HIDPP_PAGE: u16 = 0xFF00;
 const HIDPP_LONG: u16 = 0x0002;
 const GHUB_CHECK: Duration = Duration::from_secs(2);
 const BATTERY_POLL: Duration = Duration::from_secs(5 * 60);
-/// Device index of a device on its own cable.
-const WIRED: u8 = 0xFF;
 
 /// Receivers (their devices sit at indexes 1-6), with the G HUB depot folder of their mouse's battery curve.
 /// shortcut: one receiver, its mouse taken to be the G502; key the curve by the mouse's own wireless PID when
 /// a second mouse is supported.
 const RECEIVERS: [(u16, &str); 1] = [(0xC539, "g502_wireless")];
+
+/// Index of a device plugged in by cable (it answers for itself, not through a receiver).
+const WIRED: u8 = 0xFF;
+
+fn known_receiver(pid: u16) -> bool {
+    RECEIVERS.iter().any(|r| r.0 == pid)
+}
 
 /// Where the manager finds processes and devices: the OS, or a fake in tests.
 pub trait Opener: Send + Sync {
@@ -64,7 +69,7 @@ pub struct ManagedDevice {
 
 struct Entry {
     info: DeviceInfo,
-    /// Product ID of its receiver (or of itself, when wired).
+    /// Product ID of its receiver.
     pid: u16,
     managed: Arc<ManagedDevice>,
     log: BatteryLog,
@@ -127,6 +132,10 @@ impl DeviceManager {
         if state.ghub_running {
             return Err(ErrorCode::GhubRunning);
         }
+        if state.devices.is_empty() {
+            // the mouse may have woken since the last scan
+            self.inner.rescan.notify_one();
+        }
         (state.devices.iter())
             .find(|e| e.info.id == *id)
             .map(|e| e.managed.clone())
@@ -150,8 +159,12 @@ impl DeviceManager {
         f(managed).await.map_err(|e| self.inner.failed(id, e))
     }
 
+    /// Asks for a rescan when it finds nothing, as `get` does.
     pub fn list(&self) -> DevicesReply {
         let state = self.inner.state.lock().unwrap();
+        if state.devices.is_empty() && !state.ghub_running {
+            self.inner.rescan.notify_one();
+        }
         DevicesReply {
             ghub_running: state.ghub_running,
             devices: state.devices.iter().map(|e| e.info.clone()).collect(),
@@ -206,20 +219,29 @@ impl DeviceManager {
 
 async fn run(inner: Arc<Inner>) {
     let mut changes = inner.opener.changes();
-    let mut ghub = tokio::time::interval(GHUB_CHECK);
-    ghub.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    let start = tokio::time::Instant::now();
-    let mut battery = tokio::time::interval_at(start + BATTERY_POLL, BATTERY_POLL);
-    inner.check_ghub().await;
+    inner.check_ghub();
     inner.rescan().await;
-    loop {
-        tokio::select! {
-            _ = ghub.tick() => inner.check_ghub().await,
-            () = inner.rescan.notified() => inner.rescan().await,
-            Some(()) = changes.next() => inner.rescan().await,
-            _ = battery.tick() => inner.poll_battery().await,
+    // G HUB is checked beside the device work, so a slow rescan can't hold up letting go of the devices
+    let ghub = async {
+        let mut tick = tokio::time::interval(GHUB_CHECK);
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            tick.tick().await;
+            inner.check_ghub();
         }
-    }
+    };
+    let devices = async {
+        let start = tokio::time::Instant::now();
+        let mut battery = tokio::time::interval_at(start + BATTERY_POLL, BATTERY_POLL);
+        loop {
+            tokio::select! {
+                () = inner.rescan.notified() => inner.rescan().await,
+                Some(()) = changes.next() => inner.rescan().await,
+                _ = battery.tick() => inner.poll_battery().await,
+            }
+        }
+    };
+    tokio::join!(ghub, devices);
 }
 
 impl Inner {
@@ -227,8 +249,8 @@ impl Inner {
         let _ = self.events.send(event);
     }
 
-    /// Lets go of every device when G HUB starts, without a word to them; rescans when it stops.
-    async fn check_ghub(&self) {
+    /// Lets go of every device when G HUB starts, without a word to them; asks for a rescan when it stops.
+    fn check_ghub(&self) {
         let running = ghub::agent_running(&self.opener.processes());
         let removed = {
             let mut state = self.state.lock().unwrap();
@@ -252,7 +274,7 @@ impl Inner {
         }
         self.emit(Event::GhubRunning { running });
         if !running {
-            self.rescan().await;
+            self.rescan.notify_one();
         }
     }
 
@@ -284,30 +306,39 @@ impl Inner {
         }
     }
 
-    /// Opens the devices behind a receiver (indexes 1-6), or the wired device itself.
+    /// Opens the wired device itself, or the devices behind a receiver (indexes 1-6). Only mice, trackpads
+    /// and trackballs are kept; anything else (a keyboard, say) is closed without a mode change.
     /// shortcut: a receiver with nothing awake on it is closed again, so a mouse that wakes later shows up
-    /// at the next HID change; listen for the receiver's device-arrival reports if that bites.
+    /// at the next HID change or when a client finds no devices (`get`/`list` ask for a rescan); listen
+    /// for the receiver's device-arrival reports if that bites.
     async fn probe(&self, pid: u16, conn: Arc<Connection>) {
-        let receiver = RECEIVERS.iter().any(|r| r.0 == pid);
-        let indexes: Vec<u8> = if receiver {
-            (1..=6).collect()
-        } else {
-            vec![WIRED]
+        // a receiver doesn't answer HID++ 2.0 at the wired index, so a failure there means "try the slots"
+        let wired = match known_receiver(pid) {
+            true => None,
+            false => Device::open(conn.clone(), WIRED).await.ok(),
         };
-        let mut opened = Vec::new();
-        for index in indexes {
-            let device = match Device::open(conn.clone(), index).await {
-                Ok(device) => device,
-                Err(error) => {
-                    debug!(pid, index, %error, "no device");
-                    continue;
+        let mut found = Vec::new();
+        match wired {
+            Some(device) => found.push((WIRED, device)),
+            None => {
+                for index in 1..=6 {
+                    match Device::open(conn.clone(), index).await {
+                        Ok(device) => found.push((index, device)),
+                        Err(error) => debug!(pid, index, %error, "no device"),
+                    }
                 }
-            };
+            }
+        }
+        let mut opened = Vec::new();
+        for (index, device) in found {
+            if !device.is_pointer() {
+                debug!(pid, index, "not a mouse; left alone");
+                continue;
+            }
             let id = DeviceId::new(LOGITECH, pid, index);
-            let link = if receiver {
-                Link::Receiver { pid, index }
-            } else {
-                Link::Wired
+            let link = match index {
+                WIRED => Link::Wired,
+                _ => Link::Receiver { pid, index },
             };
             let info = device.info(id.clone(), link);
             // left in host mode by a crash or a killed daemon
@@ -343,7 +374,14 @@ impl Inner {
         }
         // announced once every slot has been asked, so a client's first call doesn't queue behind the probe
         let added: Vec<_> = opened.iter().map(|e| e.info.clone()).collect();
-        self.state.lock().unwrap().devices.extend(opened);
+        {
+            let mut state = self.state.lock().unwrap();
+            if state.ghub_running {
+                // G HUB started during the probe: let go without a word, as `check_ghub` does
+                return;
+            }
+            state.devices.extend(opened);
+        }
         for device in added {
             info!(id = %device.id.0, name = %device.name, "device added");
             self.emit(Event::DeviceAdded { device });
@@ -377,17 +415,19 @@ impl Inner {
         if b.status != ChargeStatus::Discharging {
             return b;
         }
+        // copied out so the curve is worked out with the lock released
         let found = (self.state.lock().unwrap().devices.iter())
             .find(|e| e.info.id == *id)
-            .map(|e| (e.pid, battery_log::learned_curve(&e.log.samples)));
-        let Some((pid, learned)) = found else {
+            .map(|e| (e.pid, e.log.samples.clone()));
+        let Some((pid, samples)) = found else {
             return b;
         };
         let ghub = RECEIVERS
             .iter()
             .find(|r| r.0 == pid)
             .and_then(|r| (self.curves)(r.1));
-        b.percent = ghub.or(learned).map(|c| c.percent(b.millivolts));
+        let curve = ghub.or_else(|| battery_log::learned_curve(&samples));
+        b.percent = curve.map(|c| c.percent(b.millivolts));
         b
     }
 
@@ -430,7 +470,11 @@ async fn forward_buttons(
     events: broadcast::Sender<Event>,
 ) {
     loop {
-        match notes.recv().await {
+        let note = notes.recv().await;
+        if let Ok(n) = &note {
+            debug!(device = n.device, feature = n.feature_index, event = n.event, payload = ?&n.payload[..4], "notification");
+        }
+        match note {
             Ok(n) if n.device == index && n.feature_index == feature => {
                 let mask = u16::from_be_bytes([n.payload[0], n.payload[1]]);
                 let pressed = (0..16u8)
@@ -557,14 +601,15 @@ pub(crate) mod testing {
         DeviceId::new(LOGITECH, PID, 1)
     }
 
-    /// Receiver C539 with the G502 fixture in slot 1, found in `mode` (1 onboard, 2 host, which the
-    /// manager answers with setOnboardMode 1), slots 2-6 empty, then `more`.
+    /// Receiver C539 with the G502 fixture in slot 1, slots 2-6 empty, the mouse found in `mode` (1 onboard,
+    /// 2 host, which the manager answers with setOnboardMode 1), then `more`.
     pub fn g502_opener(mode: u8, more: Vec<Exchange>) -> (Arc<FakeOpener>, FakeControl) {
-        let mut script = vec![reply(0x09, 2, &[], &[mode])];
+        // every slot is asked before any device's mode is checked
+        let mut script: Vec<Exchange> = (2..=6).map(empty_slot).collect();
+        script.push(reply(0x09, 2, &[], &[mode]));
         if mode == 2 {
             script.push(reply(0x09, 1, &[1], &[]));
         }
-        script.extend((2..=6).map(empty_slot));
         script.extend(more);
         let (long, short, write, ctl) = g502_then(script);
         let opener = FakeOpener::default();
@@ -574,7 +619,7 @@ pub(crate) mod testing {
     }
 
     /// The receiver's answer for an empty slot: a short "device offline" error.
-    fn empty_slot(index: u8) -> Exchange {
+    pub fn empty_slot(index: u8) -> Exchange {
         let ping = frame::request(index, 0, 1, &[0, 0, 0x5A]);
         let offline = vec![0x10, index, 0x8F, 0x00, 0x1B, 0x09, 0x00];
         (ping[..7].to_vec(), vec![(Collection::Short, offline)])
@@ -638,6 +683,49 @@ mod tests {
         assert!(changed.elapsed() <= GHUB_CHECK, "{:?}", changed.elapsed());
         let list = manager.list();
         assert!(list.ghub_running && list.devices.is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn keyboard_is_left_alone() {
+        // a keyboard in host mode on the receiver: never mode-switched, never listed
+        let (long, short, write, ctl) = tavo_hidpp::fixtures::g502_as(
+            tavo_hidpp::fixtures::KEYBOARD,
+            (2..=6).map(empty_slot).collect(),
+        );
+        let opener = FakeOpener::default();
+        let conn = Arc::new(Connection::spawn(long, short, write));
+        opener.receivers.lock().unwrap().push((PID, conn));
+        let (manager, _rx, _dir) = start(Arc::new(opener));
+        let last_slot = frame::request(6, 0, 1, &[0, 0, 0x5A]).to_vec();
+        let probed = async {
+            while !ctl.writes().contains(&last_slot) {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(30), probed)
+            .await
+            .expect("slots probed");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        assert!(manager.list().devices.is_empty());
+        assert!(
+            ctl.writes().iter().all(|w| w[2] != 0x09),
+            "touched onboard profiles"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn empty_list_asks_for_rescan() {
+        let (opener, _ctl) = g502_opener(1, vec![]);
+        // the mouse is asleep at start: no receiver to find
+        let receiver = opener.receivers.lock().unwrap().pop().unwrap();
+        let (manager, mut rx, _dir) = start(opener.clone());
+        tokio::time::sleep(Duration::from_millis(1)).await;
+        assert!(manager.list().devices.is_empty());
+
+        opener.receivers.lock().unwrap().push(receiver);
+        assert!(manager.list().devices.is_empty());
+        next(&mut rx, added).await;
+        assert_eq!(manager.list().devices.len(), 1);
     }
 
     #[tokio::test(start_paused = true)]
