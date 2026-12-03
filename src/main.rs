@@ -98,6 +98,110 @@ fn rates_hz(flags: u8) -> Vec<u16> {
     (0..8).filter(|n| flags & (1 << n) != 0).map(|n| 1000 / (n + 1)).collect()
 }
 
+/// CRC-16/CCITT (seed 0xFFFF), as libratbag's hidpp_crc_ccitt. Stored big-endian in a sector's last 2 bytes.
+fn crc_ccitt(data: &[u8]) -> u16 {
+    data.iter().fold(0xFFFF, |crc: u16, &b| {
+        let mut x = (crc >> 8) as u8 ^ b;
+        x ^= x >> 4;
+        (crc << 8) ^ ((x as u16) << 12) ^ ((x as u16) << 5) ^ x as u16
+    })
+}
+
+/// ONBOARD_PROFILES.memoryRead (read-only), 16 bytes per call. The mouse rejects offsets past size-16, so the
+/// last read starts at size-16 (as G HUB and libratbag do).
+fn read_sector(d: &HidDevice, idx: u8, sector: u16, size: u16) -> Result<Vec<u8>, String> {
+    let mut data = vec![0u8; size as usize];
+    for offset in (0..size).step_by(16) {
+        let offset = offset.min(size - 16);
+        let [s0, s1] = sector.to_be_bytes();
+        let [o0, o1] = offset.to_be_bytes();
+        let p = call(d, idx, 5, &[s0, s1, o0, o1])?;
+        data[offset as usize..offset as usize + 16].copy_from_slice(&p);
+    }
+    Ok(data)
+}
+
+/// One 4-byte button binding from a profile (layout and codes from libratbag's hidpp20.h).
+fn binding(b: &[u8]) -> String {
+    const SPECIAL: [&str; 18] = [
+        "no-op", "tilt left", "tilt right", "next DPI", "previous DPI", "cycle DPI", "default DPI", "DPI shift (sniper)",
+        "next profile", "previous profile", "cycle profile", "G-shift", "battery indicator", "enable profile",
+        "performance switch", "host", "scroll down", "scroll up",
+    ];
+    let key = |k: u8| match k {
+        0x04..=0x1D => ((b'a' + k - 0x04) as char).to_string(),
+        0x1E..=0x26 => (k - 0x1D).to_string(),
+        0x27 => "0".into(),
+        0x3A..=0x45 => format!("F{}", k - 0x39),
+        0x68..=0x73 => format!("F{}", k - 0x68 + 13),
+        _ => format!("key 0x{k:02X}"),
+    };
+    match b[0] {
+        0x80 => match b[1] {
+            0x01 => format!("mouse button {}", u16::from_be_bytes([b[2], b[3]]).trailing_zeros() + 1),
+            0x02 => {
+                let mods: Vec<&str> = ["Ctrl", "Shift", "Alt", "Win"].into_iter().enumerate().filter(|(i, _)| b[2] & (1 << i) != 0).map(|(_, m)| m).collect();
+                format!("key {}{}", mods.iter().map(|m| format!("{m}+")).collect::<String>(), key(b[3]))
+            }
+            0x03 => format!("consumer control 0x{:04X}", u16::from_be_bytes([b[2], b[3]])),
+            _ => format!("HID no-op {:02X?}", b),
+        },
+        0x90 => SPECIAL.get(b[1] as usize).map_or(format!("special 0x{:02X}", b[1]), |s| s.to_string()),
+        0x00 => format!("macro at sector {}, offset {}", b[1], b[3]),
+        0xFF => "disabled".into(),
+        _ => format!("unknown {:02X?}", b),
+    }
+}
+
+/// Profile sector layout from docs/protocol.md (same as libratbag's hidpp20_internal_profile).
+fn decode_profile(s: &[u8]) -> String {
+    let dpi: Vec<String> = (0..5).map(|i| u16::from_le_bytes([s[3 + 2 * i], s[4 + 2 * i]]).to_string()).collect();
+    let name: String = char::decode_utf16(
+        s[160..208].chunks(2).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|&u| u != 0 && u != 0xFFFF),
+    )
+    .map(|c| c.unwrap_or('?'))
+    .collect();
+    let n = s.len();
+    let crc_ok = crc_ccitt(&s[..n - 2]) == u16::from_be_bytes([s[n - 2], s[n - 1]]);
+    format!(
+        "name: {name}\nreport rate: {} Hz\nDPI stages: {}\ndefault stage: {}, DPI-shift stage: {}\nCRC: {}\nbuttons:\n{}",
+        1000 / s[0].max(1) as u16,
+        dpi.join(" / "),
+        s[1] + 1,
+        s[2] + 1,
+        if crc_ok { "ok" } else { "BAD" },
+        // binding n is button G(n+1): matches the factory profile's G6 sniper ... G11 tilt left
+        s[32..96].chunks(4).enumerate().filter(|(_, b)| b[0] != 0xFF).map(|(i, b)| format!("  G{}: {}", i + 1, binding(b))).collect::<Vec<_>>().join("\n"),
+    )
+}
+
+/// G HUB's discharge curve for this mouse: (volts, mWh used so far) rows from its battery.xml.
+/// shortcut: reads G HUB's installed copy, so percent is only shown when G HUB is installed; embed a curve if that matters.
+fn ghub_discharge_curve() -> Option<Vec<(f32, f32)>> {
+    let xml = std::fs::read_dir(r"C:\ProgramData\LGHUB\depots")
+        .ok()?
+        .flatten()
+        .find_map(|e| std::fs::read_to_string(e.path().join(r"g502_wireless\battery.xml")).ok())?;
+    let s = &xml[xml.find("<discharge")?..];
+    let s = &s[s.find("<![CDATA[")? + 9..s.find("]]>")?];
+    let rows: Vec<(f32, f32)> = s
+        .lines()
+        .filter_map(|l| {
+            let mut f = l.trim().split(',').skip(1).map(|x| x.parse::<f32>());
+            Some((f.next()?.ok()?, f.next()?.ok()?))
+        })
+        .collect();
+    (!rows.is_empty()).then_some(rows)
+}
+
+/// Remaining charge: share of the curve's total energy not yet used at this voltage.
+fn battery_percent(curve: &[(f32, f32)], mv: u16) -> u8 {
+    let v = mv as f32 / 1000.0;
+    let total = curve.last().unwrap().1;
+    let used = curve.iter().find(|(cv, _)| *cv <= v).map_or(total, |r| r.1);
+    (100.0 * (1.0 - used / total)).round() as u8
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let api = HidApi::new()?;
@@ -124,6 +228,49 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 
     if let Some(cmd) = args.first()
+        && cmd == "battery"
+    {
+        let p = call(&d, feature(&d, 0x1001)?, 0, &[])?; // BATTERY_VOLTAGE.getBatteryInfo
+        let mv = u16::from_be_bytes([p[0], p[1]]);
+        let flags = p[2];
+        // flag bits as in the Linux kernel's hidpp20_battery_map_status_voltage
+        let status = match (flags & 0x80 != 0, flags & 0x07) {
+            (false, _) => "discharging",
+            (true, 0) => "charging",
+            (true, 1) => "full",
+            (true, 2) => "not charging",
+            _ => "unknown",
+        };
+        println!("voltage: {mv} mV\nstatus: {status} (flags 0x{flags:02X}){}", if flags & 0x20 != 0 { ", CRITICAL" } else { "" });
+        match ghub_discharge_curve() {
+            // the discharge curve doesn't apply while charging (G HUB uses a separate charging curve)
+            Some(c) if flags & 0x80 == 0 => println!("charge: {}% (G HUB's discharge curve)", battery_percent(&c, mv)),
+            Some(_) => {}
+            None => println!("charge: unknown (G HUB's battery.xml not found)"),
+        }
+        return Ok(());
+    }
+
+    if let Some(cmd) = args.first()
+        && cmd == "profile"
+    {
+        let idx = feature(&d, 0x8100)?;
+        let info = call(&d, idx, 0, &[])?; // getProfilesDescr
+        let size = u16::from_be_bytes([info[7], info[8]]);
+        let dir = read_sector(&d, idx, 0x0000, size)?;
+        println!("profiles in flash (sector, enabled):");
+        for e in dir.chunks(4).take_while(|e| e[0] != 0xFF) {
+            println!("  sector {}: {}", u16::from_be_bytes([e[0], e[1]]), if e[2] == 1 { "enabled" } else { "disabled" });
+        }
+        let sector: u16 = match args.get(1) {
+            Some(v) => v.parse().map_err(|_| "sector must be a number")?,
+            None => 1,
+        };
+        println!("\n--- sector {sector} ---\n{}", decode_profile(&read_sector(&d, idx, sector, size)?));
+        return Ok(());
+    }
+
+    if let Some(cmd) = args.first()
         && cmd == "rate"
     {
         let idx = feature(&d, 0x8060)?;
@@ -137,6 +284,11 @@ fn main() -> Result<(), Box<dyn Error>> {
             let hz: u16 = value.parse().map_err(|_| "rate must be a number in Hz")?;
             if !supported.contains(&hz) {
                 return Err(format!("{hz} Hz not supported; pick one of {supported:?}").into());
+            }
+            if mode != 2 {
+                // ONBOARD_PROFILES.setOnboardMode(host): a mode switch, not a profile write; G HUB sends it on every start
+                call(&d, feature(&d, 0x8100)?, 1, &[2])?;
+                println!("switched to host mode");
             }
             call(&d, idx, 2, &[(1000 / hz) as u8])?; // setReportRate(ms)
             println!("rate after:  {} Hz", get(&d)?);
@@ -168,6 +320,33 @@ mod tests {
         let r = request(1, 0x05, 1, &[0xAA, 0xBB]);
         assert_eq!(&r[..6], &[0x11, 0x01, 0x05, 0x1B, 0xAA, 0xBB]);
         assert!(r[6..].iter().all(|&b| b == 0));
+    }
+
+    /// Sector 1 as G HUB wrote it in captures/003-onboard-profile-save.pcapng.
+    const SECTOR1: &str = "0204009001b0046009280a540bffffffff00ffffffffffffffffffffffffffff80010001800100028001000480010008800100108002006b900500008002006b000600009002000090010000ffffffffffffffffffffffffffffffffffffffff80010001800100028001000480010008800100108002006b900500008002006b000600029000000090000000ffffffffffffffffffffffffffffffffffffffff500052004f00460049004c0045005f004e0041004d0045005f00440045004600410055004c00540000000000000000000300000000001f400a00000300000000003e80280000ffffffffffffffffffffffffffffffffffffffffffff002ed0";
+
+    #[test]
+    fn profile_from_capture() {
+        let s: Vec<u8> = (0..SECTOR1.len()).step_by(2).map(|i| u8::from_str_radix(&SECTOR1[i..i + 2], 16).unwrap()).collect();
+        assert_eq!(crc_ccitt(&s[..253]), 0x2ED0);
+        assert_eq!(crc_ccitt(&[0xFF; 253]), 0xB92A); // the all-FF sector 6 in the same capture
+        let p = decode_profile(&s);
+        assert!(p.contains("DPI stages: 400 / 1200 / 2400 / 2600 / 2900"), "{p}");
+        assert!(p.contains("report rate: 500 Hz") && p.contains("PROFILE_NAME_DEFAULT") && p.contains("CRC: ok"), "{p}");
+        for line in ["G1: mouse button 1", "G5: mouse button 5", "G6: key F16", "G7: cycle DPI", "G9: macro at sector 6, offset 0", "G11: tilt left"] {
+            assert!(p.contains(line), "missing {line:?} in\n{p}");
+        }
+        assert!(!p.contains("G12"), "{p}");
+        assert_eq!(binding(&[0x80, 0x02, 0x03, 0x06]), "key Ctrl+Shift+c");
+    }
+
+    #[test]
+    fn battery_curve() {
+        let c = [(4.186, 1.0), (4.0, 50.0), (3.8, 90.0), (3.5, 100.0)];
+        assert_eq!(battery_percent(&c, 4200), 99);
+        assert_eq!(battery_percent(&c, 4000), 50);
+        assert_eq!(battery_percent(&c, 3900), 10); // first row at or below 3.9 V is 3.8 V
+        assert_eq!(battery_percent(&c, 3000), 0);
     }
 
     #[test]

@@ -21,7 +21,98 @@ Feature indexes are from `docs/g502-features.md`. Source capture: `captures/001-
 
 | Function | Params | Meaning | Confidence |
 |---|---|---|---|
-| 2 setReportRate | `02` | Report interval in ms: `02` = 500 Hz. Sent before some DPI changes | Confirmed: G HUB is set to 500 Hz |
+| 0 getReportRateList | | Reply byte 0: bit n set = (n+1) ms supported. G502: `0x8B` → 1000/500/250/125 Hz | Confirmed by our tool, matches libratbag + Solaar |
+| 1 getReportRate | | Reply byte 0 = interval in ms | Confirmed by our tool |
+| 2 setReportRate | `[ms]` | `02` = 500 Hz. **Rejected with error 0x02 (invalid argument) in onboard mode**; needs host mode | Confirmed: G HUB is set to 500 Hz and sends `02` |
+
+## ONBOARD_PROFILES (0x8100, index 0x09): what G HUB does on startup
+
+Source: `captures/002-ghub-startup.pcapng`. Function numbers match libratbag's `CMD_ONBOARD_PROFILES_*`.
+
+| Function | Params | Seen at startup | Notes |
+|---|---|---|---|
+| 0 getProfilesDescr | | yes | |
+| 1 setOnboardMode | `01` onboard / `02` host | `01` twice while reading, then `02` at the end | Mode switch, not a flash write. G HUB sends it on every start |
+| 2 getOnboardMode | | yes | Reply byte 0: 1 = onboard, 2 = host |
+| 4 getCurrentProfile | | yes | |
+| 5 memoryRead | `[00] [page] [00] [offset]` | 196 times | Reads all profile memory, 16 bytes per call. Read-only |
+| B getCurrentDpiIndex | | yes | |
+
+After switching to host mode G HUB immediately sends setReportRate(`02`), then sets DPI and LEDs.
+With G HUB quit, the mouse is back in onboard mode (1000 Hz, 800 DPI from its saved profile).
+
+## BATTERY_VOLTAGE (0x1001, index 0x06)
+
+| Function | Params | Reply | Confidence |
+|---|---|---|---|
+| 0 getBatteryInfo | | `[mV u16 BE] [flags]`. Flags: bit 7 = external power, then bits 0–2: 0 charging, 1 full, 2 not charging. Bit 5 = critical | Confirmed by our tool (4126 mV, flags 00). Flag bits from the Linux kernel |
+
+Event 0 (sw_id 0) has the same layout (kernel: `EVENT_BATTERY_VOLTAGE_STATUS_BROADCAST`).
+
+The mouse only reports voltage. G HUB turns it into a percentage with its power model,
+`C:\ProgramData\LGHUB\depots\<id>\g502_wireless\battery.xml` (device PID `0x407F`):
+- `<discharge>`: rows of minutes, volts, mWh used so far. Our tool: percent = 1 − (mWh used at this voltage / total mWh). Roughly confirmed: our 96% vs G HUB's 95% about an hour later (not the same moment)
+- `<charging>`: volts → percent while charging
+- `<blocks>`: power draw (mW) per part: sensor, MCU, each report rate (1 ms = 8.16 mW … 8 ms = 2.23 mW), and each lighting effect. Probably used for G HUB's "time remaining" estimate
+
+## Onboard profiles in flash: how G HUB changes DPI in onboard mode
+
+Source: `captures/003-onboard-profile-save.pcapng` (onboard memory mode on, "save profile to mouse").
+G HUB can't change one DPI value in onboard mode. Saving a profile **rewrites whole flash sectors**:
+
+| Function | Params | Meaning |
+|---|---|---|
+| 6 memoryAddrWrite | `[sector u16 BE] [offset u16 BE] [length u16 BE]` | Start a write. Seen: `00 01 00 00 00 ff` = sector 1, offset 0, 255 bytes |
+| 7 memoryWrite | 16 data bytes | 16 frames per sector |
+| 8 memoryWriteEnd | | Commit the sector |
+| C setCurrentDpiIndex | `[stage]` | `04` = 5th stage, sent after the profiles |
+
+One save wrote **7 sectors**: 0 (directory), 1 (your profile), 2–5 (factory-default profiles, overwritten), 6 (all `FF`).
+Every sector ends with a 2-byte CRC at offset 253: CRC-16/CCITT, seed `FFFF`, stored big-endian (libratbag `hidpp_crc_ccitt`). Confirmed: `cargo run -- profile` reads sector 1 back with a matching CRC.
+
+Sector 0 (directory): 4 bytes per profile, `[sector u16 BE] [enabled] [FF]`: `00 01 01 FF` = sector 1 enabled; 2–5 present but disabled.
+
+Profile sector layout, matching libratbag's `hidpp20_internal_profile`:
+
+| Offset | Bytes | Field | Your profile 1 |
+|---|---|---|---|
+| 0 | 1 | report interval, ms | `02` = 500 Hz |
+| 1 | 1 | default DPI stage (0-based) | `04` |
+| 2 | 1 | DPI-shift (sniper) stage | `00` |
+| 3 | 10 | 5 DPI stages, u16 **little-endian** | 400 / 1200 / 2400 / 2600 / 2900 |
+| 32 | 64 | 16 button bindings, 4 bytes each; binding n = button G(n+1). See "Button bindings" below | `80 01 00 01` = mouse button 1, … |
+| 160 | 48 | profile name, UTF-16LE | `PROFILE_NAME_DEFAULT` |
+| 208 | … | LED settings | not decoded |
+| 253 | 2 | CRC | |
+
+Factory profiles 2–5: 1000 Hz, stages 400 / 800 / 1600 / 3200 / 6400.
+
+### Button bindings (4 bytes, libratbag `union hidpp20_button_binding`)
+
+| Bytes | Meaning |
+|---|---|
+| `80 01 [mask u16 BE]` | Mouse button; bit n = button n+1 |
+| `80 02 [mods] [key]` | Keyboard key, HID usage; mods = HID modifier bits (1 Ctrl, 2 Shift, 4 Alt, 8 Win) |
+| `80 03 [usage u16 BE]` | Consumer control (media keys) |
+| `90 [code] 00 [profile]` | Special: 1 tilt left, 2 tilt right, 3 next DPI, 4 prev DPI, 5 cycle DPI, 6 default DPI, 7 DPI shift, 8–A profile next/prev/cycle, B G-shift, C battery indicator, … 11 scroll up |
+| `00 [sector] 00 [offset]` | Macro stored in flash |
+| `FF …` | Disabled / unused |
+
+| Button | Factory (sector 2) | User profile (sector 1) |
+|---|---|---|
+| G1–G5 | mouse buttons 1–5 | same |
+| G6 | DPI shift (sniper) | key F16 |
+| G7 | previous DPI | cycle DPI |
+| G8 | next DPI | key F16 |
+| G9 | battery indicator | macro at sector 6 (sector is all `FF` = empty) |
+| G10 / G11 | tilt right / tilt left | same |
+
+G6 = sniper, G7/G8 = DPI down/up and G10/G11 = tilt match the factory roles, which is how binding n = G(n+1) was worked out.
+Confirmed: the user profile column matches G HUB's on-board profile view (G6 F16, G7 cycle DPI, G8 F16, G9 macro). G HUB's desktop/host profile is separate (there G6 is DPI shift). G HUB shows G9 as a left-click repeat macro, but sector 6 was written as all `FF`: the user changed the profile in G HUB after that save, so the flash is out of date. Why it's empty: Logitech says only "No Repeat" macros work in on-board memory (https://support.logi.com/hc/en-au/articles/22102343233943); repeat-while-held, toggle and sequence macros don't. G HUB still writes the macro binding but leaves the macro sector blank (`FF` = END), so G9 probably does nothing on-board.
+
+The flash format itself does support macros (libratbag `hidpp20.h`): opcodes `01` wait for release, `02` repeat while pressed, `03` repeat until cancelled, `40` delay (u16), `41`/`42` mouse button down/up, `43`/`44` key press/release, `45`/`46` consumer down/up, `60` jump, `FF` end. Whether `02` works on this firmware is untested (testing it costs a flash write).
+
+Note: `setSensorDpi` (0x2201 function 3) **does** work in onboard mode (our tool: 800 → 1600). It's temporary and writes no flash.
 
 ## Notifications (sw_id 0, from the mouse)
 
