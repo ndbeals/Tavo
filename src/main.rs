@@ -121,6 +121,15 @@ fn read_sector(d: &HidDevice, idx: u8, sector: u16, size: u16) -> Result<Vec<u8>
     Ok(data)
 }
 
+/// A flash sector holding `body`, padded with FF, CRC in the last 2 bytes (as G HUB writes sectors).
+fn sector_with_crc(body: &[u8], size: usize) -> Vec<u8> {
+    let mut s = vec![0xFF; size];
+    s[..body.len()].copy_from_slice(body);
+    let crc = crc_ccitt(&s[..size - 2]);
+    s[size - 2..].copy_from_slice(&crc.to_be_bytes());
+    s
+}
+
 /// One 4-byte button binding from a profile (layout and codes from libratbag's hidpp20.h).
 fn binding(b: &[u8]) -> String {
     const SPECIAL: [&str; 18] = [
@@ -268,6 +277,37 @@ fn main() -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
 
+    if let [cmd, sector, hex] = args.as_slice()
+        && cmd == "macro-write"
+    {
+        // FLASH WRITE (CLAUDE.md: once per run, never in a loop). Only for macro sectors, never profiles.
+        let idx = feature(&d, 0x8100)?;
+        let size = { let i = call(&d, idx, 0, &[])?; u16::from_be_bytes([i[7], i[8]]) };
+        let sector: u16 = sector.parse().map_err(|_| "sector must be a number")?;
+        let dir = read_sector(&d, idx, 0x0000, size)?;
+        let profile_sectors: Vec<u16> = dir.chunks(4).take_while(|e| e[0] != 0xFF).map(|e| u16::from_be_bytes([e[0], e[1]])).collect();
+        if sector == 0 || sector >= 0x100 || profile_sectors.contains(&sector) {
+            return Err(format!("refusing sector {sector}: directory, ROM or a profile sector ({profile_sectors:?})").into());
+        }
+        let body: Vec<u8> = (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(hex.get(i..i + 2).unwrap_or("x"), 16)).collect::<Result<_, _>>().map_err(|_| "macro must be hex bytes")?;
+        if body.len() > size as usize - 2 || body.last() != Some(&0xFF) {
+            return Err("macro must end with FF (END) and fit in the sector".into());
+        }
+        let data = sector_with_crc(&body, size as usize);
+        let [s0, s1] = sector.to_be_bytes();
+        let [n0, n1] = size.to_be_bytes();
+        call(&d, idx, 6, &[s0, s1, 0, 0, n0, n1])?; // memoryAddrWrite
+        let mut padded = data.clone();
+        padded.resize(padded.len().div_ceil(16) * 16, 0xFF);
+        for chunk in padded.chunks(16) {
+            call(&d, idx, 7, chunk)?; // memoryWrite
+        }
+        call(&d, idx, 8, &[])?; // memoryWriteEnd
+        let back = read_sector(&d, idx, sector, size)?;
+        println!("wrote sector {sector}: {}", if back == data { "read-back matches" } else { "READ-BACK MISMATCH" });
+        return Ok(());
+    }
+
     if let Some(cmd) = args.first()
         && cmd == "battery"
     {
@@ -379,6 +419,9 @@ mod tests {
         }
         assert!(!p.contains("G12"), "{p}");
         assert_eq!(binding(&[0x80, 0x02, 0x03, 0x06]), "key Ctrl+Shift+c");
+        // G HUB's all-FF sector 6 from the same capture
+        let blank = sector_with_crc(&[0xFF], 255);
+        assert_eq!(&blank[253..], &[0xB9, 0x2A]);
     }
 
     #[test]
