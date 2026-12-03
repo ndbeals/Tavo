@@ -35,8 +35,13 @@ probe tool that proves each feature against the real mouse.
 - Keyboards, headsets and other G devices **(user)**: per-key lighting and audio are undecoded protocols.
 - Importing G HUB's profiles **(user: start fresh)**.
 - Games controlling the lighting (LIGHTSYNC game integrations), screen-sampling lighting.
-- Linux and macOS until the Windows version works (same habits as OldProject: cross-platform libraries,
-  OS code behind `cfg(target_os)`).
+- Linux and macOS **in project 1** **(user)**. They are real targets, not someday: the user will certainly run it on
+  Linux, and macOS should then be little extra work. Porting is its own project after Windows works. Until then keep
+  the habits that make it cheap: cross-platform libraries (`async-hid`, `interprocess`, tokio), OS code behind
+  `cfg(target_os)` inside the crate that needs it, the same API on every OS. Known porting work: udev rule for
+  hidraw access; Linux's `hid-logitech-dj` driver gives each paired mouse its own hidraw node, so "receiver + index"
+  looks different there (Solaar handles it); autostart (systemd user service, LaunchAgent); typing for macros
+  (`uinput`, CGEvent); focused-app detection (X11, Wayland per desktop, macOS); G HUB guard and battery path per OS.
 
 **Anti-goals** (failures even if it works)
 - Bricking the mouse, or wearing out its flash: any write to the firmware-update features, or flash writes in a loop.
@@ -49,7 +54,7 @@ probe tool that proves each feature against the real mouse.
 ## Constraints
 
 - GPL-3.0-only, same as OldProject **(user)**. Code copied from OldProject needs no extra notice.
-- Windows-first. Rust edition 2024, toolchain pinned in `rust-toolchain.toml` (copy OldProject's; `mise.toml`
+- Windows first, Linux and macOS after (see Non-goals). Rust edition 2024, toolchain pinned in `rust-toolchain.toml` (copy OldProject's; `mise.toml`
   already expects that file, which is missing today).
 - Every tool pinned in `mise.toml`; `mise install` on a fresh clone must be enough.
 - The mouse safety rules in `CLAUDE.md` apply to all code, tests and agents.
