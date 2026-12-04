@@ -455,6 +455,36 @@ fn problem_text(p: &ProfileProblem) -> String {
         } => {
             format!("{profile} sets {dpi} DPI, which {mouse} can't take")
         }
+        ProfileProblem::MissingMacro {
+            profile,
+            button,
+            name,
+            ..
+        } => format!("{profile} binds {button} to macro {name}, which doesn't exist"),
+        ProfileProblem::GShiftInGShift {
+            profile, button, ..
+        } => format!("{profile} binds {button} to G-Shift while G-Shift is held"),
+        ProfileProblem::NoLeftClick { profile, .. } => format!(
+            "none of G1 to G5 would be left click in {profile}, so its buttons are its parent's"
+        ),
+        ProfileProblem::DuplicateSlot { profile, slot } => {
+            format!("{profile} has onboard slot {slot}, which another profile has first")
+        }
+        ProfileProblem::OnboardOnDefault => {
+            "default is the host-mode profile and has no onboard slot".to_owned()
+        }
+        ProfileProblem::ToggleWithoutStop { profile, name } => {
+            format!("no button stops the toggle macro {name} in {profile}")
+        }
+        ProfileProblem::NotOnboard {
+            profile,
+            button,
+            why,
+            ..
+        } => format!("{profile}: {button} can't be saved on the mouse: {why}"),
+        ProfileProblem::FirmwareMacroButton { button, .. } => {
+            format!("{button} runs a macro stored in the mouse, which tavo doesn't manage")
+        }
     }
 }
 
@@ -747,6 +777,17 @@ mod tests {
         }];
         assert!(
             render_resolved(&bad, false).ends_with("problem: parent 'gone' of cs2 is missing\n")
+        );
+        bad.problems = vec![ProfileProblem::MissingMacro {
+            profile: ProfileId::new("cs2").unwrap(),
+            mouse: "g502-lightspeed".to_owned(),
+            button: "g4".to_owned(),
+            gshift: false,
+            name: "spam".to_owned(),
+        }];
+        assert!(
+            render_resolved(&bad, false)
+                .ends_with("problem: cs2 binds g4 to macro spam, which doesn't exist\n")
         );
     }
 
