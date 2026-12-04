@@ -32,6 +32,7 @@ impl StubServer {
             protocol_version: crate::PROTOCOL_VERSION.into(),
             pid: 1,
             uptime_secs: 0,
+            elevated: false,
         }
     }
 

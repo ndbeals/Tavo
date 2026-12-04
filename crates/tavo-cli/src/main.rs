@@ -355,22 +355,30 @@ async fn daemon(instance: &Instance, cmd: DaemonCommand) -> Result<()> {
     match cmd {
         DaemonCommand::Start => {
             let client = connect_or_start(instance, &StartOptions::default()).await?;
-            println!(
-                "tavod running (pid {})",
-                rpc(client.daemon_info().await)?.pid
-            );
+            let i = rpc(client.daemon_info().await)?;
+            println!("tavod running (pid {})", i.pid);
+            if !i.elevated {
+                print!("{}", render::NOT_ADMIN_HINT);
+            }
         }
         DaemonCommand::Stop => match stop_daemon(instance).await? {
             StopOutcome::Stopped => println!("tavod stopped"),
             StopOutcome::NotRunning => println!("tavod is not running"),
         },
+        DaemonCommand::Autostart(a) => {
+            let enabled = match a.state.as_str() {
+                "on" => true,
+                "off" => false,
+                _ => return Err("usage: tavo daemon autostart on|off".into()),
+            };
+            println!("Windows will ask for permission once.");
+            let exe = tavo_ipc::lifecycle::daemon_exe(&StartOptions::default());
+            tavo_ipc::autostart::set_autostart(enabled, &exe)?;
+            println!("autostart {}", if enabled { "on" } else { "off" });
+        }
         DaemonCommand::Status => match connect(instance).await {
             Ok(client) => {
-                let i = rpc(client.daemon_info().await)?;
-                println!(
-                    "tavod {} running (pid {}, up {}s, protocol {})",
-                    i.version, i.pid, i.uptime_secs, i.protocol_version
-                );
+                print!("{}", render::render_daemon_info(&rpc(client.daemon_info().await)?));
             }
             Err(ConnectError::NotRunning) => println!("tavod is not running"),
             Err(e) => return Err(e.into()),
