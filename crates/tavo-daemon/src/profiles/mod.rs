@@ -1,11 +1,20 @@
-//! Profile logic that needs no device or IPC.
+//! Which profile is active and what it writes to each mouse.
 
-// Nothing calls this until the daemon's profile manager (a later task) does.
-#![allow(dead_code, unused_imports)]
+// Nothing starts the engine until Task 7 wires it into main and the RPC server.
+#![allow(dead_code)]
 
+mod apply;
 mod choose;
+mod engine;
 
+pub use apply::*;
 pub use choose::*;
+#[allow(unused_imports)] // Task 7 starts the engine
+pub use engine::*;
 
 #[cfg(test)]
+mod apply_tests;
+#[cfg(test)]
 mod choose_tests;
+#[cfg(test)]
+mod engine_tests;

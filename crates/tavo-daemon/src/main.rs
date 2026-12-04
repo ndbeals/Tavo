@@ -16,6 +16,15 @@ mod config_edit;
 #[cfg(windows)]
 mod console_win;
 mod devices;
+// Unused until Task 7 starts the focus service and its hook from main.
+#[allow(dead_code)]
+mod focus;
+#[cfg(windows)]
+#[allow(dead_code)]
+mod focus_hook_win;
+#[cfg(windows)]
+#[allow(dead_code)]
+mod focus_win;
 mod ghub;
 mod local_time;
 mod logging;
