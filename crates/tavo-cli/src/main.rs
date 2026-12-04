@@ -211,11 +211,14 @@ async fn config(client: &Client, cmd: ConfigCommand) -> Result<()> {
     match cmd {
         ConfigCommand::Check => {
             let status = rpc(client.config_problems().await)?;
-            print!("{}", render::render_problems(&status));
+            let text = render::render_problems(&status);
+            print!("{text}");
             if render::has_errors(&status) {
                 return Err("the config has errors".into());
             }
-            println!("config ok");
+            if text.is_empty() {
+                println!("config ok");
+            }
         }
         ConfigCommand::Undo => match rpc(client.config_undo().await)? {
             Some(what) => println!("undid: {what}"),

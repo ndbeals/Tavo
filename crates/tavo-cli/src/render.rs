@@ -1,7 +1,7 @@
 //! Pure output formatting and input parsing for the CLI.
 
 use tavo_core::Lighting;
-use tavo_core::config::{ActiveReason, ProfileId, Resolved};
+use tavo_core::config::{ActiveReason, ProfileId, ProfileProblem, Resolved};
 use tavo_core::{
     Battery, Binding, Capabilities, ChargeStatus, DeviceId, DeviceInfo, LightingEffect, Link,
     OnboardProfile, ProfileSlot, ZoneLocation,
@@ -368,7 +368,43 @@ pub fn render_resolved(r: &Resolved, color: bool) -> String {
             );
         }
     }
+    for p in &r.problems {
+        out.push_str(&format!("problem: {}\n", problem_text(p)));
+    }
     out
+}
+
+fn problem_text(p: &ProfileProblem) -> String {
+    match p {
+        ProfileProblem::MissingParent { profile, parent } => {
+            format!("parent '{parent}' of {profile} is missing")
+        }
+        ProfileProblem::Cycle { profile } => format!("{profile} is in a parent cycle"),
+        ProfileProblem::MissingDefault => "the default profile is missing".to_owned(),
+        ProfileProblem::DuplicateLink { profile, app } => {
+            format!("{profile} repeats the app link {app}, which another profile has first")
+        }
+        ProfileProblem::MissingPinned { profile } => {
+            format!("pinned profile '{profile}' is missing")
+        }
+        ProfileProblem::MissingLightingLock { profile } => {
+            format!("lighting lock profile '{profile}' is missing")
+        }
+        ProfileProblem::UnsupportedZone {
+            profile,
+            mouse,
+            zone,
+        } => {
+            format!("{profile} sets lighting zone {zone}, which {mouse} doesn't have")
+        }
+        ProfileProblem::UnsupportedDpi {
+            profile,
+            mouse,
+            dpi,
+        } => {
+            format!("{profile} sets {dpi} DPI, which {mouse} can't take")
+        }
+    }
 }
 
 /// `file:line:column: severity: message` per diagnostic, and the problems with no position first.
@@ -392,13 +428,14 @@ pub fn render_problems(s: &ConfigStatus) -> String {
     out
 }
 
-/// Whether any file has an error.
+/// Whether anything is an error: a problem with no position, or an error diagnostic.
 pub fn has_errors(s: &ConfigStatus) -> bool {
-    (s.files.iter()).any(|f| {
-        f.diagnostics
-            .iter()
-            .any(|d| d.severity == ConfigSeverity::Error)
-    })
+    !s.problems.is_empty()
+        || (s.files.iter()).any(|f| {
+            f.diagnostics
+                .iter()
+                .any(|d| d.severity == ConfigSeverity::Error)
+        })
 }
 
 pub fn to_hex(bytes: &[u8]) -> String {
@@ -638,6 +675,26 @@ mod tests {
         );
         assert!(!plain.contains('\x1b'));
         assert!(render_resolved(&r, true).contains("\x1b[2m"));
+        let mut bad = r.clone();
+        bad.problems = vec![ProfileProblem::MissingParent {
+            profile: ProfileId::new("cs2").unwrap(),
+            parent: ProfileId::new("gone").unwrap(),
+        }];
+        assert!(
+            render_resolved(&bad, false).ends_with("problem: parent 'gone' of cs2 is missing\n")
+        );
+    }
+
+    #[test]
+    fn has_errors_counts_unlocated_problems() {
+        let mut s = ConfigStatus {
+            config_dir: "C:/cfg".into(),
+            problems: vec![],
+            files: vec![],
+        };
+        assert!(!has_errors(&s));
+        s.problems.push("missing folder".into());
+        assert!(has_errors(&s));
     }
 
     #[test]
