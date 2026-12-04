@@ -7,7 +7,7 @@ use std::time::Duration;
 use jsonrpsee::core::RpcResult;
 use tavo_core::DeviceInfo;
 use tavo_core::config::{
-    ActiveProfile, ProfileId, ProfileProblem, Resolved, model_key, resolve, zone_key,
+    ActiveProfile, ProfileId, ProfileProblem, Resolved, model_key, resolve, slot_problems, zone_key,
 };
 use tavo_ipc::{ErrorCode, Event, Topic};
 use tokio::sync::broadcast::{self, error::RecvError};
@@ -136,6 +136,7 @@ impl ProfileEngine {
                 }
             }
         }
+        out.extend(slot_problems(profiles));
         out.extend(
             (duplicate_links(profiles).into_iter())
                 .map(|(profile, app)| ProfileProblem::DuplicateLink { profile, app }),

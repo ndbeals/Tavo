@@ -2143,6 +2143,197 @@
               "dpi"
             ],
             "description": "`profile` sets a DPI a connected mouse (by model key) can't take."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "missing_macro"
+              },
+              "profile": {
+                "$ref": "#/components/schemas/ProfileId"
+              },
+              "mouse": {
+                "type": "string"
+              },
+              "button": {
+                "type": "string"
+              },
+              "gshift": {
+                "type": "boolean"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "profile",
+              "mouse",
+              "button",
+              "gshift",
+              "name"
+            ],
+            "description": "`button` runs or stops a macro no profile in the chain defines."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "g_shift_in_g_shift"
+              },
+              "profile": {
+                "$ref": "#/components/schemas/ProfileId"
+              },
+              "mouse": {
+                "type": "string"
+              },
+              "button": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "profile",
+              "mouse",
+              "button"
+            ],
+            "description": "`button` in the G-Shift set is itself G-Shift."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "no_left_click"
+              },
+              "profile": {
+                "$ref": "#/components/schemas/ProfileId"
+              },
+              "mouse": {
+                "type": "string"
+              },
+              "gshift": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "type",
+              "profile",
+              "mouse",
+              "gshift"
+            ],
+            "description": "None of G1 to G5 is left click: `profile` bound G1 (or the last left click) away. Its button\nset resolves as its parent's."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "duplicate_slot"
+              },
+              "profile": {
+                "$ref": "#/components/schemas/ProfileId"
+              },
+              "slot": {
+                "type": "integer",
+                "format": "uint8",
+                "minimum": 0,
+                "maximum": 255
+              }
+            },
+            "required": [
+              "type",
+              "profile",
+              "slot"
+            ],
+            "description": "`profile` takes onboard slot `slot` after a profile before it (by id), which wins."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "onboard_on_default"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "description": "`default` has an `onboard` slot; it is the host-mode profile and has none."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "toggle_without_stop"
+              },
+              "profile": {
+                "$ref": "#/components/schemas/ProfileId"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "profile",
+              "name"
+            ],
+            "description": "Macro `name` is a toggle, but no button stops it."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "not_onboard"
+              },
+              "profile": {
+                "$ref": "#/components/schemas/ProfileId"
+              },
+              "mouse": {
+                "type": "string"
+              },
+              "button": {
+                "type": "string"
+              },
+              "why": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "profile",
+              "mouse",
+              "button",
+              "why"
+            ],
+            "description": "`button` can't be bound natively and isn't a software action, so it does nothing onboard."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "firmware_macro_button"
+              },
+              "mouse": {
+                "type": "string"
+              },
+              "button": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "mouse",
+              "button"
+            ],
+            "description": "`button` runs a macro in the mouse's firmware, which the daemon doesn't take over."
           }
         ],
         "description": "Something wrong with the profiles. The resolver finds the first three; the daemon the rest."
