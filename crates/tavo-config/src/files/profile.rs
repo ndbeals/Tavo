@@ -1,0 +1,114 @@
+//! A profile's file. Its id is the file's name, so the file doesn't hold one.
+
+use tavo_core::config::{MouseSettings, Profile, ProfileId};
+
+use super::{ConfigFile, read_version, version_entry, version_field};
+use crate::types::read_id_map;
+use crate::{
+    Field, FileType, KeyKind, Node, Presence, ReadCx, Shape, TableShape, Value, read_table,
+};
+
+/// A profile's file, which holds everything in a [`Profile`] but its id.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ProfileFile(pub Profile);
+
+const VERSION: i64 = 1;
+
+const NAME_DOC: &str = "The profile's name, as the app shows it.";
+const PARENT_DOC: &str = "The profile this one inherits from. Left out, it has no parent.";
+const AUTO_SWITCH_DOC: &str = "Whether the app switches to this profile when one of its `apps` \
+                               is running. Defaults to true.";
+const APPS_DOC: &str = "The names of the programs that switch to this profile when they run, \
+                        such as `game.exe`.";
+const MICE_DOC: &str = "Each mouse's settings, by model key such as `g502-lightspeed`. A mouse \
+                        with no entry has nothing set.";
+
+impl FileType for ProfileFile {
+    fn shape() -> Shape {
+        Shape::Named("ProfileFile", || {
+            Shape::Table(TableShape {
+                fields: vec![
+                    version_field(VERSION),
+                    Field {
+                        name: "name",
+                        doc: NAME_DOC.to_owned(),
+                        shape: String::shape(),
+                        presence: Presence::Required,
+                    },
+                    Field {
+                        name: "parent",
+                        doc: PARENT_DOC.to_owned(),
+                        shape: ProfileId::shape(),
+                        presence: Presence::Optional,
+                    },
+                    Field {
+                        name: "auto_switch",
+                        doc: AUTO_SWITCH_DOC.to_owned(),
+                        shape: bool::shape(),
+                        presence: Presence::Default(Value::Bool(true)),
+                    },
+                    Field {
+                        name: "apps",
+                        doc: APPS_DOC.to_owned(),
+                        shape: Vec::<String>::shape(),
+                        presence: Presence::Default(Value::List(Vec::new())),
+                    },
+                    Field {
+                        name: "mice",
+                        doc: MICE_DOC.to_owned(),
+                        shape: Shape::Map {
+                            keys: KeyKind::Id,
+                            value: Box::new(MouseSettings::shape()),
+                        },
+                        presence: Presence::Default(Value::Table(Vec::new())),
+                    },
+                ],
+            })
+        })
+    }
+
+    fn to_value(&self) -> Value {
+        let profile = &self.0;
+        let mut entries = vec![
+            version_entry(VERSION),
+            ("name".to_owned(), profile.name.to_value()),
+        ];
+        if let Some(parent) = &profile.parent {
+            entries.push(("parent".to_owned(), parent.to_value()));
+        }
+        entries.push(("auto_switch".to_owned(), profile.auto_switch.to_value()));
+        entries.push(("apps".to_owned(), profile.apps.to_value()));
+        let mice: Vec<_> = profile
+            .mice
+            .iter()
+            .map(|(model, settings)| (model.clone(), settings.to_value()))
+            .collect();
+        entries.push(("mice".to_owned(), Value::Table(mice)));
+        Value::Table(entries)
+    }
+
+    fn from_node(node: &Node, cx: &mut ReadCx) -> Option<Self> {
+        read_version(node, cx, VERSION)?;
+        read_table(node, cx, |table, cx| {
+            table.get("version");
+            let name = table.required("name", cx, String::from_node);
+            let parent = table.optional("parent", cx, ProfileId::from_node);
+            let auto_switch = table.optional("auto_switch", cx, bool::from_node);
+            let apps = table.optional("apps", cx, Vec::<String>::from_node);
+            let mice = table.optional("mice", cx, |node, cx| {
+                read_id_map(node, cx, MouseSettings::from_node)
+            });
+            Some(ProfileFile(Profile {
+                name: name?,
+                parent: parent?,
+                auto_switch: auto_switch?.unwrap_or(true),
+                apps: apps?.unwrap_or_default(),
+                mice: mice?.unwrap_or_default(),
+            }))
+        })
+    }
+}
+
+impl ConfigFile for ProfileFile {
+    const VERSION: i64 = VERSION;
+}

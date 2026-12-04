@@ -12,6 +12,7 @@ license = "GPL-3.0-only"
 tavo-core = { path = "crates/tavo-core" }
 tavo-hidpp = { path = "crates/tavo-hidpp" }
 tavo-ipc = { path = "crates/tavo-ipc" }
+tavo-config = { path = "crates/tavo-config" }
 async-hid = { version = "=0.5.3", default-features = false, features = ["tokio", "win32"] }
 tokio = "1.54"
 tokio-util = "0.7.20"
@@ -31,6 +32,10 @@ jsonrpsee = { version = "0.26", default-features = false }
 schemars = "1.2"
 tempfile = "3.27"
 directories = "6"
+toml_edit = "0.25.21"
+notify = "9.0.0"
+strsim = "0.11"
+proptest = { version = "1.12", default-features = false, features = ["std"] }
 # Used only by the probe example in tavo-hidpp.
 hidapi = "2.6"
 
