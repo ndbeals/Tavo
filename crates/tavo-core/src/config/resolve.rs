@@ -30,6 +30,7 @@ impl ResolvedMouse {
     }
 }
 
+/// Something wrong with the profiles. The resolver finds the first three; the daemon the rest.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ProfileProblem {
     MissingParent {
@@ -40,6 +41,41 @@ pub enum ProfileProblem {
         profile: ProfileId,
     },
     MissingDefault,
+    /// `profile` repeats an app link of a profile before it (by id), which wins.
+    DuplicateLink {
+        profile: ProfileId,
+        app: String,
+    },
+    /// `settings.toml`'s `pinned` names no profile.
+    MissingPinned {
+        profile: ProfileId,
+    },
+    /// `settings.toml`'s `lighting_lock` names no profile.
+    MissingLightingLock {
+        profile: ProfileId,
+    },
+    /// `profile` sets lighting for a zone a connected mouse (by model key) doesn't have.
+    UnsupportedZone {
+        profile: ProfileId,
+        mouse: String,
+        zone: String,
+    },
+    /// `profile` sets a DPI a connected mouse (by model key) can't take.
+    UnsupportedDpi {
+        profile: ProfileId,
+        mouse: String,
+        dpi: u16,
+    },
+}
+
+impl ProfileProblem {
+    /// A setting a connected mouse can't do: the files may be shared across mice, so not an error.
+    pub fn is_warning(&self) -> bool {
+        matches!(
+            self,
+            ProfileProblem::UnsupportedZone { .. } | ProfileProblem::UnsupportedDpi { .. }
+        )
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

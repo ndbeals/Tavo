@@ -743,6 +743,11 @@
           "type": "string",
           "const": "buttons",
           "description": "Button presses (needs `device.spy` on)."
+        },
+        {
+          "type": "string",
+          "const": "profiles",
+          "description": "The active profile."
         }
       ],
       "description": "A subscribable group of events."
@@ -881,9 +886,62 @@
             "pressed"
           ],
           "description": "The set of pressed buttons changed."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "active_profile"
+            },
+            "active": {
+              "description": "The profile active now, and why.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/ActiveProfile"
+                }
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "active"
+          ],
+          "description": "Another profile became active, or the same one for another reason."
         }
       ],
       "description": "An event pushed to subscribers."
+    },
+    "ActiveProfile": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/ProfileId"
+        },
+        "reason": {
+          "$ref": "#/definitions/ActiveReason"
+        }
+      },
+      "required": [
+        "id",
+        "reason"
+      ]
+    },
+    "ProfileId": {
+      "description": "Names a profile: 1 to 64 of a-z, 0-9, _ and -, and not a reserved Windows name.",
+      "type": "string",
+      "pattern": "^[a-z0-9_-]+$",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "ActiveReason": {
+      "type": "string",
+      "enum": [
+        "pinned",
+        "manual",
+        "app",
+        "default"
+      ]
     }
   }
 }

@@ -1,6 +1,7 @@
 //! Wire types for the daemon IPC.
 
 use jsonrpsee::types::ErrorObjectOwned;
+use tavo_core::config::ActiveProfile;
 use tavo_core::{Battery, DeviceId, DeviceInfo, OnboardProfile, ProfileSlot};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -53,6 +54,8 @@ pub enum Topic {
     Battery,
     /// Button presses (needs `device.spy` on).
     Buttons,
+    /// The active profile.
+    Profiles,
 }
 
 /// An event pushed to subscribers.
@@ -88,6 +91,11 @@ pub enum Event {
         /// G numbers (1-based) of the buttons held down now.
         pressed: Vec<u8>,
     },
+    /// Another profile became active, or the same one for another reason.
+    ActiveProfile {
+        /// The profile active now, and why.
+        active: ActiveProfile,
+    },
 }
 
 impl Event {
@@ -99,6 +107,7 @@ impl Event {
             }
             Event::Battery { .. } => Topic::Battery,
             Event::Buttons { .. } => Topic::Buttons,
+            Event::ActiveProfile { .. } => Topic::Profiles,
         }
     }
 }
