@@ -222,12 +222,11 @@ impl Runner {
             let retry_at = Instant::now() + RETRY;
             loop {
                 // checked each time round, so a mouse removed meanwhile stops asking
-                let retry = self.mice.iter().any(|m| m.retry);
+                let retry = self.mice.iter().any(|m| m.retry).then_some(retry_at);
                 tokio::select! {
                     biased;
                     () = stop.cancelled() => return,
-                    () = tokio::time::sleep_until(retry_at), if retry => break,
-                    changed = self.changed(&mut device_events) => if changed { break },
+                    changed = self.changed(&mut device_events, retry) => if changed { break },
                 }
             }
         }
@@ -235,9 +234,15 @@ impl Runner {
 
     /// Waits for the next event; true when it can change what to write. Watch channels keep only
     /// the latest value, so a burst of changes makes one pass; focus changes wait for focus to
-    /// settle for [`FOCUS_SETTLE`].
-    async fn changed(&mut self, device_events: &mut broadcast::Receiver<Event>) -> bool {
+    /// settle for [`FOCUS_SETTLE`]. `retry`, if any, ends the wait too, but never cuts off a handler
+    /// already running (a mouse half added), since only the waiting races it.
+    async fn changed(
+        &mut self,
+        device_events: &mut broadcast::Receiver<Event>,
+        retry: Option<Instant>,
+    ) -> bool {
         tokio::select! {
+            () = tokio::time::sleep_until(retry.unwrap_or_else(Instant::now)), if retry.is_some() => true,
             Ok(()) = self.config.changed() => true,
             Ok(()) = self.focus.changed() => {
                 while let Ok(Ok(())) = tokio::time::timeout(FOCUS_SETTLE, self.focus.changed()).await {}

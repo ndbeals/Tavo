@@ -97,6 +97,11 @@ pub const KEYBOARD: u8 = 0;
 
 /// `g502_then`, with the device reporting `kind` as its type.
 pub fn g502_as(kind: u8, more: Vec<Exchange>) -> (FakeRead, FakeRead, FakeWrite, FakeControl) {
+    scripted(g502_script(kind, more))
+}
+
+/// The exchanges of `g502_as`.
+pub fn g502_script(kind: u8, more: Vec<Exchange>) -> Vec<Exchange> {
     let mut s = vec![
         reply(0, 1, &[0, 0, 0x5A], &[4, 2, 0x5A]),
         reply(0, 0, &[0x00, 0x01], &[0x01, 0x00, 0x01]),
@@ -126,7 +131,7 @@ pub fn g502_as(kind: u8, more: Vec<Exchange>) -> (FakeRead, FakeRead, FakeWrite,
     }
     s.push(reply(0x0A, 0, &[], &[0x0B]));
     s.extend(more);
-    scripted(s)
+    s
 }
 
 /// The fixture mouse opened on a fresh connection, with `more` scripted after the enumeration.

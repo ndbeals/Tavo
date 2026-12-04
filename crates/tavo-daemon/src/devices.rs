@@ -579,6 +579,8 @@ pub(crate) mod testing {
     pub struct FakeOpener {
         pub processes: Mutex<Vec<String>>,
         pub receivers: Mutex<Vec<(u16, Arc<Connection>)>>,
+        /// Each `notify_one` is a HID change, which makes the manager rescan.
+        pub changed: Arc<tokio::sync::Notify>,
     }
 
     impl Opener for FakeOpener {
@@ -592,7 +594,11 @@ pub(crate) mod testing {
         }
 
         fn changes(&self) -> BoxStream<'static, ()> {
-            Box::pin(futures_lite::stream::pending())
+            let changed = self.changed.clone();
+            Box::pin(futures_lite::stream::unfold(changed, |c| async move {
+                c.notified().await;
+                Some(((), c))
+            }))
         }
     }
 

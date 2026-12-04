@@ -7,9 +7,10 @@ use tavo_core::config::{
     ActiveProfile, ActiveReason, AppSettings, Dpi, MouseSettings, Profile, ProfileId,
     ProfileProblem, default_profile,
 };
-use tavo_hidpp::fake::{Collection, FakeControl};
+use tavo_hidpp::Connection;
+use tavo_hidpp::fake::{Collection, FakeControl, scripted};
 use tavo_hidpp::fixtures::{
-    Exchange, SECTOR1, directory, hex, profiles_descr, reply, sector_reads,
+    Exchange, MOUSE, SECTOR1, directory, g502_script, hex, profiles_descr, reply, sector_reads,
 };
 use tavo_ipc::{Event, Paths};
 use tokio::sync::{broadcast, watch};
@@ -407,4 +408,56 @@ async fn cycle_reported_on_each_profile_in_the_loop() {
         .collect();
     cycles.sort();
     assert_eq!(cycles, [id("a"), id("b")]);
+}
+
+/// `script` addressed to device `index` instead of the fixture's 1.
+fn at_index(index: u8, script: Vec<Exchange>) -> Vec<Exchange> {
+    (script.into_iter())
+        .map(|(mut prefix, frames)| {
+            prefix[1] = index;
+            let frames = (frames.into_iter())
+                .map(|(c, mut f)| {
+                    f[1] = index;
+                    (c, f)
+                })
+                .collect();
+            (prefix, frames)
+        })
+        .collect()
+}
+
+/// A second mouse added while the first waits for its retry: its slow onboard reads outlast the
+/// retry deadline, which must not cut its adding short.
+#[tokio::test(start_paused = true)]
+async fn mouse_added_during_a_retry_is_kept() {
+    let mut script = onboard_read();
+    script.push(set_dpi_offline(800));
+    script.extend(set_dpi(800));
+    let (opener, ctl) = g502_opener(1, script);
+    let mut cfg = Arc::unwrap_or_clone(config(vec![]));
+    let default = cfg.profiles.get_mut(&ProfileId::default_id()).unwrap();
+    default.mice = profile(&[], 1, 800).mice;
+    let mut rig = rig(opener.clone(), Arc::new(cfg));
+    assert_eq!(
+        dpi_writes_reach(&ctl, 1).await,
+        [800],
+        "failed: retry due in 5 s"
+    );
+
+    // a wired G502: found in onboard mode; its onboard reads get no answer, so they time out (2 s)
+    let mut more = vec![reply(0x09, 2, &[], &[1])];
+    more.extend(set_dpi(800));
+    let (long, short, write, wired) = scripted(at_index(0xFF, g502_script(MOUSE, more)));
+    let conn = Arc::new(Connection::spawn(long, short, write));
+    tokio::time::sleep(Duration::from_millis(4900)).await;
+    opener.receivers.lock().unwrap().push((0xC08B, conn));
+    opener.changed.notify_one();
+    next(&mut rig.events, added).await;
+
+    assert_eq!(
+        dpi_writes_reach(&wired, 1).await,
+        [800],
+        "the wired mouse is managed"
+    );
+    assert_eq!(dpi_writes_reach(&ctl, 2).await, [800, 800]);
 }

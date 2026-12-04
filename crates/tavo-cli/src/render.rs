@@ -245,6 +245,16 @@ pub fn app_link(path: &str, is_dir: impl Fn(&str) -> bool) -> Result<String, Str
     Ok(link)
 }
 
+/// The links `tavo profile unlink` tries, in order: `path` as `app_link` makes it, then as given,
+/// for links saved before the CLI fixed paths up (a trailing `"`, a folder without its `\`).
+pub fn unlink_candidates(path: &str, is_dir: impl Fn(&str) -> bool) -> Vec<String> {
+    let mut out: Vec<String> = app_link(path, is_dir).into_iter().collect();
+    if !out.iter().any(|l| l == path) {
+        out.push(path.to_owned());
+    }
+    out
+}
+
 /// A profile's parent as the tree sees it: `default` when none is set or the parent doesn't exist.
 fn tree_parent<'a>(reply: &'a ProfilesReply, p: &'a ProfileSummary) -> Option<&'a ProfileId> {
     let default = ProfileId::default_id();
@@ -767,6 +777,21 @@ mod tests {
         ] {
             assert!(app_link(relative, no_dir).is_err(), "{relative}");
         }
+    }
+
+    #[test]
+    fn unlink_tries_the_path_as_given_too() {
+        let tries = |path: &str, is_dir: bool| unlink_candidates(path, |_| is_dir);
+        assert_eq!(
+            tries(r#"C:\Games\Offensive""#, false),
+            [r"C:\Games\Offensive\", r#"C:\Games\Offensive""#]
+        );
+        assert_eq!(
+            tries(r"C:\Games\Steam", true),
+            [r"C:\Games\Steam\", r"C:\Games\Steam"]
+        );
+        assert_eq!(tries("cs2.exe", false), ["cs2.exe"]);
+        assert_eq!(tries(r"games\cs2.exe", false), [r"games\cs2.exe"]);
     }
 
     #[test]
