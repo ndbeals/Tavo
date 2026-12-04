@@ -143,7 +143,8 @@ pub struct Resolved {
     pub chain: Vec<ProfileId>,
     pub mice: BTreeMap<String, ResolvedMouse>,
     pub macros: BTreeMap<String, Sourced<MacroDef>>,
-    /// The profile's own slot, never inherited.
+    /// The profile's own slot, never inherited; none for `default` and for a profile that loses
+    /// its slot to another (see [`onboard_slot`]).
     pub onboard: Option<u8>,
     pub problems: Vec<ProfileProblem>,
 }
@@ -270,6 +271,15 @@ fn left_click_lost(m: &ResolvedMouse) -> Option<(bool, ProfileId)> {
     lost(false, &m.buttons, &m.gshift).or_else(|| lost(true, &held, &none))
 }
 
+/// `id`'s on-board slot as it's used: none for `default` (the host-mode profile, slot 1 by
+/// itself), nor for a profile that loses its slot to one before it by id ([`slot_problems`]).
+pub fn onboard_slot(profiles: &BTreeMap<ProfileId, Profile>, id: &ProfileId) -> Option<u8> {
+    let default = ProfileId::default_id();
+    let slot = profiles.get(id)?.onboard.filter(|_| *id != default)?;
+    let (first, _) = (profiles.iter()).find(|(i, p)| **i != default && p.onboard == Some(slot))?;
+    (first == id).then_some(slot)
+}
+
 /// `OnboardOnDefault` and `DuplicateSlot` (the second profile by id loses) over all profiles.
 pub fn slot_problems(profiles: &BTreeMap<ProfileId, Profile>) -> Vec<ProfileProblem> {
     let default = ProfileId::default_id();
@@ -373,7 +383,7 @@ pub fn resolve(
         chain,
         mice,
         macros,
-        onboard: profiles.get(active).and_then(|p| p.onboard),
+        onboard: onboard_slot(profiles, active),
         problems,
     }
 }

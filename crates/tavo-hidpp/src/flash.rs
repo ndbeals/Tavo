@@ -5,6 +5,7 @@ use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use tavo_core::Binding;
 use tokio::time::Instant;
 
 use crate::decode::{self, crc_ok, sector_with_crc};
@@ -155,6 +156,26 @@ impl FlashWriter {
             writes.push((0, &new_dir));
         }
         self.check_rate(writes.len())?;
+        // a macro sector another slot runs (G HUB's, say) must not be rewritten under it
+        for (i, other) in slots.iter().enumerate().filter(|_| !macros.is_empty()) {
+            let s = i as u8 + 1;
+            if s == slot || !other.enabled {
+                continue;
+            }
+            let p = dev.read_sector(other.sector).await?;
+            // the normal and G-Shift button areas
+            for at in (32..160).step_by(4) {
+                if let Binding::Macro { sector, .. } | Binding::StopMacro { sector, .. } =
+                    decode::binding(&p[at..at + 4])
+                    && macros.iter().any(|(m, _)| *m == sector)
+                {
+                    return Err(refused(format!(
+                        "slot {s} has a button on a macro in sector {sector}, which this save \
+                         would rewrite; save slot {s}'s profile first"
+                    )));
+                }
+            }
+        }
 
         let mut backups = Vec::new();
         for &(sector, _) in &writes {
@@ -430,7 +451,8 @@ mod tests {
         sector_with_crc(&body, SECTOR_SIZE)
     }
 
-    /// A save that reads `dir`, backs up, then writes and reads back `sectors` in order.
+    /// A save that reads `dir`, backs up, then writes and reads back `sectors` in order. No slot but
+    /// the saved one may be enabled when there are macros: those slots are read too.
     fn save_script(dir: &[u8], sectors: &[(u16, Vec<u8>)]) -> Vec<Exchange> {
         let mut s = vec![descr16()];
         s.extend(sector_reads(0, dir));
@@ -478,7 +500,7 @@ mod tests {
             (2, profile.clone()),
             (0, new_dir.clone()),
         ];
-        let (dev, ctl) = open_g502(save_script(&directory(), &sectors)).await;
+        let (dev, ctl) = open_g502(save_script(&dir([0; 5]), &sectors)).await;
         let tmp = tempfile::tempdir().unwrap();
         let mut flash = FlashWriter::new(tmp.path().into());
         let macros = vec![(6, macro_sector()), (7, macro_sector())];
@@ -507,7 +529,7 @@ mod tests {
         let mut wrong = profile.clone();
         wrong[0] ^= 1;
         let sectors = [(6, macro_sector()), (2, wrong)];
-        let (dev, ctl) = open_g502(save_script(&directory(), &sectors)).await;
+        let (dev, ctl) = open_g502(save_script(&dir([0; 5]), &sectors)).await;
         let tmp = tempfile::tempdir().unwrap();
         let mut flash = FlashWriter::new(tmp.path().into());
 
@@ -607,6 +629,28 @@ mod tests {
         assert!(refused(flash.save_slot(&dev, 1, &p, &[], &[1]).await));
         // slot 3 has no entry in a 2-profile directory
         assert!(refused(flash.save_slot(&dev, 3, &p, &[], &[3]).await));
+        assert_eq!(flash_writes(&ctl.writes()), 0);
+        assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), 0);
+    }
+
+    /// Slot 1 (G HUB's, say) runs a macro in sector 6: a save to slot 2 must not rewrite it.
+    #[tokio::test(start_paused = true)]
+    async fn save_refuses_sectors_another_slot_uses() {
+        let mut more = vec![descr16()];
+        more.extend(sector_reads(0, &directory()));
+        more.extend(sector_reads(1, &hex(SECTOR1)));
+        let (dev, ctl) = open_g502(more).await;
+        let tmp = tempfile::tempdir().unwrap();
+        let mut flash = FlashWriter::new(tmp.path().into());
+
+        let r = flash
+            .save_slot(&dev, 2, &hex(SECTOR1), &[(6, macro_sector())], &[1, 2])
+            .await;
+
+        let Err(HidppError::Refused(why)) = r else {
+            panic!("expected a refusal, got {r:?}");
+        };
+        assert!(why.contains("slot 1") && why.contains("sector 6"), "{why}");
         assert_eq!(flash_writes(&ctl.writes()), 0);
         assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), 0);
     }

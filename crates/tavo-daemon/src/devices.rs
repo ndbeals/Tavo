@@ -87,6 +87,8 @@ struct State {
 struct Inner {
     opener: Arc<dyn Opener>,
     events: broadcast::Sender<Event>,
+    /// A device's radio link went down (false) or came back (true).
+    links: broadcast::Sender<(DeviceId, bool)>,
     state: Mutex<State>,
     rescan: Notify,
     data_dir: PathBuf,
@@ -113,6 +115,7 @@ impl DeviceManager {
         let inner = Arc::new(Inner {
             opener,
             events,
+            links: broadcast::channel(16).0,
             state: Mutex::default(),
             rescan: Notify::new(),
             data_dir: paths.instance_dir.clone(),
@@ -125,6 +128,12 @@ impl DeviceManager {
 
     pub fn subscribe(&self) -> broadcast::Receiver<Event> {
         self.inner.events.subscribe()
+    }
+
+    /// Each time a device behind a receiver loses its link (false: asleep, switched off) or gets it
+    /// back (true: it may have forgotten everything it was sent).
+    pub fn link_changes(&self) -> broadcast::Receiver<(DeviceId, bool)> {
+        self.inner.links.subscribe()
     }
 
     pub fn get(&self, id: &DeviceId) -> Result<Arc<ManagedDevice>, ErrorCode> {
@@ -204,7 +213,7 @@ impl DeviceManager {
     }
 
     /// Stops watching, then puts every device back on slot 1 (if an on-board profile moved it),
-    /// turns button reporting off and puts it in onboard mode.
+    /// turns button reporting off, puts the factory remap table back and puts it in onboard mode.
     pub async fn shutdown(&self) {
         self.run.abort();
         let devices: Vec<_> = (self.inner.state.lock().unwrap().devices.drain(..))
@@ -216,6 +225,9 @@ impl DeviceManager {
             }
             // features a device lacks are refused without sending anything
             let _ = d.device.spy(false).await;
+            if let Ok(table) = d.device.factory_remap_table().await {
+                let _ = d.device.set_remap_table(&table).await;
+            }
             let _ = d.device.set_mode(Mode::Onboard).await;
         }
     }
@@ -356,6 +368,14 @@ impl Inner {
                     self.events.clone(),
                 ));
             }
+            if index != WIRED {
+                tokio::spawn(forward_links(
+                    conn.link_changes(),
+                    index,
+                    id.clone(),
+                    self.links.clone(),
+                ));
+            }
             let file = format!("battery-{LOGITECH:04x}-{pid:04x}-{index}.csv");
             let managed = Arc::new(ManagedDevice {
                 device,
@@ -483,6 +503,25 @@ async fn forward_buttons(
                     id: id.clone(),
                     pressed,
                 });
+            }
+            Ok(_) | Err(RecvError::Lagged(_)) => {}
+            Err(RecvError::Closed) => return,
+        }
+    }
+}
+
+/// Passes on the link changes of the device at `index` as `id`'s. Ends when the connection closes.
+async fn forward_links(
+    mut links: broadcast::Receiver<(u8, bool)>,
+    index: u8,
+    id: DeviceId,
+    out: broadcast::Sender<(DeviceId, bool)>,
+) {
+    loop {
+        match links.recv().await {
+            Ok((device, up)) if device == index => {
+                info!(id = %id.0, up, "link changed");
+                let _ = out.send((id.clone(), up));
             }
             Ok(_) | Err(RecvError::Lagged(_)) => {}
             Err(RecvError::Closed) => return,
@@ -656,7 +695,7 @@ pub(crate) mod testing {
 
 #[cfg(test)]
 mod tests {
-    use tavo_hidpp::fixtures::reply;
+    use tavo_hidpp::fixtures::{profiles_descr, reply};
     use tavo_hidpp::frame;
 
     use super::testing::*;
@@ -754,6 +793,8 @@ mod tests {
                 script.push(reply(0x09, 3, &[0, 1], &[]));
             }
             script.push(reply(0x0A, 2, &[], &[]));
+            script.push(profiles_descr());
+            script.push(reply(0x0A, 4, &[1, 2, 3, 4, 5], &[]));
             script.push(reply(0x09, 1, &[1], &[]));
             let (opener, ctl) = g502_opener(script);
             let (manager, mut rx, _dir) = start(opener);
@@ -763,8 +804,11 @@ mod tests {
             manager.shutdown().await;
 
             let slot1 = frame::request(1, 0x09, 3, &[0, 1]).to_vec();
+            // spy off, the factory remap table (11 buttons), then onboard mode
             let mut want = vec![
                 frame::request(1, 0x0A, 2, &[]).to_vec(),
+                frame::request(1, 0x09, 0, &[]).to_vec(),
+                frame::request(1, 0x0A, 4, &[1, 2, 3, 4, 5, 0, 0, 0, 0, 0, 0]).to_vec(),
                 frame::request(1, 0x09, 1, &[1]).to_vec(),
             ];
             if moved {

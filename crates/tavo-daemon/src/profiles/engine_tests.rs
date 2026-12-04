@@ -61,9 +61,10 @@ fn config(profiles: Vec<(&str, Profile)>) -> Arc<Config> {
     })
 }
 
-/// What a new mouse is asked: the profile directory (sector 1 enabled), then sector 1.
+/// What a new mouse is asked: the current slot (1), the profile directory (sector 1 enabled),
+/// then sector 1.
 fn onboard_read() -> Vec<Exchange> {
-    let mut s = vec![profiles_descr()];
+    let mut s = vec![reply(0x09, 4, &[], &[0, 1]), profiles_descr()];
     s.extend(sector_reads(0, &directory()));
     s.extend(sector_reads(1, &hex(SECTOR1)));
     s
@@ -525,7 +526,8 @@ async fn mouse_added_during_a_retry_is_kept() {
     );
 
     // a wired G502: its onboard reads get no answer, so they time out (2 s)
-    let mut more = host_setup();
+    let mut more = vec![profiles_descr()];
+    more.extend(host_setup());
     more.extend(set_dpi(800));
     let (long, short, write, wired) = scripted(at_index(0xFF, g502_script(MOUSE, more)));
     let conn = Arc::new(Connection::spawn(long, short, write));
@@ -650,6 +652,44 @@ async fn onboard_profile_switches_slot_and_mode() {
     assert!(!moved());
 }
 
+/// A mouse found on slot 3 (left there by a crash, say) goes back to slot 1 before host mode.
+#[tokio::test(start_paused = true)]
+async fn connect_on_another_slot_selects_slot_1() {
+    let mut script = vec![reply(0x09, 4, &[], &[0, 3])];
+    script.extend(onboard_read().into_iter().skip(1));
+    script.push(reply(0x09, 3, &[0, 1], &[]));
+    script.extend(host_setup());
+    script.extend(set_dpi(ONBOARD_DPI));
+    let (opener, ctl) = g502_opener(script);
+    let rig = rig(opener, config(vec![]));
+    let mut want = vec![frame::request(1, 0x09, 3, &[0, 1])];
+    want.extend(host_setup_frames());
+    sent_in_order(&ctl, &want).await;
+    let d = rig.manager.get(&mouse_id()).unwrap();
+    assert!(!d.slot_moved.load(Ordering::SeqCst));
+}
+
+/// A profile whose slot another has first runs in host mode: no slot switch.
+#[tokio::test(start_paused = true)]
+async fn duplicate_slot_loser_stays_in_host_mode() {
+    let mut script = host_script();
+    // slot 3, read for aim's on-board status
+    script.extend(sector_reads(3, &hex(SECTOR1)));
+    script.extend(set_dpi(800));
+    let (opener, ctl) = g502_opener(script);
+    let mut aim = profile(&[], 1, 400);
+    aim.onboard = Some(3);
+    let mut game = profile(&["game.exe"], 2, 800);
+    game.onboard = Some(3);
+    let mut rig = rig(opener, config(vec![("aim", aim), ("game", game)]));
+    dpi_writes_reach(&ctl, 1).await;
+
+    rig.focus.send(Some(r"C:\x\game.exe".into())).unwrap();
+    next(&mut rig.events, became(active("game", ActiveReason::App))).await;
+    assert_eq!(dpi_writes_reach(&ctl, 2).await, [ONBOARD_DPI, 800]);
+    assert_eq!(sent(&ctl, frame::request(1, 0x09, 3, &[0, 3])), 0);
+}
+
 /// A mouse asleep or power-cycled forgets host mode, the remap table and the spy: a failed write
 /// sends them all again before the DPI.
 #[tokio::test(start_paused = true)]
@@ -714,6 +754,56 @@ async fn removed_mouse_releases_held_keys() {
     })
     .await;
     assert_eq!(typed_reach(&rig.typer, 2).await, [a(true), a(false)]);
+}
+
+/// The receiver's device-connection report for the fixture mouse: link down or up.
+fn link(up: bool) -> Vec<u8> {
+    vec![
+        0x10,
+        0x01,
+        0x41,
+        0x10,
+        if up { 0x02 } else { 0x42 },
+        0x8A,
+        0x40,
+    ]
+}
+
+#[tokio::test(start_paused = true)]
+async fn link_loss_releases_held_keys() {
+    let (opener, ctl) = g502_opener(host_script());
+    let rig = rig(opener, with_buttons(vec![("g6", key("a"))], vec![]));
+    dpi_writes_reach(&ctl, 1).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    rig.buttons.buttons(mouse_id(), vec![6]);
+    assert_eq!(typed_reach(&rig.typer, 1).await, [a(true)]);
+
+    ctl.push(Collection::Short, link(false));
+    assert_eq!(typed_reach(&rig.typer, 2).await, [a(true), a(false)]);
+}
+
+/// A mouse switched off and on comes back in onboard mode: its link coming back sends host mode,
+/// the remap table, the spy and the DPI again, with no failed write needed.
+#[tokio::test(start_paused = true)]
+async fn reconnect_resends_host_setup() {
+    let mut script = host_script();
+    script.push(reply(0x09, 4, &[], &[0, 1]));
+    script.extend(sector_reads(0, &directory()));
+    script.extend(sector_reads(1, &hex(SECTOR1)));
+    script.extend(host_setup());
+    script.extend(set_dpi(ONBOARD_DPI));
+    let (opener, ctl) = g502_opener(script);
+    let _rig = rig(opener, config(vec![]));
+    dpi_writes_reach(&ctl, 1).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+
+    ctl.push(Collection::Short, link(false));
+    ctl.push(Collection::Short, link(true));
+    assert_eq!(dpi_writes_reach(&ctl, 2).await, [ONBOARD_DPI, ONBOARD_DPI]);
+    for frame in host_setup_frames() {
+        let times = if frame[3] >> 4 == 3 { 4 } else { 2 };
+        assert_eq!(sent(&ctl, frame), times, "{frame:02x?}");
+    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -833,7 +923,7 @@ async fn onboard_status_compares_with_the_mouse() {
     let cfg = config(vec![]);
     let default = ProfileId::default_id();
     let saved = image(&cfg, &default, G502, 1, &hex(SECTOR1), 0).unwrap();
-    let mut script = vec![profiles_descr()];
+    let mut script = vec![reply(0x09, 4, &[], &[0, 1]), profiles_descr()];
     script.extend(sector_reads(0, &directory()));
     script.extend(sector_reads(1, &saved.image.profile));
     script.extend(host_setup());

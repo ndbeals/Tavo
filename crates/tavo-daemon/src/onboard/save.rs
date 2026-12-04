@@ -3,7 +3,9 @@
 use std::collections::BTreeMap;
 
 use jsonrpsee::core::RpcResult;
-use tavo_core::config::{ProfileId, model_key, resolve};
+use tavo_core::config::{
+    ProfileId, ProfileProblem, model_key, onboard_slot, resolve, slot_problems,
+};
 use tavo_hidpp::HidppError;
 use tavo_ipc::{ErrorCode, SaveReply};
 
@@ -12,10 +14,11 @@ use crate::config::Config;
 use crate::devices::DeviceManager;
 use crate::profiles::{ProfileEngine, problem_message};
 
-/// Each on-board profile's slot: `default` is slot 1, the others their `onboard` setting.
+/// Each on-board profile's slot: `default` is slot 1, the others their `onboard` setting unless
+/// another profile has that slot first.
 pub fn onboard_slots(config: &Config) -> BTreeMap<ProfileId, u8> {
-    let mut slots: BTreeMap<ProfileId, u8> = (config.profiles.iter())
-        .filter_map(|(id, p)| Some((id.clone(), p.onboard?)))
+    let mut slots: BTreeMap<ProfileId, u8> = (config.profiles.keys())
+        .filter_map(|id| Some((id.clone(), onboard_slot(&config.profiles, id)?)))
         .collect();
     slots.insert(ProfileId::default_id(), 1);
     slots
@@ -57,6 +60,16 @@ pub async fn save(
     let config = engine.config();
     if !config.profiles.contains_key(id) {
         return Err(refused(format!("no profile {id}")));
+    }
+    let default = ProfileId::default_id();
+    let slot_problem = (slot_problems(&config.profiles).into_iter()).find(|p| match p {
+        ProfileProblem::DuplicateSlot { profile, .. } => profile == id,
+        ProfileProblem::OnboardOnDefault => *id == default,
+        _ => false,
+    });
+    if let Some(p) = slot_problem {
+        let why = problem_message(&p, &config);
+        return Err(refused(format!("{id} can't be saved: {why}")));
     }
     let slots = onboard_slots(&config);
     let Some(&slot) = slots.get(id) else {
@@ -103,8 +116,14 @@ pub async fn save(
                 .collect(),
         }))
     }))
-    .await?;
-    let reply = saved.map_err(refused)?;
+    .await;
+    if let Err(e) = &saved
+        && e.code() == ErrorCode::Internal.code()
+    {
+        // the writes may have started: what the mouse holds is unknown
+        engine.saved(&mouse.id);
+    }
+    let reply = saved?.map_err(refused)?;
     engine.saved(&mouse.id);
     Ok(reply)
 }
@@ -169,12 +188,14 @@ mod tests {
     }
 
     /// What `save` reads before it writes: the directory and slot 1 for the base, then
-    /// `save_slot`'s directory.
+    /// `save_slot`'s directory and slot 1 again.
     fn reads() -> Vec<Exchange> {
         let mut s = vec![profiles_descr16()];
         s.extend(sector_reads(0, &directory()));
         s.extend(sector_reads(1, &hex(SECTOR1)));
         s.extend(sector_reads(0, &directory()));
+        // slot 1, checked for macros in the sectors the save writes
+        s.extend(sector_reads(1, &hex(SECTOR1)));
         s
     }
 
@@ -267,6 +288,22 @@ mod tests {
         assert_eq!(e.code(), ErrorCode::Internal.code(), "{e:?}");
         assert!(e.message().contains("old sectors saved in"), "{e:?}");
         assert!(e.message().contains("backup-sector7-"), "{e:?}");
+    }
+
+    /// A profile that loses its slot to another isn't saved: nothing is read or written.
+    #[tokio::test(start_paused = true)]
+    async fn save_refuses_a_duplicate_slot_loser() {
+        let mut config = Arc::unwrap_or_clone(config(once()));
+        let mut aim = config.profiles[&game()].clone();
+        aim.name = "Aim".into();
+        config.profiles.insert(ProfileId::new("aim").unwrap(), aim);
+        let (devices, engine, ctl, _dir) = rig(Arc::new(config), vec![]).await;
+        let before = ctl.writes().len();
+
+        let e = save(&devices, &engine, &game()).await.unwrap_err();
+        assert_eq!(e.code(), ErrorCode::Refused.code(), "{e:?}");
+        assert!(e.message().contains("slot 2"), "{e:?}");
+        assert_eq!(ctl.writes().len(), before);
     }
 
     /// A toggle macro no button stops is an error: nothing is written.

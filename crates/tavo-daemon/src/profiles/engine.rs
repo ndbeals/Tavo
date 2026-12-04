@@ -116,6 +116,7 @@ impl ProfileEngine {
         let picked = Arc::new(Notify::new());
         // subscribed before the snapshot in `run`, so no device is missed
         let device_events = devices.subscribe();
+        let links = devices.link_changes();
         let stop = CancellationToken::new();
         let runner = Runner {
             shared: shared.clone(),
@@ -130,7 +131,7 @@ impl ProfileEngine {
             buttons: buttons.clone(),
             saved: saved_rx,
         };
-        let runner = tokio::spawn(runner.run(device_events));
+        let runner = tokio::spawn(runner.run(device_events, links));
         ProfileEngine {
             shared,
             config,
@@ -426,7 +427,11 @@ struct Runner {
 }
 
 impl Runner {
-    async fn run(mut self, mut device_events: broadcast::Receiver<Event>) {
+    async fn run(
+        mut self,
+        mut device_events: broadcast::Receiver<Event>,
+        mut links: broadcast::Receiver<(DeviceId, bool)>,
+    ) {
         // Waiting and reading may be cut off by `stop`; a write never is: `apply` checks before each.
         let stop = self.stop.clone();
         tokio::select! {
@@ -448,7 +453,7 @@ impl Runner {
                 tokio::select! {
                     biased;
                     () = stop.cancelled() => return,
-                    changed = self.changed(&mut device_events, retry) => if changed { break },
+                    changed = self.changed(&mut device_events, &mut links, retry) => if changed { break },
                 }
             }
         }
@@ -461,6 +466,7 @@ impl Runner {
     async fn changed(
         &mut self,
         device_events: &mut broadcast::Receiver<Event>,
+        links: &mut broadcast::Receiver<(DeviceId, bool)>,
         retry: Option<Instant>,
     ) -> bool {
         tokio::select! {
@@ -475,6 +481,8 @@ impl Runner {
                 self.reread(&id).await;
                 true
             }
+            // a lagged or closed channel just waits for the next event
+            Ok((id, up)) = links.recv() => self.link(&id, up).await,
             event = device_events.recv() => match event {
                 Ok(event) => self.device_event(event).await,
                 Err(RecvError::Lagged(_)) => {
@@ -540,6 +548,22 @@ impl Runner {
         self.buttons.set_bindings(id.clone(), None);
     }
 
+    /// A mouse's link went down: nothing of it may stay held down. Back up: it may have been power
+    /// cycled, losing host mode, the remap table, the spy and the DPI, so it gets everything again
+    /// as on a fresh add. True when that calls for a pass.
+    async fn link(&mut self, id: &DeviceId, up: bool) -> bool {
+        if up {
+            self.reread(id).await;
+            return true;
+        }
+        if let Some(mouse) = self.mice.iter_mut().find(|m| m.info.id == *id)
+            && mouse.bound.take().is_some()
+        {
+            self.buttons.set_bindings(id.clone(), None);
+        }
+        false
+    }
+
     /// After a save to mouse `id`: its flash is read again, and it gets everything again.
     async fn reread(&mut self, id: &DeviceId) {
         let Some(mouse) = self.mice.iter_mut().find(|m| m.info.id == *id) else {
@@ -552,6 +576,11 @@ impl Runner {
         mouse.sectors = slot1_sector(&flash);
         mouse.flash = flash;
         mouse.applied = Applied::default();
+        drop(s);
+        // the next pass binds it again, which puts the button engine back on the default DPI stage
+        if mouse.bound.take().is_some() {
+            self.buttons.set_bindings(id.clone(), None);
+        }
     }
 
     /// Each on-board profile's state on the first mouse with on-board profiles: whether its slot
@@ -690,9 +719,9 @@ impl Runner {
                     {
                         warn!(id = %mouse.info.id.0, write = ?w, error = %e.message(), "write failed; trying again soon");
                         // Asleep, or woken from a power cycle that lost what it was given: it all
-                        // goes again. shortcut: a power cycle with no failed write is not noticed
-                        // until the receiver's connection notification is handled.
+                        // goes again, the button engine's DPI stage with it.
                         mouse.applied = Applied::default();
+                        mouse.bound = None;
                         mouse.retry = true;
                         done = false;
                         break;
@@ -756,8 +785,13 @@ async fn write(devices: &DeviceManager, mouse: &DeviceInfo, w: Write) -> RpcResu
             Write::Lighting { zone, lighting } => {
                 device.set_lighting(*zone, lighting.clone()).await?
             }
-            Write::Mode(mode) => device.set_mode(mode.clone()).await?,
+            // 0x8100 calls wait for a save in flight, so they can't interleave with its writes
+            Write::Mode(mode) => {
+                let _flash = d.flash.lock().await;
+                device.set_mode(mode.clone()).await?
+            }
             Write::Slot(slot) => {
+                let _flash = d.flash.lock().await;
                 device.set_current_profile(*slot).await?;
                 d.slot_moved.store(*slot != 1, Ordering::SeqCst);
             }
@@ -778,13 +812,18 @@ async fn write(devices: &DeviceManager, mouse: &DeviceInfo, w: Write) -> RpcResu
 }
 
 /// The directory, slot 1 (the directory's first entry, whatever slot is current) and the sector
-/// count; None when the mouse has no on-board profiles or they can't be read.
+/// count; None when the mouse has no on-board profiles or they can't be read. Also notes whether
+/// the mouse sits on a slot other than 1, so host mode selects slot 1 first.
 async fn read_flash(devices: &DeviceManager, mouse: &DeviceInfo) -> Option<Flash> {
     if !mouse.capabilities.onboard_profiles {
         return None;
     }
     let (id, key) = (mouse.id.clone(), model_key(&mouse.name));
     let read = |d: Arc<ManagedDevice>| async move {
+        let _flash = d.flash.lock().await;
+        if let Ok(slot) = d.device.current_profile().await {
+            d.slot_moved.store(slot != 1, Ordering::SeqCst);
+        }
         let directory = d.device.profile_directory().await?;
         let Some(sector) = directory.first().map(|s| s.sector) else {
             return Ok(None);
@@ -819,7 +858,10 @@ async fn held(devices: &DeviceManager, mouse: &mut Mouse, sector: u16) -> Option
     if let Some(s) = mouse.sectors.get(&sector) {
         return Some(s.clone());
     }
-    let read = |d: Arc<ManagedDevice>| async move { d.device.read_sector(sector).await };
+    let read = |d: Arc<ManagedDevice>| async move {
+        let _flash = d.flash.lock().await;
+        d.device.read_sector(sector).await
+    };
     let s = (devices.call(&mouse.info.id, read).await)
         .inspect_err(|e| warn!(id = %mouse.info.id.0, sector, error = %e.message(), "could not read a sector"))
         .ok()?;

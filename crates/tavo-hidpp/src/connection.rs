@@ -46,6 +46,7 @@ pub struct Connection {
     turns: [Mutex<()>; 256],
     pending: Arc<SyncMutex<Pending>>,
     notes: broadcast::Sender<Notification>,
+    links: broadcast::Sender<(u8, bool)>,
     /// Reader and dispatcher tasks, aborted on drop so the HID handles close.
     tasks: Vec<AbortHandle>,
 }
@@ -70,13 +71,21 @@ impl Connection {
         ];
         let pending = Arc::new(SyncMutex::new(Pending::default()));
         let notes = broadcast::channel(256).0;
-        let dispatcher = dispatch(frames, tasks.clone(), pending.clone(), notes.clone());
+        let links = broadcast::channel(16).0;
+        let dispatcher = dispatch(
+            frames,
+            tasks.clone(),
+            pending.clone(),
+            notes.clone(),
+            links.clone(),
+        );
         tasks.push(tokio::spawn(dispatcher).abort_handle());
         Connection {
             writer: Mutex::new(Box::new(write)),
             turns: std::array::from_fn(|_| Mutex::new(())),
             pending,
             notes,
+            links,
             tasks,
         }
     }
@@ -115,6 +124,11 @@ impl Connection {
     pub fn notifications(&self) -> broadcast::Receiver<Notification> {
         self.notes.subscribe()
     }
+
+    /// The receiver's device-connection reports: (device index, link up).
+    pub fn link_changes(&self) -> broadcast::Receiver<(u8, bool)> {
+        self.links.subscribe()
+    }
 }
 
 fn spawn_reader(
@@ -139,10 +153,14 @@ async fn dispatch(
     readers: Vec<AbortHandle>,
     pending: Arc<SyncMutex<Pending>>,
     notes: broadcast::Sender<Notification>,
+    links: broadcast::Sender<(u8, bool)>,
 ) {
     while let Some(Ok(f)) = frames.recv().await {
         if let Some(n) = frame::as_notification(&f) {
             let _ = notes.send(n);
+        }
+        if let Some(l) = frame::as_link_change(&f) {
+            let _ = links.send(l);
         }
         let mut p = pending.lock().unwrap();
         let Some(device) = f.get(1).copied() else {
