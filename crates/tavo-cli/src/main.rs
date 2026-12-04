@@ -359,6 +359,9 @@ async fn daemon(instance: &Instance, cmd: DaemonCommand) -> Result<()> {
         }
         DaemonCommand::Stop => match stop_daemon(instance).await? {
             StopOutcome::Stopped => println!("tavod stopped"),
+            StopOutcome::StoppedTrayOpen => {
+                println!("tavod stopped; the tray icon hasn't closed yet")
+            }
             StopOutcome::NotRunning => println!("tavod is not running"),
         },
         DaemonCommand::Status => match connect(instance).await {

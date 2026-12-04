@@ -21,6 +21,8 @@ const START_TIMEOUT: Duration = Duration::from_secs(5);
 /// How long [`stop_daemon`] waits for the daemon to release its lock after `daemon.shutdown`.
 /// The daemon keeps its own worst-case shutdown below this.
 pub const STOP_TIMEOUT: Duration = Duration::from_secs(10);
+/// How long [`stop_daemon`] then waits for the tray to close (it closes when its connection ends).
+pub const TRAY_STOP_TIMEOUT: Duration = Duration::from_secs(3);
 const FORCE_STOP_TIMEOUT: Duration = Duration::from_secs(5);
 /// How long `force_stop` waits for the PID file to name a verifiable daemon (a just-started
 /// daemon writes it right after taking the lock).
@@ -218,6 +220,8 @@ pub async fn ensure_compatible(client: &Client) -> Result<DaemonInfo, CompatErro
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StopOutcome {
     Stopped,
+    /// The daemon stopped, but the tray still held its lock after [`TRAY_STOP_TIMEOUT`].
+    StoppedTrayOpen,
     NotRunning,
 }
 
@@ -254,7 +258,23 @@ async fn wait_free(paths: &Paths, limit: Duration) -> Result<(), StopError> {
     }
 }
 
-/// Asks the daemon to shut down and waits until it releases the instance lock.
+/// Waits up to `limit` for the tray to release its lock; `true` once it's free.
+async fn wait_tray_free(paths: &Paths, limit: Duration) -> io::Result<bool> {
+    let deadline = Instant::now() + limit;
+    loop {
+        if matches!(lock::probe_tray(paths)?, LockState::Free) {
+            return Ok(true);
+        }
+        if Instant::now() >= deadline {
+            return Ok(false);
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+/// Asks the daemon to shut down and waits until it releases the instance lock, then gives the tray
+/// [`TRAY_STOP_TIMEOUT`] to close, so its exe isn't locked either. A tray that stays open doesn't
+/// fail the stop.
 pub async fn stop_daemon(instance: &Instance) -> Result<StopOutcome, StopError> {
     let client = match connect(instance).await {
         Ok(c) => c,
@@ -265,7 +285,11 @@ pub async fn stop_daemon(instance: &Instance) -> Result<StopOutcome, StopError> 
     drop(client);
     let paths = Paths::for_instance(instance)?;
     wait_free(&paths, STOP_TIMEOUT).await?;
-    Ok(StopOutcome::Stopped)
+    if wait_tray_free(&paths, TRAY_STOP_TIMEOUT).await? {
+        Ok(StopOutcome::Stopped)
+    } else {
+        Ok(StopOutcome::StoppedTrayOpen)
+    }
 }
 
 /// Whether a process is provably the daemon that wrote the PID file: its executable is
@@ -407,6 +431,33 @@ mod tests {
             find_exe_from(Some("".into()), Some(dir.path()), "b.exe"),
             Some(dir.path().join("b.exe"))
         );
+    }
+
+    #[tokio::test]
+    async fn wait_tray_free_sees_release_and_times_out() {
+        let inst = CleanInstance(unique_instance());
+        let paths = Paths::for_instance(&inst.0).unwrap();
+        assert!(
+            wait_tray_free(&paths, Duration::from_millis(300))
+                .await
+                .unwrap()
+        );
+        let held = lock::acquire_tray(&paths).unwrap();
+        assert!(
+            !wait_tray_free(&paths, Duration::from_millis(300))
+                .await
+                .unwrap()
+        );
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(200));
+            drop(held);
+        });
+        assert!(
+            wait_tray_free(&paths, Duration::from_secs(2))
+                .await
+                .unwrap()
+        );
+        release.join().unwrap();
     }
 
     #[test]
