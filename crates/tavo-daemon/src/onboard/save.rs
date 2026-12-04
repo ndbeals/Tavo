@@ -182,12 +182,14 @@ mod tests {
     }
 
     /// What `save` reads before it writes: the directory and slot 1 for the base, then
-    /// `save_slot`'s directory.
+    /// `save_slot`'s directory and slot 1 again.
     fn reads() -> Vec<Exchange> {
         let mut s = vec![profiles_descr16()];
         s.extend(sector_reads(0, &directory()));
         s.extend(sector_reads(1, &hex(SECTOR1)));
         s.extend(sector_reads(0, &directory()));
+        // slot 1, checked for macros in the sectors the save writes
+        s.extend(sector_reads(1, &hex(SECTOR1)));
         s
     }
 
