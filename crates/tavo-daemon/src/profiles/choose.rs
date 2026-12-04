@@ -121,7 +121,7 @@ impl Switcher {
 pub fn duplicate_links(profiles: &BTreeMap<ProfileId, Profile>) -> Vec<(ProfileId, String)> {
     let mut seen: BTreeMap<String, &ProfileId> = BTreeMap::new();
     let mut dups = vec![];
-    for (id, p) in profiles {
+    for (id, p) in profiles.iter().filter(|(_, p)| p.auto_switch) {
         for link in &p.apps {
             let l = norm(link);
             let key = if link_kind(link) == LinkKind::Name {

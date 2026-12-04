@@ -138,3 +138,26 @@ fn duplicate_links_reported() {
     assert_eq!(duplicate_links(&ps), vec![(id("b"), "CS2.EXE".to_string())]);
     assert_eq!(match_app(&ps, "cs2.exe"), Some(id("a")));
 }
+
+#[test]
+fn manual_pick_kept_when_auto_switch_off() {
+    let ps = profs(&[("cs2", &["cs2.exe"]), ("chill", &["spotify.exe"])]);
+    let (mut s, mut st) = sw();
+    st.auto_switch = false;
+    s.pick(id("cs2"));
+    let a = s.choose(&st, &ps, Some("spotify.exe"));
+    assert_eq!((a.id, a.reason), (id("cs2"), Manual));
+}
+
+#[test]
+fn duplicate_links_ignore_auto_switch_off() {
+    let mut ps = profs(&[("a", &["cs2.exe"]), ("b", &["cs2.exe"])]);
+    ps.get_mut(&id("b")).unwrap().auto_switch = false;
+    assert!(duplicate_links(&ps).is_empty());
+}
+
+#[test]
+fn exe_tie_goes_to_lowest_id() {
+    let ps = profs(&[("b", &["C:\\g\\x.exe"]), ("a", &["c:/g/X.exe"])]);
+    assert_eq!(match_app(&ps, "C:\\g\\x.exe"), Some(id("a")));
+}
