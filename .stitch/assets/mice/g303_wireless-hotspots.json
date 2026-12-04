@@ -1,0 +1,56 @@
+{
+ "model": "g303_wireless",
+ "note": "Coordinates are in each SVG's own space.",
+ "views": {
+  "top": {
+   "svg": "g303_wireless-top.svg",
+   "buttons": {
+    "g303wireless_g1_m1": {
+     "x": 366,
+     "y": 570
+    },
+    "g303wireless_g2_m1": {
+     "x": 1092,
+     "y": 570
+    },
+    "g303wireless_g3_m1": {
+     "x": 730,
+     "y": 650
+    },
+    "g303wireless_g4_m1": {
+     "x": 30,
+     "y": 1550
+    },
+    "g303wireless_g5_m1": {
+     "x": 60,
+     "y": 1100
+    },
+    "g303wireless_g6_m1": {
+     "x": 730,
+     "y": 1250
+    }
+   },
+   "zones": [
+    {
+     "id": "ZONE_BRANDING",
+     "renderings": [
+      {
+       "type": "rect",
+       "rect": {
+        "x": 547.2,
+        "y": 2249,
+        "width": 379.5,
+        "height": 395.5
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "side": {
+   "svg": "g303_wireless-side.svg",
+   "buttons": {},
+   "zones": []
+  }
+ }
+}

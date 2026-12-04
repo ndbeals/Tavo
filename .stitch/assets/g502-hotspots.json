@@ -1,0 +1,78 @@
+{
+  "note": "Coordinates are in the SVGs' own pixel space.",
+  "top": {
+    "svg": "g502-top.svg",
+    "buttons": {
+      "G1": {
+        "x": 538,
+        "y": 614
+      },
+      "G2": {
+        "x": 1110,
+        "y": 614
+      },
+      "G3": {
+        "x": 800,
+        "y": 869
+      },
+      "G7": {
+        "x": 295,
+        "y": 989
+      },
+      "G8": {
+        "x": 300,
+        "y": 760
+      },
+      "G9": {
+        "x": 815,
+        "y": 1411
+      },
+      "G10": {
+        "x": 900,
+        "y": 869
+      },
+      "G11": {
+        "x": 700,
+        "y": 869
+      }
+    },
+    "lightingZones": {
+      "ZONE_BRANDING": {
+        "x": 405,
+        "y": 1785,
+        "width": 300,
+        "height": 300
+      },
+      "ZONE_PRIMARY": {
+        "x": 190,
+        "y": 1346,
+        "width": 140,
+        "height": 300
+      }
+    },
+    "buttons_meaning": {
+      "G1": "left click",
+      "G2": "right click",
+      "G3": "wheel click",
+      "G10": "wheel tilt right",
+      "G11": "wheel tilt left"
+    }
+  },
+  "side": {
+    "svg": "g502-side.svg",
+    "buttons": {
+      "G4": {
+        "x": 580,
+        "y": 1800
+      },
+      "G5": {
+        "x": 500,
+        "y": 1400
+      },
+      "G6": {
+        "x": 270,
+        "y": 1250
+      }
+    }
+  }
+}

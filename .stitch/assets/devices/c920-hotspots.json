@@ -1,0 +1,11 @@
+{
+ "model": "c920",
+ "note": "Coordinates are in each SVG's own space.",
+ "views": {
+  "top": {
+   "svg": "c920-top.svg",
+   "buttons": {},
+   "zones": []
+  }
+ }
+}

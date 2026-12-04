@@ -1,0 +1,66 @@
+{
+ "model": "g203_lightsync",
+ "note": "Coordinates are in each SVG's own space.",
+ "views": {
+  "top": {
+   "svg": "g203_lightsync-top.svg",
+   "buttons": {
+    "g102g203_g1_m1": {
+     "x": 374,
+     "y": 816.5
+    },
+    "g102g203_g2_m1": {
+     "x": 1099.9,
+     "y": 816.5
+    },
+    "g102g203_g3_m1": {
+     "x": 723.6,
+     "y": 809.5
+    },
+    "g102g203_g4_m1": {
+     "x": 58.3,
+     "y": 1696.5
+    },
+    "g102g203_g5_m1": {
+     "x": 63.3,
+     "y": 1307.5
+    },
+    "g102g203_g6_m1": {
+     "x": 720,
+     "y": 1251.2
+    }
+   },
+   "zones": [
+    {
+     "id": "PERKEY_COSMETIC",
+     "renderings": [
+      {
+       "type": "circle",
+       "rect": {
+        "x": 280,
+        "y": 2000,
+        "r": 1200
+       }
+      },
+      {
+       "type": "circle",
+       "rect": {
+        "x": 720,
+        "y": 3100,
+        "r": 1200
+       }
+      },
+      {
+       "type": "circle",
+       "rect": {
+        "x": 1160,
+        "y": 2000,
+        "r": 1200
+       }
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

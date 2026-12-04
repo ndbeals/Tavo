@@ -1,0 +1,65 @@
+{
+ "model": "g402",
+ "note": "Coordinates are in each SVG's own space.",
+ "views": {
+  "top": {
+   "svg": "g402-top.svg",
+   "buttons": {
+    "g402_g1_m1": {
+     "x": 420,
+     "y": 770
+    },
+    "g402_g2_m1": {
+     "x": 1050,
+     "y": 770
+    },
+    "g402_g3_m1": {
+     "x": 735,
+     "y": 920
+    },
+    "g402_g7_m1": {
+     "x": 180,
+     "y": 1053
+    },
+    "g402_g8_m1": {
+     "x": 219,
+     "y": 758
+    }
+   },
+   "zones": [
+    {
+     "id": "ZONE_BRANDING",
+     "renderings": [
+      {
+       "type": "rect",
+       "rect": {
+        "x": "380",
+        "y": "1780",
+        "width": "300",
+        "height": "300"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "side": {
+   "svg": "g402-side.svg",
+   "buttons": {
+    "g402_g4_m1": {
+     "x": 575,
+     "y": 1925
+    },
+    "g402_g5_m1": {
+     "x": 520,
+     "y": 1625
+    },
+    "g402_g6_m1": {
+     "x": 226,
+     "y": 1438
+    }
+   },
+   "zones": []
+  }
+ }
+}
