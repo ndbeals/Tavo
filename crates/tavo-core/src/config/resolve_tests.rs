@@ -1,0 +1,143 @@
+use std::collections::BTreeMap;
+
+use super::*;
+use crate::Lighting;
+
+fn id(s: &str) -> ProfileId {
+    ProfileId::new(s).unwrap()
+}
+
+fn prof(parent: Option<&str>) -> Profile {
+    Profile {
+        parent: parent.map(id),
+        ..default_profile()
+    }
+}
+
+fn mouse(p: &mut Profile) -> &mut MouseSettings {
+    p.mice.entry("g502-lightspeed".into()).or_default()
+}
+
+fn set(profiles: &mut BTreeMap<ProfileId, Profile>, name: &str, p: Profile) {
+    profiles.insert(id(name), p);
+}
+
+fn base() -> BTreeMap<ProfileId, Profile> {
+    let mut d = default_profile();
+    let m = mouse(&mut d);
+    m.dpi.stages = BTreeMap::from([(1, 400), (2, 800), (3, 1600)]);
+    m.dpi.default_stage = Some(2);
+    BTreeMap::from([(ProfileId::default_id(), d)])
+}
+
+const KEY: &str = "g502-lightspeed";
+
+#[test]
+fn child_overrides_one_stage_inherits_the_rest() {
+    let mut ps = base();
+    let mut cs2 = prof(Some("default"));
+    mouse(&mut cs2).dpi.stages.insert(2, 1200);
+    set(&mut ps, "cs2", cs2);
+    let r = resolve(&ps, &id("cs2"), None);
+    let m = &r.mice[KEY];
+    assert_eq!(
+        m.stages[&2],
+        Sourced {
+            value: 1200,
+            from: id("cs2")
+        }
+    );
+    assert_eq!(
+        m.stages[&1],
+        Sourced {
+            value: 400,
+            from: ProfileId::default_id()
+        }
+    );
+    assert_eq!(m.applied_dpi(), Some(1200));
+    assert!(r.problems.is_empty());
+}
+
+#[test]
+fn three_levels() {
+    let mut ps = base();
+    let mut fps = prof(Some("default"));
+    mouse(&mut fps)
+        .lighting
+        .insert("primary".into(), Lighting::Fixed { rgb: [1, 2, 3] });
+    set(&mut ps, "fps", fps);
+    set(&mut ps, "cs2", prof(Some("fps")));
+    let r = resolve(&ps, &id("cs2"), None);
+    assert_eq!(r.chain, [id("cs2"), id("fps"), ProfileId::default_id()]);
+    assert_eq!(r.mice[KEY].lighting["primary"].from, id("fps"));
+}
+
+#[test]
+fn missing_parent_falls_back_to_default() {
+    let mut ps = base();
+    set(&mut ps, "cs2", prof(Some("gone")));
+    let (c, p) = chain(&ps, &id("cs2"));
+    assert_eq!(c, [id("cs2"), ProfileId::default_id()]);
+    assert_eq!(
+        p,
+        Some(ProfileProblem::MissingParent {
+            profile: id("cs2"),
+            parent: id("gone")
+        })
+    );
+}
+
+#[test]
+fn cycle_is_cut() {
+    let mut ps = base();
+    set(&mut ps, "a", prof(Some("b")));
+    set(&mut ps, "b", prof(Some("a")));
+    let (c, p) = chain(&ps, &id("a"));
+    assert_eq!(c, [id("a"), id("b"), ProfileId::default_id()]);
+    assert!(matches!(p, Some(ProfileProblem::Cycle { .. })));
+}
+
+#[test]
+fn lighting_lock_wins() {
+    let mut ps = base();
+    let mut chill = prof(Some("default"));
+    mouse(&mut chill)
+        .lighting
+        .insert("logo".into(), Lighting::Off);
+    set(&mut ps, "chill", chill);
+    let mut cs2 = prof(Some("default"));
+    mouse(&mut cs2)
+        .lighting
+        .insert("logo".into(), Lighting::Fixed { rgb: [9, 9, 9] });
+    mouse(&mut cs2)
+        .lighting
+        .insert("primary".into(), Lighting::Fixed { rgb: [1, 1, 1] });
+    set(&mut ps, "cs2", cs2);
+    let r = resolve(&ps, &id("cs2"), Some(&id("chill")));
+    let l = &r.mice[KEY].lighting;
+    assert_eq!(
+        l["logo"],
+        Sourced {
+            value: Lighting::Off,
+            from: id("chill")
+        }
+    );
+    assert_eq!(l["primary"].from, id("cs2"));
+    let r = resolve(&ps, &id("cs2"), Some(&id("nope")));
+    assert_eq!(r.mice[KEY].lighting["logo"].from, id("cs2"));
+}
+
+#[test]
+fn unknown_active_resolves_default() {
+    let ps = base();
+    let r = resolve(&ps, &id("gone"), None);
+    assert_eq!(r.profile, id("gone"));
+    assert_eq!(r.chain, [ProfileId::default_id()]);
+    assert!(r.problems.is_empty());
+}
+
+#[test]
+fn missing_default_is_reported() {
+    let r = resolve(&BTreeMap::new(), &ProfileId::default_id(), None);
+    assert_eq!(r.problems, [ProfileProblem::MissingDefault]);
+}
