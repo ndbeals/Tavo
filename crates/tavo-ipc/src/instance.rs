@@ -96,6 +96,9 @@ pub struct Paths {
     pub report_dir: PathBuf,
     pub lock_file: PathBuf,
     pub pid_file: PathBuf,
+    /// The tray's single-instance lock, separate from the daemon's.
+    pub tray_lock_file: PathBuf,
+    pub tray_pid_file: PathBuf,
     /// Passwords and tokens (`secrets.toml`). Never in the config folder, so never in git.
     pub secrets_file: PathBuf,
     /// Each panel's active profile (`state.toml`); never edited by hand.
@@ -126,6 +129,8 @@ impl Paths {
             report_dir: instance_dir.join("reports"),
             lock_file: instance_dir.join("tavod.lock"),
             pid_file: instance_dir.join("tavod.pid"),
+            tray_lock_file: instance_dir.join("tavo-tray.lock"),
+            tray_pid_file: instance_dir.join("tavo-tray.pid"),
             secrets_file: instance_dir.join("secrets.toml"),
             state_file: instance_dir.join("state.toml"),
             backup_dir: instance_dir.join("backups"),

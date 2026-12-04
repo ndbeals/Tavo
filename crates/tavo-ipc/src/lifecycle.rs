@@ -1,5 +1,6 @@
 //! Starting, stopping and compatibility-checking the daemon from a client.
 
+use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
@@ -30,6 +31,34 @@ const FORCE_VERIFY_TIMEOUT: Duration = Duration::from_secs(1);
 pub struct StartOptions {
     /// Explicit daemon executable; overrides `TAVOD_PATH` and the default lookup.
     pub daemon_exe: Option<PathBuf>,
+}
+
+/// Environment variable overriding the tray executable path.
+pub const TRAY_EXE_ENV: &str = "TAVO_TRAY_PATH";
+/// Environment variable overriding the GUI executable path.
+pub const GUI_EXE_ENV: &str = "TAVO_GUI_PATH";
+
+/// Finds a sibling program: `env_var`'s path when set and not empty, else `name` next to the
+/// current executable. `None` when that file doesn't exist.
+pub fn find_exe(env_var: &str, name: &str) -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok();
+    find_exe_from(
+        std::env::var_os(env_var),
+        exe.as_deref().and_then(Path::parent),
+        name,
+    )
+}
+
+fn find_exe_from(
+    env_value: Option<OsString>,
+    exe_dir: Option<&Path>,
+    name: &str,
+) -> Option<PathBuf> {
+    let path = match env_value.filter(|v| !v.is_empty()) {
+        Some(v) => PathBuf::from(v),
+        None => exe_dir?.join(name),
+    };
+    path.is_file().then_some(path)
 }
 
 /// Resolves the daemon executable: option, then `TAVOD_PATH`, then next to the current
@@ -89,12 +118,18 @@ fn daemon_command(instance: &Instance, exe: &Path) -> std::process::Command {
 /// Spawns the daemon detached, without a console (see [`daemon_command`]).
 #[cfg(windows)]
 fn spawn_daemon(instance: &Instance, opts: &StartOptions) -> io::Result<std::process::Child> {
+    spawn_detached(&mut daemon_command(instance, &daemon_exe(opts)))
+}
+
+/// Spawns `cmd` detached: no console, its own process group, and outside a kill-on-close job
+/// the caller may run in when the job allows it. The caller sets stdio and working directory.
+#[cfg(windows)]
+pub fn spawn_detached(cmd: &mut std::process::Command) -> io::Result<std::process::Child> {
     use std::os::windows::process::CommandExt;
     const DETACHED_PROCESS: u32 = 0x0000_0008;
     const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
     // Outlive a kill-on-close job the client may run in (e.g. under `cargo run`).
     const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
-    let mut cmd = daemon_command(instance, &daemon_exe(opts));
     let flags = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP;
     match cmd
         .creation_flags(flags | CREATE_BREAKAWAY_FROM_JOB)
@@ -320,6 +355,58 @@ mod tests {
             daemon_exe: Some(PathBuf::from(r"C:\x\tavod.exe")),
         };
         assert_eq!(daemon_exe(&opts), PathBuf::from(r"C:\x\tavod.exe"));
+    }
+
+    /// A temp dir holding empty files with the given names.
+    fn exe_dir(names: &[&str]) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        for name in names {
+            std::fs::write(dir.path().join(name), "").unwrap();
+        }
+        dir
+    }
+
+    #[test]
+    fn find_exe_env_wins_when_it_exists() {
+        let dir = exe_dir(&["a.exe", "b.exe"]);
+        let a = dir.path().join("a.exe");
+        let found = find_exe_from(Some(a.clone().into()), Some(dir.path()), "b.exe");
+        assert_eq!(found, Some(a));
+    }
+
+    #[test]
+    fn find_exe_missing_env_file_is_none() {
+        let dir = exe_dir(&["b.exe"]);
+        let missing = dir.path().join("a.exe");
+        assert_eq!(
+            find_exe_from(Some(missing.into()), Some(dir.path()), "b.exe"),
+            None
+        );
+    }
+
+    #[test]
+    fn find_exe_sibling() {
+        let dir = exe_dir(&["b.exe"]);
+        assert_eq!(
+            find_exe_from(None, Some(dir.path()), "b.exe"),
+            Some(dir.path().join("b.exe"))
+        );
+    }
+
+    #[test]
+    fn find_exe_nothing() {
+        let dir = exe_dir(&[]);
+        assert_eq!(find_exe_from(None, Some(dir.path()), "b.exe"), None);
+        assert_eq!(find_exe_from(None, None, "b.exe"), None);
+    }
+
+    #[test]
+    fn find_exe_empty_env_is_ignored() {
+        let dir = exe_dir(&["b.exe"]);
+        assert_eq!(
+            find_exe_from(Some("".into()), Some(dir.path()), "b.exe"),
+            Some(dir.path().join("b.exe"))
+        );
     }
 
     #[test]
