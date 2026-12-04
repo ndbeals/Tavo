@@ -153,7 +153,15 @@ The mouse doesn't run them. G HUB does:
 - Not tested: whether spy works in onboard mode
 - G HUB then types the macro itself through its virtual keyboard driver (`LGHUBDEVICE\VID_046D&PID_C232`, "Logitech G HUB Virtual Keyboard" in Device Manager)
 
-That's why repeat/toggle macros only work while G HUB runs.
+That's why repeat/toggle macros only work while G HUB runs. `tavod` now runs them itself in host mode (button engine over the same spy events).
+
+### Hardware checks (project 3)
+
+Results:
+- H1 (remap table, RAM): pending (run with the user)
+- H2 (admin daemon + normal CLI, SendInput into an admin window): pending (run with the user)
+- H3 (tilt as G10/G11): pending (run with the user)
+- H4 (first real `tavo profile save default`, the only flash write): pending (run with the user)
 
 Note: `setSensorDpi` (0x2201 function 3) **does** work in onboard mode (our tool: 800 → 1600). It's temporary and writes no flash.
 
