@@ -78,7 +78,7 @@ pub enum Topic {
     Devices,
     /// Battery readings.
     Battery,
-    /// Button presses (needs `device.spy` on).
+    /// Button presses (needs `device.spy` on), and macros starting and stopping.
     Buttons,
     /// The active profile and the config's problems.
     Profiles,
@@ -117,6 +117,15 @@ pub enum Event {
         /// G numbers (1-based) of the buttons held down now.
         pressed: Vec<u8>,
     },
+    /// A macro started or stopped.
+    Macro {
+        /// The device whose button started it.
+        id: DeviceId,
+        /// The macro's name.
+        name: String,
+        /// Whether it runs now.
+        running: bool,
+    },
     /// Another profile became active, or the same one for another reason.
     ActiveProfile {
         /// The profile active now, and why.
@@ -137,7 +146,7 @@ impl Event {
                 Topic::Devices
             }
             Event::Battery { .. } => Topic::Battery,
-            Event::Buttons { .. } => Topic::Buttons,
+            Event::Buttons { .. } | Event::Macro { .. } => Topic::Buttons,
             Event::ActiveProfile { .. } | Event::ConfigProblems { .. } => Topic::Profiles,
         }
     }
@@ -359,6 +368,15 @@ mod tests {
             Event::Buttons {
                 id: DeviceId::new(1, 2, 3),
                 pressed: vec![]
+            }
+            .topic(),
+            Topic::Buttons
+        );
+        assert_eq!(
+            Event::Macro {
+                id: DeviceId::new(1, 2, 3),
+                name: "spray".into(),
+                running: true
             }
             .topic(),
             Topic::Buttons

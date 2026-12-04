@@ -2005,7 +2005,7 @@
         {
           "type": "string",
           "const": "buttons",
-          "description": "Button presses (needs `device.spy` on)."
+          "description": "Button presses (needs `device.spy` on), and macros starting and stopping."
         },
         {
           "type": "string",
@@ -2149,6 +2149,38 @@
             "pressed"
           ],
           "description": "The set of pressed buttons changed."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "macro"
+            },
+            "id": {
+              "description": "The device whose button started it.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/DeviceId"
+                }
+              ]
+            },
+            "name": {
+              "type": "string",
+              "description": "The macro's name."
+            },
+            "running": {
+              "type": "boolean",
+              "description": "Whether it runs now."
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "name",
+            "running"
+          ],
+          "description": "A macro started or stopped."
         },
         {
           "type": "object",
