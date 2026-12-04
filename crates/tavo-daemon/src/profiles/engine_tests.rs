@@ -61,9 +61,10 @@ fn config(profiles: Vec<(&str, Profile)>) -> Arc<Config> {
     })
 }
 
-/// What a new mouse is asked: the profile directory (sector 1 enabled), then sector 1.
+/// What a new mouse is asked: the current slot (1), the profile directory (sector 1 enabled),
+/// then sector 1.
 fn onboard_read() -> Vec<Exchange> {
-    let mut s = vec![profiles_descr()];
+    let mut s = vec![reply(0x09, 4, &[], &[0, 1]), profiles_descr()];
     s.extend(sector_reads(0, &directory()));
     s.extend(sector_reads(1, &hex(SECTOR1)));
     s
@@ -651,6 +652,23 @@ async fn onboard_profile_switches_slot_and_mode() {
     assert!(!moved());
 }
 
+/// A mouse found on slot 3 (left there by a crash, say) goes back to slot 1 before host mode.
+#[tokio::test(start_paused = true)]
+async fn connect_on_another_slot_selects_slot_1() {
+    let mut script = vec![reply(0x09, 4, &[], &[0, 3])];
+    script.extend(onboard_read().into_iter().skip(1));
+    script.push(reply(0x09, 3, &[0, 1], &[]));
+    script.extend(host_setup());
+    script.extend(set_dpi(ONBOARD_DPI));
+    let (opener, ctl) = g502_opener(script);
+    let rig = rig(opener, config(vec![]));
+    let mut want = vec![frame::request(1, 0x09, 3, &[0, 1])];
+    want.extend(host_setup_frames());
+    sent_in_order(&ctl, &want).await;
+    let d = rig.manager.get(&mouse_id()).unwrap();
+    assert!(!d.slot_moved.load(Ordering::SeqCst));
+}
+
 /// A profile whose slot another has first runs in host mode: no slot switch.
 #[tokio::test(start_paused = true)]
 async fn duplicate_slot_loser_stays_in_host_mode() {
@@ -769,6 +787,7 @@ async fn link_loss_releases_held_keys() {
 #[tokio::test(start_paused = true)]
 async fn reconnect_resends_host_setup() {
     let mut script = host_script();
+    script.push(reply(0x09, 4, &[], &[0, 1]));
     script.extend(sector_reads(0, &directory()));
     script.extend(sector_reads(1, &hex(SECTOR1)));
     script.extend(host_setup());
@@ -904,7 +923,7 @@ async fn onboard_status_compares_with_the_mouse() {
     let cfg = config(vec![]);
     let default = ProfileId::default_id();
     let saved = image(&cfg, &default, G502, 1, &hex(SECTOR1), 0).unwrap();
-    let mut script = vec![profiles_descr()];
+    let mut script = vec![reply(0x09, 4, &[], &[0, 1]), profiles_descr()];
     script.extend(sector_reads(0, &directory()));
     script.extend(sector_reads(1, &saved.image.profile));
     script.extend(host_setup());

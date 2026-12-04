@@ -785,8 +785,13 @@ async fn write(devices: &DeviceManager, mouse: &DeviceInfo, w: Write) -> RpcResu
             Write::Lighting { zone, lighting } => {
                 device.set_lighting(*zone, lighting.clone()).await?
             }
-            Write::Mode(mode) => device.set_mode(mode.clone()).await?,
+            // 0x8100 calls wait for a save in flight, so they can't interleave with its writes
+            Write::Mode(mode) => {
+                let _flash = d.flash.lock().await;
+                device.set_mode(mode.clone()).await?
+            }
             Write::Slot(slot) => {
+                let _flash = d.flash.lock().await;
                 device.set_current_profile(*slot).await?;
                 d.slot_moved.store(*slot != 1, Ordering::SeqCst);
             }
@@ -807,13 +812,18 @@ async fn write(devices: &DeviceManager, mouse: &DeviceInfo, w: Write) -> RpcResu
 }
 
 /// The directory, slot 1 (the directory's first entry, whatever slot is current) and the sector
-/// count; None when the mouse has no on-board profiles or they can't be read.
+/// count; None when the mouse has no on-board profiles or they can't be read. Also notes whether
+/// the mouse sits on a slot other than 1, so host mode selects slot 1 first.
 async fn read_flash(devices: &DeviceManager, mouse: &DeviceInfo) -> Option<Flash> {
     if !mouse.capabilities.onboard_profiles {
         return None;
     }
     let (id, key) = (mouse.id.clone(), model_key(&mouse.name));
     let read = |d: Arc<ManagedDevice>| async move {
+        let _flash = d.flash.lock().await;
+        if let Ok(slot) = d.device.current_profile().await {
+            d.slot_moved.store(slot != 1, Ordering::SeqCst);
+        }
         let directory = d.device.profile_directory().await?;
         let Some(sector) = directory.first().map(|s| s.sector) else {
             return Ok(None);
@@ -848,7 +858,10 @@ async fn held(devices: &DeviceManager, mouse: &mut Mouse, sector: u16) -> Option
     if let Some(s) = mouse.sectors.get(&sector) {
         return Some(s.clone());
     }
-    let read = |d: Arc<ManagedDevice>| async move { d.device.read_sector(sector).await };
+    let read = |d: Arc<ManagedDevice>| async move {
+        let _flash = d.flash.lock().await;
+        d.device.read_sector(sector).await
+    };
     let s = (devices.call(&mouse.info.id, read).await)
         .inspect_err(|e| warn!(id = %mouse.info.id.0, sector, error = %e.message(), "could not read a sector"))
         .ok()?;

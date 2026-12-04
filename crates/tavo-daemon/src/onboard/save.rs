@@ -116,8 +116,14 @@ pub async fn save(
                 .collect(),
         }))
     }))
-    .await?;
-    let reply = saved.map_err(refused)?;
+    .await;
+    if let Err(e) = &saved
+        && e.code() == ErrorCode::Internal.code()
+    {
+        // the writes may have started: what the mouse holds is unknown
+        engine.saved(&mouse.id);
+    }
+    let reply = saved?.map_err(refused)?;
     engine.saved(&mouse.id);
     Ok(reply)
 }

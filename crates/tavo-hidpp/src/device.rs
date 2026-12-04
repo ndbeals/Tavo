@@ -370,6 +370,11 @@ impl Device {
         self.call(MOUSE_BUTTON_SPY, 4, table).await.map(drop)
     }
 
+    /// ONBOARD_PROFILES getCurrentProfile (fn 4): the slot the mouse runs, 1 to 5.
+    pub async fn current_profile(&self) -> Result<u8, HidppError> {
+        Ok(self.call(ONBOARD_PROFILES, 4, &[]).await?[1])
+    }
+
     /// ONBOARD_PROFILES setCurrentProfile (fn 3): selects a slot, no flash write.
     pub async fn set_current_profile(&self, slot: u8) -> Result<(), HidppError> {
         if !(1..=5).contains(&slot) {
@@ -617,6 +622,12 @@ mod tests {
         assert!(refused(dev.set_current_profile(6).await));
         assert_eq!(ctl.writes().len(), before);
         assert_eq!(dev.set_current_profile(2).await, Ok(()));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn current_profile_reads_fn4() {
+        let (dev, _) = open_g502(vec![reply(0x09, 4, &[], &[0, 3])]).await;
+        assert_eq!(dev.current_profile().await, Ok(3));
     }
 
     #[tokio::test(start_paused = true)]
