@@ -727,6 +727,687 @@
         }
       ]
     },
+    "ProfilesReply": {
+      "type": "object",
+      "properties": {
+        "profiles": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ProfileSummary"
+          },
+          "description": "Every profile, by id."
+        },
+        "active": {
+          "description": "The profile active now, and why.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/ActiveProfile"
+            }
+          ]
+        },
+        "settings": {
+          "description": "The app-wide settings.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/AppSettings"
+            }
+          ]
+        }
+      },
+      "required": [
+        "profiles",
+        "active",
+        "settings"
+      ],
+      "description": "The reply to `profiles.list`."
+    },
+    "ProfileSummary": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The profile's id, which is also its file name.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/ProfileId"
+            }
+          ]
+        },
+        "name": {
+          "type": "string",
+          "description": "The name it's shown with."
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/ProfileId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The profile it inherits from; `default` when none is set."
+        },
+        "apps": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The apps that switch to it."
+        },
+        "auto_switch": {
+          "type": "boolean",
+          "description": "Whether its apps switch to it."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "apps",
+        "auto_switch"
+      ],
+      "description": "One profile, as `profiles.list` shows it."
+    },
+    "ProfileId": {
+      "description": "Names a profile: 1 to 64 of a-z, 0-9, _ and -, and not a reserved Windows name.",
+      "type": "string",
+      "pattern": "^[a-z0-9_-]+$",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "ActiveProfile": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/ProfileId"
+        },
+        "reason": {
+          "$ref": "#/definitions/ActiveReason"
+        }
+      },
+      "required": [
+        "id",
+        "reason"
+      ]
+    },
+    "ActiveReason": {
+      "type": "string",
+      "enum": [
+        "pinned",
+        "manual",
+        "app",
+        "default"
+      ]
+    },
+    "AppSettings": {
+      "type": "object",
+      "properties": {
+        "auto_switch": {
+          "type": "boolean",
+          "default": true
+        },
+        "pinned": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/ProfileId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "lighting_lock": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/ProfileId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      }
+    },
+    "Resolved": {
+      "type": "object",
+      "properties": {
+        "profile": {
+          "$ref": "#/definitions/ProfileId"
+        },
+        "chain": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ProfileId"
+          },
+          "description": "The profile first, `default` last."
+        },
+        "mice": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/ResolvedMouse"
+          }
+        },
+        "problems": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ProfileProblem"
+          }
+        }
+      },
+      "required": [
+        "profile",
+        "chain",
+        "mice",
+        "problems"
+      ],
+      "description": "A profile's settings merged over its parents, each with the profile it came from."
+    },
+    "ResolvedMouse": {
+      "type": "object",
+      "properties": {
+        "stages": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^\\d+$": {
+              "$ref": "#/definitions/Sourced"
+            }
+          }
+        },
+        "default_stage": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Sourced2"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "shift": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Sourced"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "report_rate": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Sourced"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lighting": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/Sourced3"
+          }
+        },
+        "buttons": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/Sourced4"
+          }
+        }
+      },
+      "required": [
+        "stages",
+        "lighting",
+        "buttons"
+      ]
+    },
+    "Sourced": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "from": {
+          "$ref": "#/definitions/ProfileId"
+        }
+      },
+      "required": [
+        "value",
+        "from"
+      ],
+      "description": "A value and the profile it came from."
+    },
+    "Sourced2": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "integer",
+          "format": "uint8",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "from": {
+          "$ref": "#/definitions/ProfileId"
+        }
+      },
+      "required": [
+        "value",
+        "from"
+      ],
+      "description": "A value and the profile it came from."
+    },
+    "Sourced3": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "$ref": "#/definitions/Lighting"
+        },
+        "from": {
+          "$ref": "#/definitions/ProfileId"
+        }
+      },
+      "required": [
+        "value",
+        "from"
+      ],
+      "description": "A value and the profile it came from."
+    },
+    "Sourced4": {
+      "type": "object",
+      "properties": {
+        "value": true,
+        "from": {
+          "$ref": "#/definitions/ProfileId"
+        }
+      },
+      "required": [
+        "value",
+        "from"
+      ],
+      "description": "A value and the profile it came from."
+    },
+    "ProfileProblem": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "missing_parent"
+            },
+            "profile": {
+              "$ref": "#/definitions/ProfileId"
+            },
+            "parent": {
+              "$ref": "#/definitions/ProfileId"
+            }
+          },
+          "required": [
+            "type",
+            "profile",
+            "parent"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "cycle"
+            },
+            "profile": {
+              "$ref": "#/definitions/ProfileId"
+            }
+          },
+          "required": [
+            "type",
+            "profile"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "missing_default"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "duplicate_link"
+            },
+            "profile": {
+              "$ref": "#/definitions/ProfileId"
+            },
+            "app": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "profile",
+            "app"
+          ],
+          "description": "`profile` repeats an app link of a profile before it (by id), which wins."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "missing_pinned"
+            },
+            "profile": {
+              "$ref": "#/definitions/ProfileId"
+            }
+          },
+          "required": [
+            "type",
+            "profile"
+          ],
+          "description": "`settings.toml`'s `pinned` names no profile."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "missing_lighting_lock"
+            },
+            "profile": {
+              "$ref": "#/definitions/ProfileId"
+            }
+          },
+          "required": [
+            "type",
+            "profile"
+          ],
+          "description": "`settings.toml`'s `lighting_lock` names no profile."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "unsupported_zone"
+            },
+            "profile": {
+              "$ref": "#/definitions/ProfileId"
+            },
+            "mouse": {
+              "type": "string"
+            },
+            "zone": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "profile",
+            "mouse",
+            "zone"
+          ],
+          "description": "`profile` sets lighting for a zone a connected mouse (by model key) doesn't have."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "unsupported_dpi"
+            },
+            "profile": {
+              "$ref": "#/definitions/ProfileId"
+            },
+            "mouse": {
+              "type": "string"
+            },
+            "dpi": {
+              "type": "integer",
+              "format": "uint16",
+              "minimum": 0,
+              "maximum": 65535
+            }
+          },
+          "required": [
+            "type",
+            "profile",
+            "mouse",
+            "dpi"
+          ],
+          "description": "`profile` sets a DPI a connected mouse (by model key) can't take."
+        }
+      ],
+      "description": "Something wrong with the profiles. The resolver finds the first three; the daemon the rest."
+    },
+    "Edit": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "pin"
+            },
+            "profile": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ProfileId"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "description": "`None` unpins."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "link_app"
+            },
+            "profile": {
+              "$ref": "#/definitions/ProfileId"
+            },
+            "app": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "profile",
+            "app"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "unlink_app"
+            },
+            "profile": {
+              "$ref": "#/definitions/ProfileId"
+            },
+            "app": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "profile",
+            "app"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "create_profile"
+            },
+            "id": {
+              "$ref": "#/definitions/ProfileId"
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "parent": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ProfileId"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "id"
+          ]
+        }
+      ]
+    },
+    "ConfigStatus": {
+      "type": "object",
+      "properties": {
+        "config_dir": {
+          "type": "string",
+          "description": "The config folder: `settings.toml` and the profiles' files in `profiles`."
+        },
+        "problems": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Problems that aren't about one file's contents: a missing folder, a file in `profiles` that\nisn't a profile's, a profile file that couldn't be created."
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ConfigFileStatus"
+          },
+          "description": "Each config file, in the order: settings, then the profiles' by id."
+        }
+      },
+      "required": [
+        "config_dir",
+        "problems",
+        "files"
+      ],
+      "description": "What the config files look like right now."
+    },
+    "ConfigFileStatus": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "The file's full path."
+        },
+        "diagnostics": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ConfigDiagnostic"
+          },
+          "description": "Everything wrong with it, by position. Empty if it's fine."
+        },
+        "edits_refused": {
+          "type": "boolean",
+          "description": "Whether changes to this file are refused for now: it has an error, can't be read, or the\nfolder it's in isn't there."
+        },
+        "unsaved_changes": {
+          "type": "boolean",
+          "description": "Whether a change made in the app hasn't been saved to the file yet."
+        }
+      },
+      "required": [
+        "path",
+        "diagnostics",
+        "edits_refused",
+        "unsaved_changes"
+      ],
+      "description": "The state of one config file."
+    },
+    "ConfigDiagnostic": {
+      "type": "object",
+      "properties": {
+        "severity": {
+          "description": "Whether the file can still be used.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/ConfigSeverity"
+            }
+          ]
+        },
+        "line": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "description": "The line, starting at 1."
+        },
+        "column": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "description": "The column in characters, starting at 1."
+        },
+        "path": {
+          "type": "string",
+          "description": "The setting it's about, such as `lighting.logo`. Empty for the whole file or for text that\nisn't valid TOML."
+        },
+        "message": {
+          "type": "string",
+          "description": "What's wrong, in plain words."
+        }
+      },
+      "required": [
+        "severity",
+        "line",
+        "column",
+        "path",
+        "message"
+      ],
+      "description": "One problem in a config file. A message never includes anything from the file's contents."
+    },
+    "ConfigSeverity": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "error",
+          "description": "The file can't be used."
+        },
+        {
+          "type": "string",
+          "const": "warning",
+          "description": "The file is used, but something is probably not as intended."
+        }
+      ],
+      "description": "How serious a [`ConfigDiagnostic`] is."
+    },
     "Topic": {
       "oneOf": [
         {
@@ -747,7 +1428,7 @@
         {
           "type": "string",
           "const": "profiles",
-          "description": "The active profile."
+          "description": "The active profile and the config's problems."
         }
       ],
       "description": "A subscribable group of events."
@@ -908,40 +1589,31 @@
             "active"
           ],
           "description": "Another profile became active, or the same one for another reason."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "config_problems"
+            },
+            "status": {
+              "description": "What `config.problems` returns now.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/ConfigStatus"
+                }
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "status"
+          ],
+          "description": "The config's problems changed (also sent as the `profiles` snapshot)."
         }
       ],
       "description": "An event pushed to subscribers."
-    },
-    "ActiveProfile": {
-      "type": "object",
-      "properties": {
-        "id": {
-          "$ref": "#/definitions/ProfileId"
-        },
-        "reason": {
-          "$ref": "#/definitions/ActiveReason"
-        }
-      },
-      "required": [
-        "id",
-        "reason"
-      ]
-    },
-    "ProfileId": {
-      "description": "Names a profile: 1 to 64 of a-z, 0-9, _ and -, and not a reserved Windows name.",
-      "type": "string",
-      "pattern": "^[a-z0-9_-]+$",
-      "minLength": 1,
-      "maxLength": 64
-    },
-    "ActiveReason": {
-      "type": "string",
-      "enum": [
-        "pinned",
-        "manual",
-        "app",
-        "default"
-      ]
     }
   }
 }

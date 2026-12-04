@@ -11,6 +11,8 @@ use tavo_core::config::{
 use tavo_ipc::{ErrorCode, Event, Topic};
 use tokio::sync::broadcast::{self, error::RecvError};
 use tokio::sync::{Notify, watch};
+use tokio::task::JoinHandle;
+use tokio_util::sync::CancellationToken;
 use tracing::{info, warn};
 
 use super::{Applied, Switcher, Write, duplicate_links, plan_writes};
@@ -28,6 +30,8 @@ pub struct ProfileEngine {
     focus: watch::Receiver<Option<String>>,
     devices: DeviceManager,
     picked: Arc<Notify>,
+    stop: CancellationToken,
+    runner: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl ProfileEngine {
@@ -48,6 +52,7 @@ impl ProfileEngine {
         let picked = Arc::new(Notify::new());
         // subscribed before the snapshot in `run`, so no device is missed
         let device_events = devices.subscribe();
+        let stop = CancellationToken::new();
         let runner = Runner {
             shared: shared.clone(),
             config: config.clone(),
@@ -57,14 +62,27 @@ impl ProfileEngine {
             picked: picked.clone(),
             mice: Vec::new(),
             announced: None,
+            stop: stop.clone(),
         };
-        tokio::spawn(runner.run(device_events));
+        let runner = tokio::spawn(runner.run(device_events));
         ProfileEngine {
             shared,
             config,
             focus,
             devices,
             picked,
+            stop,
+            runner: Mutex::new(Some(runner)),
+        }
+    }
+
+    /// Stops writing to the mice: returns once the write in flight, if any, is done and no other
+    /// will start. The active profile is still chosen and shown, just not applied.
+    pub async fn stop(&self) {
+        self.stop.cancel();
+        let runner = self.runner.lock().unwrap().take();
+        if let Some(runner) = runner {
+            let _ = runner.await;
         }
     }
 
@@ -178,14 +196,27 @@ struct Runner {
     mice: Vec<Mouse>,
     /// The active profile last announced.
     announced: Option<ActiveProfile>,
+    stop: CancellationToken,
 }
 
 impl Runner {
     async fn run(mut self, mut device_events: broadcast::Receiver<Event>) {
-        self.add_known_mice().await;
+        // Waiting and reading may be cut off by `stop`; a write never is: `apply` checks before each.
+        let stop = self.stop.clone();
+        tokio::select! {
+            biased;
+            () = stop.cancelled() => return,
+            () = self.add_known_mice() => {}
+        }
         loop {
             self.apply().await;
-            while !self.changed(&mut device_events).await {}
+            loop {
+                tokio::select! {
+                    biased;
+                    () = stop.cancelled() => return,
+                    changed = self.changed(&mut device_events) => if changed { break },
+                }
+            }
         }
     }
 
@@ -263,6 +294,9 @@ impl Runner {
             let settings = resolved.mice.get(&model_key(&mouse.info.name));
             let caps = &mouse.info.capabilities;
             for w in plan_writes(settings, caps, mouse.onboard_dpi, &mouse.applied) {
+                if self.stop.is_cancelled() {
+                    return;
+                }
                 match write(&self.devices, &mouse.info, w.clone()).await {
                     Ok(()) => mouse.applied.record(w),
                     Err(e) if e.code() == ErrorCode::GhubRunning.code() => {

@@ -1,16 +1,14 @@
-//! Which profile is active and what it writes to each mouse.
-
-// Nothing starts the engine until Task 7 wires it into main and the RPC server.
-#![allow(dead_code)]
+//! Which profile is active, what it writes to each mouse, and what's wrong with the profiles.
 
 mod apply;
 mod choose;
 mod engine;
+mod problems;
 
 pub use apply::*;
 pub use choose::*;
-#[allow(unused_imports)] // Task 7 starts the engine
 pub use engine::*;
+pub use problems::*;
 
 #[cfg(test)]
 mod apply_tests;

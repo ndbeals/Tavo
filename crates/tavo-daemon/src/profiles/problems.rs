@@ -1,0 +1,232 @@
+//! What `config.problems` returns: the store's problems, and the profiles' (broken references,
+//! duplicate links, settings a connected mouse can't do), each at its place in its file.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use tavo_config::{KeyPath, Seg, locate};
+use tavo_core::config::ProfileProblem;
+use tavo_ipc::{ConfigDiagnostic, ConfigSeverity, ConfigStatus, Event};
+use tokio::sync::broadcast::{self, error::RecvError};
+
+use super::ProfileEngine;
+use crate::config::{Config, ConfigStore, FileKey};
+use crate::devices::DeviceManager;
+
+/// The store's status, with the engine's problems added to the files they're about. Reads those
+/// files on the blocking pool to find the lines.
+pub async fn config_problems(store: &ConfigStore, engine: &ProfileEngine) -> ConfigStatus {
+    let status = store.status().borrow().clone();
+    let config = store.config().borrow().clone();
+    let problems = engine.problems();
+    tokio::task::spawn_blocking(move || add_problems(status, &config, problems))
+        .await
+        .expect("locating problems doesn't panic")
+}
+
+/// Sends [`Event::ConfigProblems`] each time [`config_problems`] changes: after the files or the
+/// connected mice change. Runs as long as the daemon.
+pub async fn announce(
+    store: ConfigStore,
+    engine: Arc<ProfileEngine>,
+    devices: DeviceManager,
+    events: broadcast::Sender<Event>,
+) {
+    let (mut status, mut config) = (store.status(), store.config());
+    let mut device_events = devices.subscribe();
+    let mut last = None;
+    loop {
+        let now = config_problems(&store, &engine).await;
+        if last.as_ref() != Some(&now) {
+            let _ = events.send(Event::ConfigProblems {
+                status: now.clone(),
+            });
+            last = Some(now);
+        }
+        loop {
+            let changed = tokio::select! {
+                Ok(()) = status.changed() => true,
+                Ok(()) = config.changed() => true,
+                event = device_events.recv() => match event {
+                    Ok(Event::DeviceAdded { .. } | Event::DeviceRemoved { .. })
+                    | Err(RecvError::Lagged(_)) => true,
+                    Ok(_) => false,
+                    Err(RecvError::Closed) => return,
+                },
+            };
+            if changed {
+                break;
+            }
+        }
+    }
+}
+
+/// Adds each problem to its file's diagnostics, at the place `locate` finds in the file's text
+/// now. One that's about no file goes to `problems`.
+fn add_problems(
+    mut status: ConfigStatus,
+    config: &Config,
+    problems: Vec<ProfileProblem>,
+) -> ConfigStatus {
+    let dir = Path::new(&status.config_dir).to_path_buf();
+    for problem in problems {
+        let (file, path, message) = describe(&problem, config);
+        let path_text = file.map(|f| f.path_in(&dir).display().to_string());
+        let entry = (status.files.iter_mut()).find(|f| Some(&f.path) == path_text.as_ref());
+        let Some(entry) = entry else {
+            status.problems.push(message);
+            continue;
+        };
+        let text = std::fs::read_to_string(&entry.path).unwrap_or_default();
+        let (line, column) = locate(&text, &path);
+        entry.diagnostics.push(ConfigDiagnostic {
+            severity: if problem.is_warning() {
+                ConfigSeverity::Warning
+            } else {
+                ConfigSeverity::Error
+            },
+            line,
+            column,
+            path: path.to_string(),
+            message,
+        });
+        entry.diagnostics.sort_by_key(|d| (d.line, d.column));
+    }
+    status
+}
+
+/// The file a problem is about, where in it, and what's wrong.
+fn describe(problem: &ProfileProblem, config: &Config) -> (Option<FileKey>, KeyPath, String) {
+    let key = |parts: &[&str]| KeyPath(parts.iter().map(|k| Seg::Key(k.to_string())).collect());
+    let profile = |id: &tavo_core::config::ProfileId| Some(FileKey::Profile(id.clone()));
+    match problem {
+        ProfileProblem::MissingParent {
+            profile: id,
+            parent,
+        } => (
+            profile(id),
+            key(&["parent"]),
+            format!("there's no profile {parent}, so it inherits from default"),
+        ),
+        ProfileProblem::Cycle { profile: id } => (
+            profile(id),
+            key(&["parent"]),
+            "its parents go round in a loop, so it inherits from default where the loop starts"
+                .to_owned(),
+        ),
+        ProfileProblem::MissingDefault => (
+            None,
+            KeyPath::default(),
+            "there's no default profile (profiles/default.toml)".to_owned(),
+        ),
+        ProfileProblem::DuplicateLink { profile: id, app } => {
+            let mut path = key(&["apps"]);
+            let apps = config.profiles.get(id).map(|p| p.apps.as_slice());
+            if let Some(at) = apps.and_then(|apps| apps.iter().position(|a| a == app)) {
+                path.0.push(Seg::Index(at));
+            }
+            let message = "a profile before this one (by id) links this app too, and wins";
+            (profile(id), path, message.to_owned())
+        }
+        ProfileProblem::MissingPinned { profile } => (
+            Some(FileKey::Settings),
+            key(&["pinned"]),
+            format!("there's no profile {profile} to pin"),
+        ),
+        ProfileProblem::MissingLightingLock { profile } => (
+            Some(FileKey::Settings),
+            key(&["lighting_lock"]),
+            format!("there's no profile {profile} to take the lighting from"),
+        ),
+        ProfileProblem::UnsupportedZone {
+            profile: id,
+            mouse,
+            zone,
+        } => (
+            profile(id),
+            key(&["mice", mouse, "lighting", zone]),
+            format!("a connected {mouse} has no {zone} zone"),
+        ),
+        ProfileProblem::UnsupportedDpi {
+            profile: id,
+            mouse,
+            dpi,
+        } => (
+            profile(id),
+            key(&["mice", mouse, "dpi"]),
+            format!("a connected {mouse} can't do {dpi} DPI"),
+        ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use tavo_core::config::{AppSettings, Profile, ProfileId, default_profile};
+    use tavo_ipc::ConfigFileStatus;
+
+    use super::*;
+
+    fn id(s: &str) -> ProfileId {
+        ProfileId::new(s).unwrap()
+    }
+
+    /// A missing parent and a duplicate link land on their lines in the profile's file; a missing
+    /// default, which has no file, is a problem of its own.
+    #[test]
+    fn problems_are_located_in_their_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let cs2 = FileKey::Profile(id("cs2")).path_in(dir);
+        std::fs::create_dir_all(cs2.parent().unwrap()).unwrap();
+        let text =
+            "version = 1\nname = \"CS2\"\nparent = \"gone\"\napps = [\"a.exe\", \"cs2.exe\"]\n";
+        std::fs::write(&cs2, text).unwrap();
+        let file = |path: &Path| ConfigFileStatus {
+            path: path.display().to_string(),
+            diagnostics: Vec::new(),
+            edits_refused: false,
+            unsaved_changes: false,
+        };
+        let status = ConfigStatus {
+            config_dir: dir.display().to_string(),
+            problems: Vec::new(),
+            files: vec![file(&FileKey::Settings.path_in(dir)), file(&cs2)],
+        };
+        let profile = Profile {
+            parent: Some(id("gone")),
+            apps: vec!["a.exe".into(), "cs2.exe".into()],
+            ..default_profile()
+        };
+        let config = Config {
+            profiles: BTreeMap::from([(id("cs2"), profile)]),
+            settings: AppSettings::default(),
+        };
+        let problems = vec![
+            ProfileProblem::DuplicateLink {
+                profile: id("cs2"),
+                app: "cs2.exe".into(),
+            },
+            ProfileProblem::MissingParent {
+                profile: id("cs2"),
+                parent: id("gone"),
+            },
+            ProfileProblem::MissingDefault,
+        ];
+
+        let status = add_problems(status, &config, problems);
+        let found: Vec<_> = (status.files[1].diagnostics.iter())
+            .map(|d| (d.line, d.column, d.path.as_str(), d.severity))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                (3, 10, "parent", ConfigSeverity::Error),
+                (4, 18, "apps[1]", ConfigSeverity::Error),
+            ]
+        );
+        assert!(status.files[0].diagnostics.is_empty());
+        assert_eq!(status.problems.len(), 1, "{:?}", status.problems);
+    }
+}

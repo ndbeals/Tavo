@@ -1,8 +1,11 @@
 //! The JSON-RPC API trait; jsonrpsee generates the server and client halves.
 
-use crate::types::{DaemonInfo, DevicesReply, Event, OnboardReply, Topic};
+use crate::types::{
+    ConfigStatus, DaemonInfo, DevicesReply, Event, OnboardReply, ProfilesReply, Topic,
+};
 use jsonrpsee::core::{RpcResult, SubscriptionResult};
 use jsonrpsee::proc_macros::rpc;
+use tavo_core::config::{ActiveProfile, Edit, ProfileId, Resolved};
 use tavo_core::{Battery, DeviceId, Lighting, Mode};
 
 /// The daemon's JSON-RPC API.
@@ -78,6 +81,35 @@ pub trait TavoApi {
     /// Rebinds one button with raw binding bytes. Writes flash; replies with the backup file path.
     #[method(name = "debug.bind")]
     async fn debug_bind(&self, id: DeviceId, button: u8, binding: [u8; 4]) -> RpcResult<String>;
+
+    /// Every profile, the active one and the app-wide settings.
+    #[method(name = "profiles.list")]
+    async fn profiles_list(&self) -> RpcResult<ProfilesReply>;
+
+    /// A profile's settings merged over its parents, each with the profile it came from.
+    #[method(name = "profile.get")]
+    async fn profile_get(&self, id: ProfileId) -> RpcResult<Resolved>;
+
+    /// Makes a profile active until focus moves to an app linked to another profile.
+    #[method(name = "profile.use")]
+    async fn profile_use(&self, id: ProfileId) -> RpcResult<ActiveProfile>;
+
+    /// Changes the config files; one undo step.
+    #[method(name = "config.edit")]
+    async fn config_edit(&self, edit: Edit) -> RpcResult<()>;
+
+    /// Undoes the newest step; replies with its description, or null when there's nothing to undo.
+    #[method(name = "config.undo")]
+    async fn config_undo(&self) -> RpcResult<Option<String>>;
+
+    /// Redoes the newest undone step; replies with its description, or null when there's nothing
+    /// to redo.
+    #[method(name = "config.redo")]
+    async fn config_redo(&self) -> RpcResult<Option<String>>;
+
+    /// Everything wrong with the config files and the profiles in them, by file and position.
+    #[method(name = "config.problems")]
+    async fn config_problems(&self) -> RpcResult<ConfigStatus>;
 
     /// This API's OpenRPC document.
     #[method(name = "rpc.discover")]

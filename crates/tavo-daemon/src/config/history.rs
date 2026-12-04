@@ -73,6 +73,7 @@ impl History {
     }
 
     /// Every config the steps hold, undo and redo.
+    #[cfg(test)]
     pub fn configs(&self) -> impl Iterator<Item = &Config> {
         let steps = self.undo.iter().chain(&self.redo);
         steps.flat_map(|step| [&*step.before, &*step.after])
