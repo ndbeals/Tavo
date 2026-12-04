@@ -31,3 +31,9 @@ fn edit_wire_shape() {
     let v = serde_json::to_value(Edit::Pin { profile: None }).unwrap();
     assert_eq!(v, json!({"type": "pin", "profile": null}));
 }
+
+#[test]
+fn profile_auto_switch_defaults_true() {
+    let p: Profile = serde_json::from_value(json!({"name": "x"})).unwrap();
+    assert!(p.auto_switch);
+}

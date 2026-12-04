@@ -13,7 +13,7 @@ pub struct Profile {
     pub name: String,
     #[serde(default)]
     pub parent: Option<ProfileId>,
-    #[serde(default)]
+    #[serde(default = "yes")]
     pub auto_switch: bool,
     /// Executable names that switch to this profile.
     #[serde(default)]
