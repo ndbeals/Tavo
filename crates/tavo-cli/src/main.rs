@@ -7,6 +7,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use jsonrpsee::core::ClientError;
+use tavo_core::config::{Edit, ProfileId};
 use tavo_core::{DeviceId, Lighting, Mode};
 use tavo_ipc::lifecycle::{
     StartOptions, StopOutcome, connect_or_start, ensure_compatible, stop_daemon,
@@ -14,8 +15,9 @@ use tavo_ipc::lifecycle::{
 use tavo_ipc::{
     Client, ConnectError, DevicesReply, Event, Instance, TavoApiClient, Topic, connect,
 };
+use std::io::IsTerminal;
 
-use crate::cli::{Cli, Commands, DaemonCommand, DebugCommand};
+use crate::cli::{Cli, Commands, ConfigCommand, DaemonCommand, DebugCommand, ProfileCommand};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -63,6 +65,12 @@ async fn run(cli: Cli) -> Result<()> {
     };
     let client = connect_or_start(&instance, &StartOptions::default()).await?;
     ensure_compatible(&client).await?;
+    // Profile and config commands work without a mouse.
+    let command = match command {
+        Commands::Profile(p) => return profile(&client, p.command).await,
+        Commands::Config(c) => return config(&client, c.command).await,
+        command => command,
+    };
     let devices = devices_list(&client).await?;
     if let Commands::Devices = command {
         print!("{}", render::render_devices(&devices));
@@ -106,7 +114,7 @@ async fn run(cli: Cli) -> Result<()> {
             "{}",
             render::render_battery(&rpc(client.device_battery(id).await)?)
         ),
-        Commands::Profile(a) => {
+        Commands::Onboard(a) => {
             let reply = rpc(client.device_onboard_profile(id, a.sector).await)?;
             print!(
                 "{}{}",
@@ -130,7 +138,93 @@ async fn run(cli: Cli) -> Result<()> {
                 println!("rebound G{}; backup written to {backup}", a.button);
             }
         },
-        Commands::Devices | Commands::Daemon(_) => unreachable!("handled above"),
+        Commands::Devices | Commands::Daemon(_) | Commands::Profile(_) | Commands::Config(_) => {
+            unreachable!("handled above")
+        }
+    }
+    Ok(())
+}
+
+fn profile_id(s: &str) -> Result<ProfileId> {
+    Ok(ProfileId::new(s)?)
+}
+
+async fn profile(client: &Client, cmd: ProfileCommand) -> Result<()> {
+    match cmd {
+        ProfileCommand::List(a) => {
+            let reply = rpc(client.profiles_list().await)?;
+            print!(
+                "{}",
+                render::render_profile_tree(&reply, a.filter.as_deref())
+            );
+        }
+        ProfileCommand::Show(a) => {
+            let resolved = rpc(client.profile_get(profile_id(&a.id)?).await)?;
+            print!(
+                "{}",
+                render::render_resolved(&resolved, std::io::stdout().is_terminal())
+            );
+        }
+        ProfileCommand::Use(a) => {
+            let active = rpc(client.profile_use(profile_id(&a.id)?).await)?;
+            println!("active profile: {}", active.id);
+        }
+        ProfileCommand::Pin(a) => {
+            let profile = Some(profile_id(&a.id)?);
+            rpc(client.config_edit(Edit::Pin { profile }).await)?;
+            println!("pinned {}", a.id);
+        }
+        ProfileCommand::Unpin => {
+            rpc(client.config_edit(Edit::Pin { profile: None }).await)?;
+            println!("unpinned");
+        }
+        ProfileCommand::Link(a) => {
+            let edit = Edit::LinkApp {
+                profile: profile_id(&a.id)?,
+                app: a.path.clone(),
+            };
+            rpc(client.config_edit(edit).await)?;
+            println!("linked {} to {}", a.path, a.id);
+        }
+        ProfileCommand::Unlink(a) => {
+            let edit = Edit::UnlinkApp {
+                profile: profile_id(&a.id)?,
+                app: a.path.clone(),
+            };
+            rpc(client.config_edit(edit).await)?;
+            println!("unlinked {} from {}", a.path, a.id);
+        }
+        ProfileCommand::New(a) => {
+            let edit = Edit::CreateProfile {
+                id: profile_id(&a.id)?,
+                name: a.name,
+                parent: a.parent.as_deref().map(profile_id).transpose()?,
+            };
+            rpc(client.config_edit(edit).await)?;
+            println!("created {}", a.id);
+        }
+    }
+    Ok(())
+}
+
+async fn config(client: &Client, cmd: ConfigCommand) -> Result<()> {
+    match cmd {
+        ConfigCommand::Check => {
+            let status = rpc(client.config_problems().await)?;
+            print!("{}", render::render_problems(&status));
+            if render::has_errors(&status) {
+                return Err("the config has errors".into());
+            }
+            println!("config ok");
+        }
+        ConfigCommand::Undo => match rpc(client.config_undo().await)? {
+            Some(what) => println!("undid: {what}"),
+            None => println!("nothing to undo"),
+        },
+        ConfigCommand::Redo => match rpc(client.config_redo().await)? {
+            Some(what) => println!("redid: {what}"),
+            None => println!("nothing to redo"),
+        },
     }
     Ok(())
 }
