@@ -1,5 +1,6 @@
 //! Types shared by the daemon, CLI and GUI.
 
+pub mod config;
 mod device;
 mod onboard;
 mod settings;
