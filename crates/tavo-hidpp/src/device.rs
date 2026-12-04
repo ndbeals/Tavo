@@ -24,10 +24,8 @@ pub struct Device {
     /// (feature ID, type flags) by feature index.
     features: Vec<(u16, u8)>,
     capabilities: Capabilities,
-    /// (sector size, sector count) from getProfilesDescr.
-    descr: OnceCell<(u16, u8)>,
-    /// Length of the remap table, from the first read.
-    remap_len: OnceCell<usize>,
+    /// (sector size, sector count, button count) from getProfilesDescr.
+    descr: OnceCell<(u16, u8, u8)>,
 }
 
 impl Device {
@@ -62,7 +60,6 @@ impl Device {
                 battery: false,
             },
             descr: OnceCell::new(),
-            remap_len: OnceCell::new(),
         };
         dev.name = dev.read_name().await?;
         dev.kind = dev.read_kind().await?;
@@ -326,26 +323,43 @@ impl Device {
         Ok(self.descr().await?.1)
     }
 
-    async fn descr(&self) -> Result<(u16, u8), HidppError> {
+    /// Layout (libratbag): memory model, profile format, macro format, profile count, OOB profile
+    /// count, button count, sector count, sector size (u16 BE), …
+    async fn descr(&self) -> Result<(u16, u8, u8), HidppError> {
         let d = self.descr.get_or_try_init(|| async {
             let p = self.call(ONBOARD_PROFILES, 0, &[]).await?; // getProfilesDescr
             match u16::from_be_bytes([p[7], p[8]]) {
                 // a profile's fields reach byte 208, then the CRC; a sector is never larger than 4 KiB
-                n if (210..=4096).contains(&n) => Ok((n, p[6])),
+                n if (210..=4096).contains(&n) => Ok((n, p[6], p[5])),
                 n => Err(HidppError::Io(format!("unexpected flash sector size {n}"))),
             }
         });
         d.await.copied()
     }
 
-    /// MOUSE_BUTTON_SPY getRemapTable (fn 3): the leading non-zero bytes of the first read.
+    /// The remap table's length: the button count from getProfilesDescr, at most 16. Not read from
+    /// the table, which a crash may have left with zeros in it.
+    pub async fn remap_len(&self) -> Result<usize, HidppError> {
+        match self.descr().await?.2 {
+            // an empty table would take left click away
+            0 => Err(HidppError::Io("getProfilesDescr gives no buttons".into())),
+            n => Ok(usize::from(n).min(16)),
+        }
+    }
+
+    /// MOUSE_BUTTON_SPY getRemapTable (fn 3), [`Device::remap_len`] long.
     pub async fn remap_table(&self) -> Result<Vec<u8>, HidppError> {
+        let len = self.remap_len().await?;
         let p = self.call(MOUSE_BUTTON_SPY, 3, &[]).await?;
-        let len = self
-            .remap_len
-            .get_or_init(|| async { p.iter().take_while(|&&b| b != 0).count() })
-            .await;
-        Ok(p[..*len].to_vec())
+        Ok(p[..len].to_vec())
+    }
+
+    /// The remap table as the mouse leaves the factory: G1-G5 are mouse buttons 1-5, the rest 0.
+    pub async fn factory_remap_table(&self) -> Result<Vec<u8>, HidppError> {
+        let len = self.remap_len().await?;
+        Ok((1..=len as u8)
+            .map(|g| if g <= 5 { g } else { 0 })
+            .collect())
     }
 
     /// MOUSE_BUTTON_SPY setRemapTable (fn 4): RAM only.
@@ -562,9 +576,28 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn remap_table_reads_leading_buttons() {
-        let (dev, _) = open_g502(vec![reply(0x0A, 3, &[], &[1, 2, 3, 4, 5])]).await;
-        assert_eq!(dev.remap_table().await, Ok(vec![1, 2, 3, 4, 5]));
+    async fn remap_length_is_descr_button_count() {
+        // a crash left G4 out of the table: the length still comes from getProfilesDescr (11)
+        let (dev, _) = open_g502(vec![
+            profiles_descr(),
+            reply(0x0A, 3, &[], &[1, 2, 3, 0, 5]),
+        ])
+        .await;
+        assert_eq!(
+            dev.remap_table().await,
+            Ok(vec![1, 2, 3, 0, 5, 0, 0, 0, 0, 0, 0])
+        );
+        assert_eq!(
+            dev.factory_remap_table().await,
+            Ok(vec![1, 2, 3, 4, 5, 0, 0, 0, 0, 0, 0])
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn no_buttons_in_descr_is_an_error() {
+        let descr = reply(0x09, 0, &[], &[0, 0, 0, 0, 0, 0, 0, 0x00, 0xFF]);
+        let (dev, _) = open_g502(vec![descr]).await;
+        assert!(matches!(dev.remap_table().await, Err(HidppError::Io(_))));
     }
 
     #[tokio::test(start_paused = true)]

@@ -213,7 +213,7 @@ impl DeviceManager {
     }
 
     /// Stops watching, then puts every device back on slot 1 (if an on-board profile moved it),
-    /// turns button reporting off and puts it in onboard mode.
+    /// turns button reporting off, puts the factory remap table back and puts it in onboard mode.
     pub async fn shutdown(&self) {
         self.run.abort();
         let devices: Vec<_> = (self.inner.state.lock().unwrap().devices.drain(..))
@@ -225,6 +225,9 @@ impl DeviceManager {
             }
             // features a device lacks are refused without sending anything
             let _ = d.device.spy(false).await;
+            if let Ok(table) = d.device.factory_remap_table().await {
+                let _ = d.device.set_remap_table(&table).await;
+            }
             let _ = d.device.set_mode(Mode::Onboard).await;
         }
     }
@@ -692,7 +695,7 @@ pub(crate) mod testing {
 
 #[cfg(test)]
 mod tests {
-    use tavo_hidpp::fixtures::reply;
+    use tavo_hidpp::fixtures::{profiles_descr, reply};
     use tavo_hidpp::frame;
 
     use super::testing::*;
@@ -790,6 +793,8 @@ mod tests {
                 script.push(reply(0x09, 3, &[0, 1], &[]));
             }
             script.push(reply(0x0A, 2, &[], &[]));
+            script.push(profiles_descr());
+            script.push(reply(0x0A, 4, &[1, 2, 3, 4, 5], &[]));
             script.push(reply(0x09, 1, &[1], &[]));
             let (opener, ctl) = g502_opener(script);
             let (manager, mut rx, _dir) = start(opener);
@@ -799,8 +804,11 @@ mod tests {
             manager.shutdown().await;
 
             let slot1 = frame::request(1, 0x09, 3, &[0, 1]).to_vec();
+            // spy off, the factory remap table (11 buttons), then onboard mode
             let mut want = vec![
                 frame::request(1, 0x0A, 2, &[]).to_vec(),
+                frame::request(1, 0x09, 0, &[]).to_vec(),
+                frame::request(1, 0x0A, 4, &[1, 2, 3, 4, 5, 0, 0, 0, 0, 0, 0]).to_vec(),
                 frame::request(1, 0x09, 1, &[1]).to_vec(),
             ];
             if moved {

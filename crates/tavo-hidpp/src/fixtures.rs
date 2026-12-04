@@ -143,14 +143,15 @@ pub async fn open_g502(more: Vec<Exchange>) -> (Device, FakeControl) {
     (dev, ctl)
 }
 
-/// ONBOARD_PROFILES getProfilesDescr: sector size big-endian at bytes 7..9; the other bytes are unknown.
+/// ONBOARD_PROFILES getProfilesDescr: sector size big-endian at bytes 7..9, 11 buttons at byte 5
+/// (made up: the spy's count, as the real byte was never read); the other bytes are unknown.
 pub fn profiles_descr() -> Exchange {
-    reply(0x09, 0, &[], &[0, 0, 0, 0, 0, 0, 0, 0x00, 0xFF])
+    reply(0x09, 0, &[], &[0, 0, 0, 0, 0, 11, 0, 0x00, 0xFF])
 }
 
 /// `profiles_descr` with 16 sectors (byte 6; made up, as the real count was never read).
 pub fn profiles_descr16() -> Exchange {
-    reply(0x09, 0, &[], &[0, 0, 0, 0, 0, 0, 16, 0x00, 0xFF])
+    reply(0x09, 0, &[], &[0, 0, 0, 0, 0, 11, 16, 0x00, 0xFF])
 }
 
 /// Sector 0: profiles in sectors 1-5, only sector 1 enabled.

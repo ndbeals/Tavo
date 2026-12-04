@@ -525,7 +525,8 @@ async fn mouse_added_during_a_retry_is_kept() {
     );
 
     // a wired G502: its onboard reads get no answer, so they time out (2 s)
-    let mut more = host_setup();
+    let mut more = vec![profiles_descr()];
+    more.extend(host_setup());
     more.extend(set_dpi(800));
     let (long, short, write, wired) = scripted(at_index(0xFF, g502_script(MOUSE, more)));
     let conn = Arc::new(Connection::spawn(long, short, write));
