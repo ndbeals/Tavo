@@ -163,6 +163,8 @@ pub struct DaemonInfo {
     pub pid: u32,
     /// Seconds since the daemon started.
     pub uptime_secs: u64,
+    /// Whether the daemon runs as administrator (only then can its typing reach admin apps).
+    pub elevated: bool,
 }
 
 /// What the config files look like right now.

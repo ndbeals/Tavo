@@ -4,6 +4,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
+use crate::autostart::{TASK_NAME, autostart_task_exists};
 use crate::lock::{self, LockState};
 use crate::protocol_compatible;
 use crate::{
@@ -116,7 +117,26 @@ pub async fn connect_or_start(
         Err(ConnectError::NotRunning) => {}
         Err(e) => return Err(StartError::Connect(e)),
     }
-    let mut child = Some(spawn_daemon(instance, opts).map_err(StartError::Spawn)?);
+    // With the autostart task registered the daemon must start through it (elevated); there is
+    // no child to watch then.
+    let mut child = if *instance == Instance::default_instance() && autostart_task_exists() {
+        use std::os::windows::process::CommandExt;
+        let status = std::process::Command::new("schtasks")
+            .args(["/run", "/tn", TASK_NAME])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
+            .status()
+            .map_err(StartError::Spawn)?;
+        if !status.success() {
+            return Err(StartError::Spawn(io::Error::other(format!(
+                "schtasks /run exited with {status}"
+            ))));
+        }
+        None
+    } else {
+        Some(spawn_daemon(instance, opts).map_err(StartError::Spawn)?)
+    };
     let log_dir = || {
         Paths::for_instance(instance)
             .map(|p| p.log_dir)
