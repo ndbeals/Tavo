@@ -794,7 +794,7 @@ mod tests {
             }
             script.push(reply(0x0A, 2, &[], &[]));
             script.push(profiles_descr());
-            script.push(reply(0x0A, 4, &[1, 2, 3, 4, 5], &[]));
+            script.push(reply(0x0A, 4, &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], &[]));
             script.push(reply(0x09, 1, &[1], &[]));
             let (opener, ctl) = g502_opener(script);
             let (manager, mut rx, _dir) = start(opener);
@@ -808,7 +808,7 @@ mod tests {
             let mut want = vec![
                 frame::request(1, 0x0A, 2, &[]).to_vec(),
                 frame::request(1, 0x09, 0, &[]).to_vec(),
-                frame::request(1, 0x0A, 4, &[1, 2, 3, 4, 5, 0, 0, 0, 0, 0, 0]).to_vec(),
+                frame::request(1, 0x0A, 4, &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]).to_vec(),
                 frame::request(1, 0x09, 1, &[1]).to_vec(),
             ];
             if moved {

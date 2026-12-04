@@ -354,12 +354,10 @@ impl Device {
         Ok(p[..len].to_vec())
     }
 
-    /// The remap table as the mouse leaves the factory: G1-G5 are mouse buttons 1-5, the rest 0.
+    /// The remap table as the mouse leaves the factory: entry n is n, one per button (H1, 2026-12-04).
     pub async fn factory_remap_table(&self) -> Result<Vec<u8>, HidppError> {
         let len = self.remap_len().await?;
-        Ok((1..=len as u8)
-            .map(|g| if g <= 5 { g } else { 0 })
-            .collect())
+        Ok((1..=len as u8).collect())
     }
 
     /// MOUSE_BUTTON_SPY setRemapTable (fn 4): RAM only.
@@ -592,10 +590,7 @@ mod tests {
             dev.remap_table().await,
             Ok(vec![1, 2, 3, 0, 5, 0, 0, 0, 0, 0, 0])
         );
-        assert_eq!(
-            dev.factory_remap_table().await,
-            Ok(vec![1, 2, 3, 4, 5, 0, 0, 0, 0, 0, 0])
-        );
+        assert_eq!(dev.factory_remap_table().await, Ok((1..=11).collect()));
     }
 
     #[tokio::test(start_paused = true)]

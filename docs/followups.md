@@ -80,6 +80,110 @@ Safe to try now, no mouse: `mise run build`, then `TAVO_INSTANCE=dev mise run ru
   in its connect retry for up to 5 s (`daemon stop` then says the tray hasn't closed); the tray doesn't check the
   daemon's protocol version.
 
+## Project 3: buttons and macros (built 2026-12-04, not merged yet)
+
+Design: `superpowers/specs/2026-12-03-buttons-macros-design.md`. Plan: `superpowers/plans/2026-12-03-buttons-macros.md`.
+Built on branch `worktree-project-3-buttons` (worktree `.claude/worktrees/project-3-buttons`). Main (project 5) is
+merged into it at `b54d7fc`. Tasks 1–12 and Task 13 steps 1–4 are done. fmt, lint and build are clean and 419 tests
+pass. Nothing has run against the mouse yet.
+
+### Before merging to main
+
+- [x] H1, H3 (2026-12-04).
+- [ ] Hardware checks H2, H4, H5 (Task 13 step 5), one at a time, each with the user's OK and G HUB closed. Write each
+      result on its "Results" line in `protocol.md`.
+- [ ] The second-shell check and the pipe check under "Checks by hand" in the project 5 section above. The elevated
+      tray start (`8fccd87`) must not reach main until the second-shell check passes.
+- [ ] Hand checks H6–H7 below.
+- [ ] After merging: run `graphify update .` on main (the worktree has no `graphify-out/`), then delete
+      `.superpowers/sdd/2026-12-03-buttons-macros/`.
+- [ ] Remove the Task 12 side branch: `git worktree remove` on the scratchpad worktree, then
+      `git branch -d worktree-project-3-admin` (it was merged at `91c61c5`).
+
+### Hardware facts the code assumes but nobody has checked
+
+Each comes with what to change if the guess is wrong.
+
+| Check | Assumption in the code | If wrong |
+|---|---|---|
+| H1 remap table (RAM) | **Done 2026-12-04, all confirmed** (results in `protocol.md`): button count is byte 5 (11), `00` makes a button software-only, swaps are native, the table takes 11 entries. The factory table turned out to be `01`…`0B`, and shutdown now writes that | Nothing left. G1–G5 can leave the table, so the spec's G1–G5 fallback isn't needed |
+| H2 admin daemon | A normal-user CLI and tray can open the admin daemon's pipe. `SendInput` reaches an admin window | Append `S:(ML;;NW;;;ME)` to `pipe_sddl` in `tavo-ipc/src/transport/listener.rs` and update its test |
+| H3 tilt | **Done 2026-12-04, confirmed**: tilt arrives as G10/G11 spy events in host mode | Nothing left |
+| H4 first save (flash, once) | Macro offsets in `0S SS [off]` are byte offsets within the sector. Only offset 0 is proven, and offsets above 0 occur when two macros share a sector. G-Shift area at offset 96 | Fix the packing in `tavod/src/onboard/compile.rs`. Before H4, add the missing test for a macro that spills into the slot's second sector |
+| H5 link loss | The receiver's 0x41 report carries "link down" in bit 6 of `frame[4]`, as in Linux hid-logitech-dj and Solaar | Power-cycle recovery and stuck-key release on link loss don't work; fix `frame::as_link_change` |
+
+The last three are not hardware facts and have no H number:
+- Whether `setCurrentProfile` writes to flash. The code treats it as if it might and calls it only on a real switch.
+- Whether `schtasks /create /xml` accepts the generated XML. It is written as UTF-16 LE with a BOM.
+- Whether the `SendInputTyper` thread empties its queue on exit. Its `Drop` joins the thread; nobody has watched
+  it happen.
+
+### Checks by hand, not done yet
+
+With G HUB closed, and only with the user's OK to run the default instance:
+
+- [ ] H6: `tavo daemon autostart on` shows one UAC prompt and creates task `tavo`. In Task Scheduler the task
+      has no time limit and the "start only on AC power" / "stop on battery" boxes are clear.
+- [ ] H7: `tavo daemon stop` while a macro holds a key (for example a toggle macro holding `w`): the key comes up.
+
+### Decisions made during the build (not in the design)
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| G-Shift is written `{ gshift = true }` and a profile button `{ profile = "cycle" \| "previous" \| "<id>" }` | The spec's file form beats the plan's `rename_all`. "cycle" and "previous" are reserved: a profile with either id can't be picked by a button | A serde change |
+| Only `g1`…`g16` are accepted as button names in files (`G4` and `g04` are errors) | Different spellings broke per-button inheritance | None |
+| An unset button whose slot-1 binding runs a firmware macro is written `FF FF FF FF` in saved slots, with a `FirmwareMacroButton` warning | Copying the pointer could run another slot's macro bytes | Those buttons do nothing on-board until bound in the file |
+| A repeating macro pass (`while_held`, `toggle`, a sequence's `hold`) takes at least 10 ms | A loop with no waits pinned a core and flooded the typing queue, which delayed the key-ups that stop sends | Macros with no waits top out at 100 passes/s |
+| A button that G-Shift rebinds leaves the remap table: both its actions run in software, and it no longer counts as native left click | Otherwise G-Shift fired the native action as well (G-Shift+G4 pasted *and* went Back) | Those buttons depend on the daemon running |
+| `default` and the second of two profiles with the same `onboard` slot get no slot, and save refuses them | The error was reported but the slot was still used | A stray `onboard` key in `default` blocks saving `default` until it's removed |
+| `save_slot` refuses when another enabled slot's macro buttons point into a sector being written | G HUB's slot 1 may still use sectors 6–7 | The user may have to save `default` first |
+| The autostart task is created from XML with no time limit and no battery conditions | `schtasks /create` defaults kill the daemon after 72 h and skip it on battery | An XML file to maintain |
+| An elevated process ignores `TAVO_TRAY_PATH` **and** `TAVO_GUI_PATH` and uses only the sibling exe | Both are user-writable, and both would run as admin | The user decided to keep both (2026-12-04). Cost: someone who starts a non-default instance as admin by hand has to put the exe next to `tavod.exe` |
+| `tavo daemon start` prints the not-admin hint. Switching to an out-of-date on-board profile logs a warning | The spec says so; the plan left both out | One line each |
+| The DPI LED indicator is not built | The spec left it to the builder | None |
+
+### Known limits
+
+- Save and on-board status use the first connected mouse that has on-board profiles (`shortcut:` comment in
+  `tavod/src/onboard/save.rs`).
+- `tavo mode` / `device.set_mode` bypass the profile engine. After `tavo mode onboard` the engine still thinks the
+  mouse is in host mode, so software buttons stay dead until a write fails.
+- Non-Windows builds break: `lifecycle.rs` and the daemon call `is_elevated` without `#[cfg(windows)]`. Porting is
+  a non-goal for now.
+- `connect_or_start` ignores `StartOptions` (the exe path) when the autostart task exists.
+- `lifecycle::concurrent_connect_or_start_yields_one_daemon` timed out (10 s) twice under load and passed on rerun.
+  It looks flaky.
+
+### Deferred minor findings (final review's triage)
+
+**Cheap, worth doing soon:**
+- `profile show`: DPI problems are reported as button `"stage 6"` / `"shift"`, so `describe` points at a config
+  path that doesn't exist (`onboard/compile.rs`).
+- A G-Shift `NoLeftClick` error is always placed at `gshift.g1`, even when the normal set's `g1` caused it.
+- `HeldSet::send` sends a key-up even while another owner still holds that key (e.g. a held Shift button and a
+  macro tapping `shift+a`).
+- A button held while bindings go off and on again (`set_bindings(None)` then `Some`) fires again as a new press.
+- `while_held` ignores a re-press during its last pass.
+
+**Can wait:**
+- `combo_text` writes an unnamed key as `0x..`, which `parse_combo` rejects.
+- The text-skip warning says the button can't be saved, but only some characters are dropped.
+- `compile` panics on a base sector shorter than 208 bytes instead of returning `Err`.
+- `save_slot` accepts the same macro sector twice and doesn't check the target sector against the sector count.
+- `\n` and `\t` in `text` steps go out as Unicode, which many apps ignore. Use `tap = "enter"` instead.
+- Doc and comment drift: `action_text`'s doc example, the "resolver finds the first three" doc on `ProfileProblem`
+  (also in the schema), and the `MAKE` comment in `tavo-config/tests/roundtrip.rs`.
+- Test gaps: no direct tests for `has_native_left`, `release_all`, `StopAllMacros` encoding, a save failing part-way
+  then re-reading flash, or a stuck write during stop.
+
+### Process notes
+
+- The user cut per-task reviews short partway through the run. Tasks 10 and 12 had no per-task review, Task 8's fix
+  wasn't re-reviewed, and Tasks 3 and 4 skipped the failing-test-first step. The final whole-branch review covered
+  all of it.
+- Task 12 was built in parallel in a scratchpad worktree, because the sandbox refuses a second worktree under
+  `.claude/worktrees/` from a session already inside one.
+
 ## Process
 
 - **Don't create a branch in the shared working tree while other sessions use it.** During project 5, the
