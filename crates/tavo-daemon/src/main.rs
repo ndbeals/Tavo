@@ -225,10 +225,13 @@ async fn run(
     let module = rpc::module(rpc);
     let server = tokio::spawn(transport::serve(listener, module, shutdown.clone()));
     if tray::wants_tray(instance, tray) {
-        // shortcut: no elevation check until project 3; then pass is_elevated(), but first check by
-        // hand that an elevated `explorer.exe <exe>` with no shell up yet doesn't start a second
-        // shell, and ignore TAVO_TRAY_PATH when elevated (review findings)
-        tokio::spawn(tray::start_tray(instance.clone(), paths.clone(), false));
+        // Elevated, the tray starts through Explorer; check by hand before this ships to main that
+        // it can't start a second shell at sign-in (docs/followups.md).
+        tokio::spawn(tray::start_tray(
+            instance.clone(),
+            paths.clone(),
+            tavo_ipc::is_elevated(),
+        ));
     }
     info!(
         instance = instance.name(),
