@@ -24,7 +24,10 @@ pub struct Device {
     /// (feature ID, type flags) by feature index.
     features: Vec<(u16, u8)>,
     capabilities: Capabilities,
-    sector_size: OnceCell<u16>,
+    /// (sector size, sector count) from getProfilesDescr.
+    descr: OnceCell<(u16, u8)>,
+    /// Length of the remap table, from the first read.
+    remap_len: OnceCell<usize>,
 }
 
 impl Device {
@@ -58,7 +61,8 @@ impl Device {
                 buttons: None,
                 battery: false,
             },
-            sector_size: OnceCell::new(),
+            descr: OnceCell::new(),
+            remap_len: OnceCell::new(),
         };
         dev.name = dev.read_name().await?;
         dev.kind = dev.read_kind().await?;
@@ -313,16 +317,51 @@ impl Device {
     }
 
     /// From getProfilesDescr, read once.
-    pub(crate) async fn sector_size(&self) -> Result<u16, HidppError> {
-        let size = self.sector_size.get_or_try_init(|| async {
+    pub async fn sector_size(&self) -> Result<u16, HidppError> {
+        Ok(self.descr().await?.0)
+    }
+
+    /// Number of profile sectors, from getProfilesDescr.
+    pub async fn sector_count(&self) -> Result<u8, HidppError> {
+        Ok(self.descr().await?.1)
+    }
+
+    async fn descr(&self) -> Result<(u16, u8), HidppError> {
+        let d = self.descr.get_or_try_init(|| async {
             let p = self.call(ONBOARD_PROFILES, 0, &[]).await?; // getProfilesDescr
             match u16::from_be_bytes([p[7], p[8]]) {
                 // a profile's fields reach byte 208, then the CRC; a sector is never larger than 4 KiB
-                n if (210..=4096).contains(&n) => Ok(n),
+                n if (210..=4096).contains(&n) => Ok((n, p[6])),
                 n => Err(HidppError::Io(format!("unexpected flash sector size {n}"))),
             }
         });
-        size.await.copied()
+        d.await.copied()
+    }
+
+    /// MOUSE_BUTTON_SPY getRemapTable (fn 3): the leading non-zero bytes of the first read.
+    pub async fn remap_table(&self) -> Result<Vec<u8>, HidppError> {
+        let p = self.call(MOUSE_BUTTON_SPY, 3, &[]).await?;
+        let len = self
+            .remap_len
+            .get_or_init(|| async { p.iter().take_while(|&&b| b != 0).count() })
+            .await;
+        Ok(p[..*len].to_vec())
+    }
+
+    /// MOUSE_BUTTON_SPY setRemapTable (fn 4): RAM only.
+    pub async fn set_remap_table(&self, table: &[u8]) -> Result<(), HidppError> {
+        if table.len() > 16 {
+            return Err(refused("remap table is at most 16 bytes"));
+        }
+        self.call(MOUSE_BUTTON_SPY, 4, table).await.map(drop)
+    }
+
+    /// ONBOARD_PROFILES setCurrentProfile (fn 3): selects a slot, no flash write.
+    pub async fn set_current_profile(&self, slot: u8) -> Result<(), HidppError> {
+        if !(1..=5).contains(&slot) {
+            return Err(refused(format!("profile slot {slot} not in 1..=5")));
+        }
+        self.call(ONBOARD_PROFILES, 3, &[0, slot]).await.map(drop)
     }
 
     /// memoryRead (read-only), 16 bytes per call. The mouse rejects offsets past size-16, so the last read
@@ -520,5 +559,42 @@ mod tests {
         let p = dev.onboard_profile(1).await.unwrap();
         assert!(p.crc_ok);
         assert_eq!(p.dpi_stages, [400, 1200, 2400, 2600, 2900]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn remap_table_reads_leading_buttons() {
+        let (dev, _) = open_g502(vec![reply(0x0A, 3, &[], &[1, 2, 3, 4, 5])]).await;
+        assert_eq!(dev.remap_table().await, Ok(vec![1, 2, 3, 4, 5]));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn set_remap_table_sends_fn4() {
+        let (dev, ctl) = open_g502(vec![reply(0x0A, 4, &[1, 2, 3], &[])]).await;
+        assert_eq!(dev.set_remap_table(&[1, 2, 3]).await, Ok(()));
+        let w = ctl.writes().last().unwrap().clone();
+        assert_eq!((w[2], w[3] >> 4, &w[4..7]), (0x0A, 4, &[1, 2, 3][..]));
+        assert!(refused(dev.set_remap_table(&[0; 17]).await));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn slot_select_range() {
+        let (dev, ctl) = open_g502(vec![reply(0x09, 3, &[0, 2], &[])]).await;
+        let before = ctl.writes().len();
+        assert!(refused(dev.set_current_profile(0).await));
+        assert!(refused(dev.set_current_profile(6).await));
+        assert_eq!(ctl.writes().len(), before);
+        assert_eq!(dev.set_current_profile(2).await, Ok(()));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn sector_count_is_descr_byte_6() {
+        let (dev, _) = open_g502(vec![reply(
+            0x09,
+            0,
+            &[],
+            &[0, 0, 0, 0, 0, 0, 5, 0x00, 0xFF],
+        )])
+        .await;
+        assert_eq!(dev.sector_count().await, Ok(5));
     }
 }
