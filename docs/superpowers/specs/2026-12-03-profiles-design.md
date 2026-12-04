@@ -46,7 +46,9 @@ So the file format covers everything from day one, and project 3 only starts app
 - A flash write caused by switching profiles, editing a file or starting the daemon.
 - Input lag: focus handling, file reads or HID writes must never block the device reader.
 - A hand edit with a mistake wiping settings: the last good config stays in effect and the error is reported.
-- Config files that change by themselves (active profile, focus) and churn git.
+- Config files that change by themselves (active profile, focus) and churn git. The active profile is runtime
+  state only: it is worked out again from focus on start, and a manual pick isn't kept across a restart, so
+  project 2 has no `state.toml` **(call, from planning)**.
 
 ## Approaches (user picked A)
 
@@ -82,7 +84,6 @@ rules, only the daemon links `tavo-config`.
   profiles\default.toml             the root profile (created on first start)
   profiles\<id>.toml                one file per profile; the file name is the id
 %LOCALAPPDATA%\tavo\data\       existing instance folder
-  state.toml                        active profile and manual pick; never hand-edited
   backups\
 ```
 
