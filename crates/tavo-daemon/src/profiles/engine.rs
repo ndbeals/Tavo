@@ -159,9 +159,10 @@ impl ProfileEngine {
         self.shared.lock().unwrap().onboard.clone()
     }
 
-    /// How each button `resolved` sets runs, by model key, then button name. An on-board profile's
-    /// buttons run on the mouse unless saving leaves them out; a host-mode profile's mouse buttons
-    /// within the remap table are native, the rest the daemon's.
+    /// How each button `resolved` sets runs, by model key, then button name (G-Shift ones as
+    /// `gshift.g4`). An on-board profile's buttons run on the mouse unless saving leaves them out; a
+    /// host-mode profile's mouse buttons within the remap table are native (see [`route`]), the
+    /// rest the daemon's.
     pub fn routes(&self, resolved: &Resolved) -> BTreeMap<String, BTreeMap<String, Route>> {
         let config = self.config();
         let (flash, remap_len) = {
@@ -177,17 +178,30 @@ impl ProfileEngine {
                     .map_or_else(|_| Vec::new(), |c| c.problems)
             });
             let len = remap_len.get(key).copied().unwrap_or(REMAP_MAX);
-            let routes = (m.buttons.iter())
-                .filter_map(|(button, a)| {
-                    let g = button_number(button)?;
-                    let r = match resolved.onboard {
-                        Some(_) if left_out(&problems, key, g, &a.value) => Route::NotOnboard,
-                        Some(_) => Route::Native,
-                        None => route(g, &a.value, len),
+            let slot1 = flash.iter().find(|f| f.key == *key).map(|f| &f.slot1);
+            let (normal, gshift) = effective(m, slot1);
+            let mut routes = BTreeMap::new();
+            for (shifted, set) in [(false, &m.buttons), (true, &m.gshift)] {
+                for (button, a) in set {
+                    let Some(g) = button_number(button) else {
+                        continue;
                     };
-                    Some((button.clone(), r))
-                })
-                .collect();
+                    let a = &a.value;
+                    let r = match resolved.onboard {
+                        Some(_) if left_out(&problems, key, g, a) => Route::NotOnboard,
+                        Some(_) => Route::Native,
+                        // a G-Shift action is native only as the native normal action it repeats
+                        None if shifted && normal.get(&g) != Some(a) => Route::Software,
+                        None => route(g, a, gshift.get(&g), len),
+                    };
+                    let name = if shifted {
+                        format!("gshift.{button}")
+                    } else {
+                        button.clone()
+                    };
+                    routes.insert(name, r);
+                }
+            }
             out.insert(key.clone(), routes);
         }
         out
@@ -622,7 +636,11 @@ impl Runner {
                 onboard_slot,
                 dpi: dpi.stages.get(dpi.default_index).copied(),
                 report_rate: settings.report_rate.as_ref().map(|r| r.value),
-                remap: Some(remap(&normal, mouse.remap_len.unwrap_or(REMAP_MAX))),
+                remap: Some(remap(
+                    &normal,
+                    &gshift,
+                    mouse.remap_len.unwrap_or(REMAP_MAX),
+                )),
                 lighting: zones(settings, caps),
             };
             let bindings = |len: Option<usize>| {

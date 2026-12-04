@@ -65,12 +65,20 @@ pub fn effective(
     (normal, set(&resolved.gshift))
 }
 
-/// The remap table: the entry for G(i+1) is the mouse button it's bound to, else 0 (out of the
-/// table, so it reaches only the daemon).
-pub fn remap(normal: &BTreeMap<u8, ButtonAction>, len: usize) -> Vec<u8> {
+/// The remap table: the entry for G(i+1) is the mouse button it's bound to when that is native
+/// (see [`route`]), else 0 (out of the table, so it reaches only the daemon).
+pub fn remap(
+    normal: &BTreeMap<u8, ButtonAction>,
+    gshift: &BTreeMap<u8, ButtonAction>,
+    len: usize,
+) -> Vec<u8> {
     (1..=len as u8)
         .map(|g| match normal.get(&g) {
-            Some(ButtonAction::Mouse(b)) => b.number(),
+            Some(a @ ButtonAction::Mouse(b))
+                if route(g, a, gshift.get(&g), len) == Route::Native =>
+            {
+                b.number()
+            }
             _ => 0,
         })
         .collect()
@@ -79,14 +87,15 @@ pub fn remap(normal: &BTreeMap<u8, ButtonAction>, len: usize) -> Vec<u8> {
 /// What the button engine runs: every binding but those the remap table makes native.
 pub fn host_bindings(
     normal: BTreeMap<u8, ButtonAction>,
-    gshift: BTreeMap<u8, ButtonAction>,
+    mut gshift: BTreeMap<u8, ButtonAction>,
     macros: BTreeMap<String, MacroDef>,
     dpi: DpiStages,
     remap_len: usize,
 ) -> Bindings {
-    let normal = (normal.into_iter())
-        .filter(|(g, a)| route(*g, a, remap_len) != Route::Native)
-        .collect();
+    let (native, normal): (BTreeMap<_, _>, _) = (normal.into_iter())
+        .partition(|(g, a)| route(*g, a, gshift.get(g), remap_len) == Route::Native);
+    // a native button's G-Shift entry is the same action, which the mouse already sends
+    gshift.retain(|g, _| !native.contains_key(g));
     Bindings {
         normal,
         gshift,
@@ -95,10 +104,21 @@ pub fn host_bindings(
     }
 }
 
-/// A mouse-button binding within the remap table is native; anything else is the daemon's.
-pub fn route(g: u8, action: &ButtonAction, remap_len: usize) -> Route {
+/// A mouse-button binding within the remap table is native unless G-Shift binds the button to
+/// something else (then both run in software, as the mouse can't tell them apart); anything else
+/// is the daemon's.
+pub fn route(
+    g: u8,
+    action: &ButtonAction,
+    gshift: Option<&ButtonAction>,
+    remap_len: usize,
+) -> Route {
     match action {
-        ButtonAction::Mouse(_) if usize::from(g) <= remap_len => Route::Native,
+        ButtonAction::Mouse(_)
+            if usize::from(g) <= remap_len && gshift.is_none_or(|s| s == action) =>
+        {
+            Route::Native
+        }
         _ => Route::Software,
     }
 }
