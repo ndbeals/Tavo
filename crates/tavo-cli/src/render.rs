@@ -423,19 +423,24 @@ pub fn render_resolved(reply: &ProfileReply, color: bool) -> String {
             line(&mut out, format!("  lighting {zone}: {v}"), &s.from, "");
         }
         let routes = reply.routes.get(model);
-        for (button, s) in &m.buttons {
-            let route = match routes.and_then(|r| r.get(button)) {
-                Some(Route::Native) => " (native)",
-                Some(Route::Software) => " (software)",
-                Some(Route::NotOnboard) => " (not on-board)",
-                None => "",
-            };
-            line(
-                &mut out,
-                format!("  button {button}: {}", action_text(&s.value)),
-                &s.from,
-                route,
-            );
+        for (set, prefix, label) in [
+            (&m.buttons, "", "button"),
+            (&m.gshift, "gshift.", "G-Shift button"),
+        ] {
+            for (button, s) in set {
+                let route = match routes.and_then(|r| r.get(&format!("{prefix}{button}"))) {
+                    Some(Route::Native) => " (native)",
+                    Some(Route::Software) => " (software)",
+                    Some(Route::NotOnboard) => " (not on-board)",
+                    None => "",
+                };
+                line(
+                    &mut out,
+                    format!("  {label} {button}: {}", action_text(&s.value)),
+                    &s.from,
+                    route,
+                );
+            }
         }
     }
     for p in &r.problems {
@@ -814,6 +819,11 @@ mod tests {
             "g4".to_owned(),
             sourced(tavo_core::config::ButtonAction::Key(copy), "fps"),
         );
+        let paste = tavo_core::config::parse_combo("ctrl+v").unwrap();
+        m.gshift.insert(
+            "g4".to_owned(),
+            sourced(tavo_core::config::ButtonAction::Key(paste), "fps"),
+        );
         let resolved = tavo_core::config::Resolved {
             profile: ProfileId::new("fps").unwrap(),
             chain: vec![ProfileId::new("fps").unwrap(), ProfileId::default_id()],
@@ -822,7 +832,11 @@ mod tests {
             onboard: None,
             problems: vec![],
         };
-        let routes = [("g4".to_owned(), Route::Software)].into();
+        let routes = [
+            ("g4".to_owned(), Route::Software),
+            ("gshift.g4".to_owned(), Route::Software),
+        ]
+        .into();
         let r = ProfileReply {
             resolved,
             routes: [("g502-lightspeed".to_owned(), routes)].into(),
@@ -833,6 +847,12 @@ mod tests {
         assert!(plain.contains("report rate: 1000\n"), "{plain}");
         assert!(
             plain.contains("button g4: key = \"ctrl+c\" (software)\n"),
+            "{plain}"
+        );
+        assert!(
+            plain.contains(
+                "button g4: key = \"ctrl+c\" (software)\n    G-Shift button g4: key = \"ctrl+v\" (software)\n"
+            ),
             "{plain}"
         );
         assert!(!plain.contains("not applied"), "{plain}");

@@ -264,16 +264,35 @@ fn gshift_set_is_checked_too() {
     mouse(&mut cs2).buttons.insert("g4".into(), key_a());
     set(&mut ps, "cs2", cs2);
     let r = resolve(&ps, &id("cs2"), None);
+    // G-Shift binding G1 away takes it out of the remap table, so the normal set loses it too
     assert_eq!(
         r.problems,
         [ProfileProblem::NoLeftClick {
             profile: id("cs2"),
             mouse: KEY.into(),
-            gshift: true
+            gshift: false
         }]
     );
     let m = &r.mice[KEY];
     assert!(m.gshift.is_empty() && m.buttons.is_empty());
+}
+
+#[test]
+fn gshift_rebinding_the_only_left_loses_it_in_the_normal_set() {
+    let mut ps = base();
+    let mut cs2 = prof(Some("default"));
+    mouse(&mut cs2).buttons.insert("g1".into(), left());
+    mouse(&mut cs2).gshift.insert("g1".into(), key_a());
+    set(&mut ps, "cs2", cs2);
+    let r = resolve(&ps, &id("cs2"), None);
+    assert_eq!(
+        lost(&r),
+        [&ProfileProblem::NoLeftClick {
+            profile: id("cs2"),
+            mouse: KEY.into(),
+            gshift: false
+        }]
+    );
 }
 
 #[test]

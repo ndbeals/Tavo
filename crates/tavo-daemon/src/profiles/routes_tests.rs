@@ -27,9 +27,15 @@ const BACK: ButtonAction = ButtonAction::Mouse(MouseButton::Back);
 #[test]
 fn remap_keeps_mouse_bindings_native() {
     let normal = BTreeMap::from([(1, LEFT), (2, RIGHT), (4, key("a"))]);
-    assert_eq!(remap(&normal, 5), [1, 2, 0, 0, 0]);
+    let none = BTreeMap::new();
+    assert_eq!(remap(&normal, &none, 5), [1, 2, 0, 0, 0]);
     let swapped = BTreeMap::from([(1, RIGHT), (2, LEFT)]);
-    assert_eq!(remap(&swapped, 5), [2, 1, 0, 0, 0]);
+    assert_eq!(remap(&swapped, &none, 5), [2, 1, 0, 0, 0]);
+    // a G-Shift entry like the normal action keeps the button native
+    assert_eq!(
+        remap(&swapped, &BTreeMap::from([(1, RIGHT)]), 5),
+        [2, 1, 0, 0, 0]
+    );
 }
 
 #[test]
@@ -63,8 +69,8 @@ fn unset_buttons_fall_back_to_slot_1() {
     assert_eq!(gshift, BTreeMap::from([(4, key("ctrl+v"))]));
 
     // slot 1 unread: G1 to G5 stay the mouse buttons they are in the firmware
-    let (normal, _) = effective(&ResolvedMouse::default(), None);
-    assert_eq!(remap(&normal, 5), [1, 2, 3, 4, 5]);
+    let (normal, gshift) = effective(&ResolvedMouse::default(), None);
+    assert_eq!(remap(&normal, &gshift, 5), [1, 2, 3, 4, 5]);
 }
 
 #[test]
@@ -81,7 +87,28 @@ fn host_bindings_skip_native_buttons() {
     assert_eq!(b.normal, BTreeMap::from([(4, key("a")), (6, BACK)]));
     assert_eq!(b.gshift, gshift);
     assert_eq!(b.dpi, dpi);
-    assert_eq!(route(1, &LEFT, 5), Route::Native);
-    assert_eq!(route(6, &BACK, 5), Route::Software);
-    assert_eq!(route(4, &key("a"), 5), Route::Software);
+    assert_eq!(route(1, &LEFT, None, 5), Route::Native);
+    assert_eq!(route(1, &LEFT, Some(&LEFT), 5), Route::Native);
+    assert_eq!(route(6, &BACK, None, 5), Route::Software);
+    assert_eq!(route(4, &key("a"), None, 5), Route::Software);
+}
+
+#[test]
+fn gshift_on_a_native_button_takes_it_out_of_the_table() {
+    // unset G4 is Back from slot 1; G-Shift+G4 pastes
+    let resolved = ResolvedMouse {
+        gshift: BTreeMap::from([("g4".to_owned(), src(key("ctrl+v")))]),
+        ..ResolvedMouse::default()
+    };
+    let (normal, gshift) = effective(&resolved, None);
+    assert_eq!(remap(&normal, &gshift, 5), [1, 2, 3, 0, 5]);
+    assert_eq!(route(4, &BACK, gshift.get(&4), 5), Route::Software);
+    let dpi = DpiStages {
+        stages: vec![800],
+        default_index: 0,
+        shift: None,
+    };
+    let b = host_bindings(normal, gshift.clone(), BTreeMap::new(), dpi, 5);
+    assert_eq!(b.normal, BTreeMap::from([(4, BACK)]));
+    assert_eq!(b.gshift, gshift);
 }

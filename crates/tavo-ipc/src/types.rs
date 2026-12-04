@@ -90,7 +90,7 @@ pub enum OnboardState {
 pub struct ProfileReply {
     /// The profile's settings merged over its parents, each with the profile it came from.
     pub resolved: Resolved,
-    /// How each set button runs, by mouse model key, then button name (`g4`).
+    /// How each set button runs, by mouse model key, then button name (`g4`; G-Shift ones `gshift.g4`).
     pub routes: BTreeMap<String, BTreeMap<String, Route>>,
     /// Its on-board slot and state; `None` for a host-mode profile.
     pub onboard: Option<OnboardStatus>,

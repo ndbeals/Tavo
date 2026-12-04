@@ -238,23 +238,36 @@ fn merge(
     }
 }
 
-/// Whether one of G1 to G5 is native left click, or G1 is unset (the mouse's own left click).
-pub fn has_native_left(buttons: &BTreeMap<String, Sourced<ButtonAction>>) -> bool {
-    !buttons.contains_key("g1")
-        || ["g1", "g2", "g3", "g4", "g5"]
-            .iter()
-            .any(|b| matches!(buttons.get(*b), Some(s) if s.value == ButtonAction::Mouse(MouseButton::Left)))
+/// Whether one of G1 to G5 is native left click, or G1 is unset (the mouse's own left click). A
+/// button `gshift` binds to something else isn't native: it leaves the remap table.
+pub fn has_native_left(
+    buttons: &BTreeMap<String, Sourced<ButtonAction>>,
+    gshift: &BTreeMap<String, Sourced<ButtonAction>>,
+) -> bool {
+    let left = ButtonAction::Mouse(MouseButton::Left);
+    ["g1", "g2", "g3", "g4", "g5"].iter().any(|b| {
+        let normal = buttons.get(*b).map(|s| &s.value);
+        let normal = normal.or((*b == "g1").then_some(&left));
+        normal == Some(&left) && gshift.get(*b).is_none_or(|s| s.value == left)
+    })
 }
 
 /// Where the normal set, or the normal set under G-Shift, loses its left click.
 fn left_click_lost(m: &ResolvedMouse) -> Option<(bool, ProfileId)> {
     let mut held = m.buttons.clone();
     held.extend(m.gshift.clone());
-    // A failing set has g1 bound: an unset g1 passes.
-    let lost = |gshift, set: &BTreeMap<String, Sourced<ButtonAction>>| {
-        (!has_native_left(set)).then(|| (gshift, set["g1"].from.clone()))
+    let none = BTreeMap::new();
+    // A failing set has g1 bound, in the set or in `over`: an unset g1 passes.
+    let lost = |gshift, set: &BTreeMap<String, Sourced<ButtonAction>>, over| {
+        let g1 = set.get("g1").or(m.gshift.get("g1"));
+        (!has_native_left(set, over)).then(|| {
+            (
+                gshift,
+                g1.map_or_else(ProfileId::default_id, |s| s.from.clone()),
+            )
+        })
     };
-    lost(false, &m.buttons).or_else(|| lost(true, &held))
+    lost(false, &m.buttons, &m.gshift).or_else(|| lost(true, &held, &none))
 }
 
 /// `OnboardOnDefault` and `DuplicateSlot` (the second profile by id loses) over all profiles.
