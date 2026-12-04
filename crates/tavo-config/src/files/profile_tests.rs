@@ -182,6 +182,8 @@ fn button_mistakes_are_located() {
         (button(r#"g5 = { key = "bogus" }"#), 4, 14, "not a key"),
         (button(r#"g5 = { gshift = false }"#), 4, 17, "true"),
         (button(r#"foo = "off""#), 4, 1, "g1 to g16"),
+        (button(r#"G4 = "off""#), 4, 1, "did you mean `g4`?"),
+        (button(r#"g04 = "off""#), 4, 1, "did you mean `g4`?"),
         (
             "version = 1\nname = \"a\"\nonboard = 1\n".to_owned(),
             3,

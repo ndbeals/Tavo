@@ -384,12 +384,21 @@ impl FileType for MacroDef {
     }
 }
 
+/// A button's number from its name, written only as `g1` to `g16`: not `G4` or `g04`, so each
+/// button has one key and inherits as one setting.
+pub(crate) fn button_key(name: &str) -> Option<u8> {
+    button_number(name).filter(|n| format!("g{n}") == name)
+}
+
 /// Reads a table of buttons by name, `g1` to `g16`. Another name is an error.
 pub(crate) fn read_buttons(node: &Node, cx: &mut ReadCx) -> Option<BTreeMap<String, ButtonAction>> {
     let entries = read_map(node, cx, |key, value, cx| {
-        let name = button_number(&key.name).map(|_| key.name.clone());
+        let name = button_key(&key.name).map(|_| key.name.clone());
         if name.is_none() {
-            cx.error(&key.span, BUTTON_RULE);
+            match button_number(&key.name) {
+                Some(n) => cx.error(&key.span, format!("not a button; did you mean `g{n}`?")),
+                None => cx.error(&key.span, BUTTON_RULE),
+            }
         }
         let action = ButtonAction::from_node(value, cx);
         Some((name?, action?))
