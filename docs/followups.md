@@ -137,7 +137,7 @@ With G HUB closed, and only with the user's OK to run the default instance:
 | `default` and the second of two profiles with the same `onboard` slot get no slot, and save refuses them | The error was reported but the slot was still used | A stray `onboard` key in `default` blocks saving `default` until it's removed |
 | `save_slot` refuses when another enabled slot's macro buttons point into a sector being written | G HUB's slot 1 may still use sectors 6–7 | The user may have to save `default` first |
 | The autostart task is created from XML with no time limit and no battery conditions | `schtasks /create` defaults kill the daemon after 72 h and skip it on battery | An XML file to maintain |
-| An elevated process ignores `TAVO_TRAY_PATH` **and** `TAVO_GUI_PATH` and uses only the sibling exe | Both are user-writable, and both would run as admin | Waiting on the user: limiting it to the tray is a one-line change in `find_exe_from` |
+| An elevated process ignores `TAVO_TRAY_PATH` **and** `TAVO_GUI_PATH` and uses only the sibling exe | Both are user-writable, and both would run as admin | The user decided to keep both (2026-12-04). Cost: someone who starts a non-default instance as admin by hand has to put the exe next to `tavod.exe` |
 | `tavo daemon start` prints the not-admin hint. Switching to an out-of-date on-board profile logs a warning | The spec says so; the plan left both out | One line each |
 | The DPI LED indicator is not built | The spec left it to the builder | None |
 
