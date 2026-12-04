@@ -20,6 +20,9 @@ pub struct DaemonArgs {
     /// Log filter, e.g. "debug" or "tavod=trace" (default: $RUST_LOG, else "info")
     #[usage(long)]
     pub log_level: Option<String>,
+    /// Start the tray for a non-default instance (the default instance always does)
+    #[usage(long)]
+    pub tray: bool,
 }
 
 #[cfg(test)]
@@ -29,10 +32,11 @@ mod tests {
 
     #[test]
     fn parses_flags() {
-        let argv = ["tavod", "--instance", "t-1", "--no-hid"].map(OsStr::new);
+        let argv = ["tavod", "--instance", "t-1", "--no-hid", "--tray"].map(OsStr::new);
         let args = DaemonArgs::parse_from_argv(&argv).unwrap();
         assert_eq!(args.instance.as_deref(), Some("t-1"));
         assert!(args.no_hid);
+        assert!(args.tray);
         assert_eq!(args.log_level, None);
 
         let argv = ["tavod", "--log-level", "debug"].map(OsStr::new);
@@ -42,6 +46,7 @@ mod tests {
         let args = DaemonArgs::parse_from_argv(&[OsStr::new("tavod")]).unwrap();
         assert_eq!(args.instance, None);
         assert!(!args.no_hid);
+        assert!(!args.tray);
         assert_eq!(args.config_dir, None);
     }
 
