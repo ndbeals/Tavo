@@ -65,6 +65,10 @@ run = "cargo run -p tavo-daemon --"
 description = "Run the CLI"
 run = "cargo run -p tavo-cli --"
 
+[tasks."run:tray"]
+description = "Run the tray"
+run = "cargo run -p tavo-tray --"
+
 [tasks.schema]
 description = "Regenerate the JSON schema files"
 env = { TAVO_UPDATE_SCHEMA = "1" }

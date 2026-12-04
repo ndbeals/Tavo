@@ -125,7 +125,7 @@ nothing GPUI; clients only see core types over IPC.
 | 3 | Default | Active when no link matches |
 | 4 | Persistent profile | Pins one profile; auto-switching off |
 | 5 | Per-app switching off | Profile stays editable but never auto-activates |
-| 6 | Manual pick | GUI, CLI, tray |
+| 6 | Manual pick | GUI, CLI (picking from the tray moved out of project 5) |
 | 7 | Profile cycle button | Cycles the profiles linked to the current app |
 | 8 | Onboard profile cycle button | Cycles the mouse's onboard slots; works without software |
 | 9 | G-Shift | Alternate button set while held |
@@ -153,7 +153,7 @@ design.
 | 2 | Profiles | TOML 1.1 config, profile tree with inheritance, all triggers, automatic switching | 3–4 days |
 | 3 | Buttons and macros | host-mode button engine, the four macro kinds, G-Shift, "Save to mouse" (profiles and macros) | 3–4 days |
 | 4 | GUI | see below | weeks; user-paced |
-| 5 | Tray | tray process | 1 day |
+| 5 | Tray | tray process ([design](2026-12-04-tray-design.md)) | 1 day |
 
 Each later project gets its own short design before it's built.
 

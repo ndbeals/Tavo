@@ -40,7 +40,9 @@ The tray lives exactly as long as the daemon: the daemon starts it, and it close
   normal tray*.
 - The tray never keeps `tavo-tray.exe` (or the daemon) running after `tavo daemon stop`: the CLAUDE.md
   rebuild workflow needs every exe unlocked once the daemon stops.
-- No GPUI, and no `unsafe` in the tray or in the daemon's tray start.
+- No GPUI. No `unsafe` in the daemon's tray start; in the tray, `unsafe` only in its message loop
+  (`msg_loop.rs`): `tray-icon` needs a Win32 message loop and the `windows` crate marks those calls
+  `unsafe`. `winit` was the alternative, a large dependency for one loop (found while planning).
 - The tray never opens a device: it's an ordinary IPC client, linking only `tavo-core` and `tavo-ipc`.
 
 ## Constraints
@@ -59,7 +61,7 @@ The icon:
 
 | | for | against |
 |---|---|---|
-| **`tray-icon` crate (user picked)** | ~60 lines of ours, no `unsafe`, menu included (`muda`); OldProject uses it (0.28) | one new dependency, plus `muda` |
+| **`tray-icon` crate (user picked)** | ~60 lines of ours plus a ~25-line `unsafe` message loop, menu included (`muda`); OldProject uses it (0.28) | one new dependency, plus `muda` |
 | Copy oldproject's `tray.rs` | no new dependency (`windows` 0.62 is already in the workspace); proven on this machine | ~220 lines, nearly all `unsafe`, ours to maintain |
 
 The tray's privilege level, when the daemon runs as admin:
@@ -91,8 +93,8 @@ outlives the daemon and has to tell a crash from a requested stop).
 
 - **Start:** connect to the instance's daemon (not `connect_or_start`: the tray never starts a daemon). The
   daemon starts the tray only once its IPC server is listening, but connect with a short retry (a few seconds)
-  anyway; if it still can't connect, exit. Then `subscribe` and hold the subscription: its end is how the tray
-  learns the daemon is gone. Show the icon once connected.
+  anyway; if it still can't connect, exit. Then hold the connection: its end (`on_disconnect`; the spec first
+  said to hold a subscription, which gives the same signal) is how the tray learns the daemon is gone. Show the icon once connected.
 - **Tooltip:** "tavo"; a non-default instance adds it, e.g. "tavo (dev)".
 - **Open tavo** (and left-click): start `tavo-gui.exe` for the same instance, detached. Found next to the
   tray's exe, `TAVO_GUI_PATH` overrides (like `TAVOD_PATH`). If it isn't there (any build before project 4),
