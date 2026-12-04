@@ -21,6 +21,21 @@ projects 3 and 4 **(user, option A)**, so two parts are switched off until those
    pipe's integrity label). Test it with the tray, not only the CLI.
 5. Project 3's plan doesn't mention any of this: the project 3 worktrees work from their own copy of it.
 
+**Merging main into a project 3 branch** (merge, don't rebase). Expect conflicts in
+`crates/tavo-ipc/src/lifecycle.rs`, where the tray changed:
+
+- the creation flags moved into `pub fn spawn_detached(cmd: &mut Command)`, which `spawn_daemon` now calls. Project
+  3's `connect_or_start` change (`schtasks /run` when the task exists) must keep using it on the non-task path;
+- `find_exe`, `TRAY_EXE_ENV` and `GUI_EXE_ENV` are new;
+- `stop_daemon` waits up to 3 s for the tray's lock and can return `StopOutcome::StoppedTrayOpen`. If project 3
+  changes `force_stop` (`schtasks /end`), it still doesn't need to wait for the tray: the tray closes by itself
+  when the daemon's pipe closes.
+
+Also new: `Paths.tray_lock_file` / `tray_pid_file` (`instance.rs`) and `lock::acquire_tray` / `probe_tray`.
+
+The tray connects with `tavo_ipc::connect` and calls only `daemon.shutdown`, so it's the simplest client for
+testing that a normal-user process can reach the admin daemon's pipe.
+
 ### When project 4 lands (GUI)
 
 - **Open tavo turns on by itself** once `tavo-gui.exe` is next to `tavo-tray.exe` (or `TAVO_GUI_PATH` is set).
