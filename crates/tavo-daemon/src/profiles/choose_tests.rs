@@ -161,3 +161,32 @@ fn exe_tie_goes_to_lowest_id() {
     let ps = profs(&[("b", &["C:\\g\\x.exe"]), ("a", &["c:/g/X.exe"])]);
     assert_eq!(match_app(&ps, "C:\\g\\x.exe"), Some(id("a")));
 }
+
+#[test]
+fn pick_made_in_front_of_a_linked_app_holds_until_focus_moves() {
+    let ps = profs(&[("cs2", &["cs2.exe"]), ("chill", &["spotify.exe"])]);
+    let (mut s, st) = sw();
+    assert_eq!(s.choose(&st, &ps, Some("C:\\spotify.exe")).id, id("chill"));
+    s.pick(id("cs2"));
+    // the same app again, and a trip through our own app back to it
+    for f in [
+        "C:\\spotify.exe",
+        "C:\\bin\\tavo-tray.exe",
+        "C:\\spotify.exe",
+    ] {
+        let a = s.choose(&st, &ps, Some(f));
+        assert_eq!((a.id, a.reason), (id("cs2"), Manual), "{f}");
+    }
+}
+
+#[test]
+fn moving_away_and_back_to_a_linked_app_ends_the_pick() {
+    let ps = profs(&[("cs2", &["cs2.exe"]), ("chill", &["spotify.exe"])]);
+    let (mut s, st) = sw();
+    s.choose(&st, &ps, Some("C:\\spotify.exe"));
+    s.pick(id("cs2"));
+    let a = s.choose(&st, &ps, Some("notepad.exe"));
+    assert_eq!((a.id, a.reason), (id("cs2"), Manual));
+    let a = s.choose(&st, &ps, Some("C:\\spotify.exe"));
+    assert_eq!((a.id, a.reason), (id("chill"), App));
+}

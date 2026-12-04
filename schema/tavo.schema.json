@@ -1068,7 +1068,8 @@
           "required": [
             "type",
             "profile"
-          ]
+          ],
+          "description": "`profile`'s parent line closes a loop of parents: the walk stops there."
         },
         {
           "type": "object",
