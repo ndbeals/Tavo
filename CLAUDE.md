@@ -20,10 +20,11 @@ A headless **daemon** owns the mouse; the **CLI** (and later a GUI and tray) tal
 | `tavo-ipc` | lib | daemon<->client contract (JSON-RPC over a per-user named pipe, schema in `schema/`) | core |
 | `tavo-daemon` | bin `tavod` | device manager, G HUB guard, RPC server | core, hidpp, config, ipc |
 | `tavo-cli` | bin `tavo` | CLI client | core, ipc |
+| `tavo-tray` | bin `tavo-tray` | tray icon: open the window, quit the daemon; started by the daemon | ipc |
 
 Rules:
 
-- Only `tavo-daemon` links `tavo-hidpp` and `tavo-config`. The CLI links only `tavo-core` and `tavo-ipc`.
+- Only `tavo-daemon` links `tavo-hidpp` and `tavo-config`. The CLI and the tray link only `tavo-core` and `tavo-ipc`.
 - HID is `async-hid` (pinned `=0.5.3`) on tokio. `hidapi` is only the probe example's dev-dependency.
 - CLI flags use `usage-rs` 7 (`#[derive(Cli)]`), not clap.
 - Instance `dev` (`TAVO_INSTANCE=dev`) never opens real devices and keeps its pipe and data separate.
@@ -40,7 +41,7 @@ Rules:
 | `test` | nextest (passes with zero tests; skips `#[ignore]` tests) |
 | `fmt` / `lint` | rustfmt / clippy |
 | `schema` | regenerate `schema/*.json` from the IPC types |
-| `run:daemon` / `run:cli` | run a binary; args after `--` go to it |
+| `run:daemon` / `run:cli` / `run:tray` | run a binary; args after `--` go to it |
 
 Probe: `mise exec -- cargo run -p tavo-hidpp --example probe` (opens the real mouse; see below).
 
@@ -50,6 +51,9 @@ The default instance opens the real mouse. `run:daemon` starts it, and so can CL
 `devices` or `daemon start`. Agents ask first, or set `TAVO_INSTANCE=dev` for daemon and CLI.
 
 - G HUB's `lghub_agent.exe` must not be running: the daemon refuses to open the mouse while it is.
+- The default-instance daemon also starts the tray (`tavo-tray.exe` next to it, or `TAVO_TRAY_PATH`); the
+  tray closes when the daemon stops, and `daemon stop` waits up to 3 s for it. Other instances get a tray only
+  with `--tray`: `TAVO_INSTANCE=dev mise run run:daemon -- --tray`.
 - `tavo daemon stop` (and any daemon shutdown) puts the mouse back in onboard mode.
 - Never run `#[ignore]` hardware tests, the probe, or the default-instance daemon without the user's OK.
 - Hardware tests run one at a time (`mouse-hardware` group in `.config/nextest.toml`), only with
