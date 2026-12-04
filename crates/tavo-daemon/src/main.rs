@@ -8,10 +8,16 @@
 
 mod args;
 mod battery_log;
+// Unused until Task 7 starts the config store from main and serves its edits.
+#[allow(dead_code)]
+mod config;
+#[allow(dead_code)]
+mod config_edit;
 #[cfg(windows)]
 mod console_win;
 mod devices;
 mod ghub;
+mod local_time;
 mod logging;
 #[cfg(windows)]
 mod procs_win;
