@@ -120,11 +120,12 @@ impl ProfileEngine {
     /// chosen and shown, just not applied.
     pub async fn stop(&self) {
         self.stop.cancel();
+        // First, so a write stuck on a wedged mouse can't keep keys held.
+        self.buttons.stop().await;
         let runner = self.runner.lock().unwrap().take();
         if let Some(runner) = runner {
             let _ = runner.await;
         }
-        self.buttons.stop().await;
     }
 
     /// A manual pick. It holds until focus moves to an app linked to another profile.
