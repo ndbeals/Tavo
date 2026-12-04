@@ -567,7 +567,8 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let mut flash = FlashWriter::new(tmp.path().into());
 
-        let cases: [(u8, &[u8], Vec<(u16, Vec<u8>)>); 9] = [
+        type Case<'a> = (u8, &'a [u8], Vec<(u16, Vec<u8>)>);
+        let cases: [Case; 9] = [
             (6, &p, vec![]),
             (0, &p, vec![]),
             (1, &p[..SECTOR_SIZE - 1], vec![]),
