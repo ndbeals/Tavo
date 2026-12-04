@@ -1,0 +1,34 @@
+[package]
+name = "tavo-tray"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "tavo-tray"
+path = "src/main.rs"
+
+[dependencies]
+tavo-ipc.workspace = true
+jsonrpsee = { workspace = true, features = ["client-core", "async-client"] }
+tokio = { workspace = true, features = ["rt", "macros", "time", "sync"] }
+tracing.workspace = true
+tracing-subscriber = { workspace = true, features = ["env-filter", "fmt", "registry"] }
+tracing-appender.workspace = true
+thiserror.workspace = true
+usage-rs.workspace = true
+tray-icon.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util", "process"] }

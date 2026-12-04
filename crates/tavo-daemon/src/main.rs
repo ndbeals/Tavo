@@ -1,6 +1,6 @@
 //! `tavod`: the headless daemon that owns the mouse.
 //!
-//! `tavod [--instance <name>] [--no-hid] [--config-dir <path>] [--log-level <filter>]`. Exits 0
+//! `tavod [--instance <name>] [--no-hid] [--tray] [--config-dir <path>] [--log-level <filter>]`. Exits 0
 //! after a clean shutdown, `EXIT_ALREADY_RUNNING` (3) when the instance lock is held, 1 on startup
 //! errors.
 
@@ -29,6 +29,7 @@ mod onboard;
 mod procs_win;
 mod profiles;
 mod rpc;
+mod tray;
 
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -135,6 +136,7 @@ fn main() -> ExitCode {
     let code = match runtime.block_on(run(
         &instance,
         args.no_hid,
+        args.tray,
         CancellationToken::new(),
         &paths,
         store_paths,
@@ -167,6 +169,7 @@ fn startup_error(e: impl std::fmt::Display) -> ExitCode {
 async fn run(
     instance: &Instance,
     no_hid: bool,
+    tray: bool,
     shutdown: CancellationToken,
     paths: &Paths,
     store_paths: StorePaths,
@@ -221,6 +224,12 @@ async fn run(
     );
     let module = rpc::module(rpc);
     let server = tokio::spawn(transport::serve(listener, module, shutdown.clone()));
+    if tray::wants_tray(instance, tray) {
+        // shortcut: no elevation check until project 3; then pass is_elevated(), but first check by
+        // hand that an elevated `explorer.exe <exe>` with no shell up yet doesn't start a second
+        // shell, and ignore TAVO_TRAY_PATH when elevated (review findings)
+        tokio::spawn(tray::start_tray(instance.clone(), paths.clone(), false));
+    }
     info!(
         instance = instance.name(),
         pid = std::process::id(),
