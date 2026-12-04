@@ -24,11 +24,6 @@ mod ghub;
 mod input;
 mod local_time;
 mod logging;
-#[allow(
-    dead_code,
-    unused_imports,
-    reason = "`tavo profile save` will call it"
-)]
 mod onboard;
 #[cfg(windows)]
 mod procs_win;

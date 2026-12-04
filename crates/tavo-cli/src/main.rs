@@ -330,7 +330,9 @@ async fn led(client: &Client, id: DeviceId, args: &[String]) -> Result<()> {
 async fn spy(client: &Client, id: DeviceId, seconds: u64) -> Result<()> {
     let mut sub = rpc(client.subscribe_events(vec![Topic::Buttons]).await)?;
     rpc(client.device_spy(id.clone(), true).await)?;
-    println!("Listening for {seconds} s (mouse is in host mode meanwhile)...");
+    println!(
+        "Listening for {seconds} s (buttons are reported while a host-mode profile is active)..."
+    );
     let deadline = tokio::time::sleep(Duration::from_secs(seconds));
     tokio::pin!(deadline);
     loop {
