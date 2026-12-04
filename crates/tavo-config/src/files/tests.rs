@@ -1,7 +1,9 @@
 use std::collections::BTreeMap;
 
 use tavo_core::Lighting;
-use tavo_core::config::{AppSettings, Dpi, MouseSettings, Profile, ProfileId};
+use tavo_core::config::{
+    AppSettings, ButtonAction, Dpi, DpiAction, MacroDef, MouseSettings, Profile, ProfileId, Step,
+};
 
 use super::*;
 use crate::{KeyPath, locate};
@@ -87,18 +89,13 @@ fn check_refuses_what_wont_read_back() {
         "{errors:?}"
     );
 
-    // A null button has no TOML form.
-    let mut null_button = profile;
+    // A button named like no button.
+    let mut bad_button = profile;
     let mut mouse = MouseSettings::default();
-    mouse
-        .buttons
-        .insert("g4".to_owned(), serde_json::Value::Null);
-    null_button.mice.insert("g502".to_owned(), mouse);
-    assert!(ProfileFile(null_button.clone()).check().is_err());
-    assert_eq!(
-        ProfileFile(null_button).patch(""),
-        Err(PatchError::Mismatch)
-    );
+    mouse.buttons.insert("g17".to_owned(), ButtonAction::Off);
+    bad_button.mice.insert("g502".to_owned(), mouse);
+    assert!(ProfileFile(bad_button.clone()).check().is_err());
+    assert_eq!(ProfileFile(bad_button).patch(""), Err(PatchError::Mismatch));
 }
 
 #[test]
@@ -152,17 +149,25 @@ fn a_mouse_round_trips_through_a_new_file() {
             ("primary".to_owned(), Lighting::Fixed { rgb: [255, 0, 0] }),
             ("logo".to_owned(), Lighting::Off),
         ]),
-        buttons: BTreeMap::from([(
-            "g4".to_owned(),
-            serde_json::json!({ "action": "dpi_cycle", "steps": [1, 2.5, true] }),
-        )]),
+        buttons: BTreeMap::from([
+            ("g4".to_owned(), ButtonAction::Dpi(DpiAction::Cycle)),
+            ("g5".to_owned(), ButtonAction::Macro("spray".to_owned())),
+        ]),
+        gshift: BTreeMap::from([("g4".to_owned(), ButtonAction::Off)]),
     };
     let profile = Profile {
         name: "Games".to_owned(),
         parent: Some(id("base")),
         auto_switch: false,
+        onboard: Some(2),
         apps: vec!["game.exe".to_owned()],
         mice: BTreeMap::from([("g502-lightspeed".to_owned(), mouse)]),
+        macros: BTreeMap::from([(
+            "spray".to_owned(),
+            MacroDef::WhileHeld {
+                steps: vec![Step::Text("gg".to_owned()), Step::Wait(50)],
+            },
+        )]),
     };
     let text = ProfileFile(profile.clone()).patch("").unwrap();
     assert_eq!(profile_of(&text), profile);

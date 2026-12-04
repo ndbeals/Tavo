@@ -1451,6 +1451,22 @@
               "$ref": "#/components/schemas/ResolvedMouse"
             }
           },
+          "macros": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Sourced5"
+            }
+          },
+          "onboard": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint8",
+            "minimum": 0,
+            "maximum": 255,
+            "description": "The profile's own slot, never inherited."
+          },
           "problems": {
             "type": "array",
             "items": {
@@ -1462,6 +1478,7 @@
           "profile",
           "chain",
           "mice",
+          "macros",
           "problems"
         ],
         "description": "A profile's settings merged over its parents, each with the profile it came from."
@@ -1519,12 +1536,20 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/Sourced4"
             }
+          },
+          "gshift": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Sourced4"
+            },
+            "description": "Only what G-Shift sets: overlay it on `buttons`."
           }
         },
         "required": [
           "stages",
           "lighting",
-          "buttons"
+          "buttons",
+          "gshift"
         ]
       },
       "Sourced": {
@@ -1584,7 +1609,9 @@
       "Sourced4": {
         "type": "object",
         "properties": {
-          "value": true,
+          "value": {
+            "$ref": "#/components/schemas/ButtonAction"
+          },
           "from": {
             "$ref": "#/components/schemas/ProfileId"
           }
@@ -1594,6 +1621,369 @@
           "from"
         ],
         "description": "A value and the profile it came from."
+      },
+      "ButtonAction": {
+        "oneOf": [
+          {
+            "type": "string",
+            "enum": [
+              "off"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "mouse": {
+                "$ref": "#/components/schemas/MouseButton"
+              }
+            },
+            "required": [
+              "mouse"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "key": {
+                "$ref": "#/components/schemas/KeyCombo"
+              }
+            },
+            "required": [
+              "key"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "media": {
+                "$ref": "#/components/schemas/Media"
+              }
+            },
+            "required": [
+              "media"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "dpi": {
+                "$ref": "#/components/schemas/DpiAction"
+              }
+            },
+            "required": [
+              "dpi"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "profile": {
+                "$ref": "#/components/schemas/ProfileAction"
+              }
+            },
+            "required": [
+              "profile"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "macro": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "macro"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "stop": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "stop"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "tilt": {
+                "$ref": "#/components/schemas/Tilt"
+              }
+            },
+            "required": [
+              "tilt"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "gshift": {
+                "$ref": "#/components/schemas/True"
+              }
+            },
+            "required": [
+              "gshift"
+            ],
+            "additionalProperties": false
+          }
+        ],
+        "description": "[`ButtonAction`] as it is written: same variants, with `GShift` carrying its `true`."
+      },
+      "MouseButton": {
+        "type": "string",
+        "enum": [
+          "left",
+          "right",
+          "middle",
+          "back",
+          "forward"
+        ]
+      },
+      "KeyCombo": {
+        "type": "string",
+        "description": "Keyboard modifiers plus one key, written as text like `ctrl+shift+esc`.\n`mods`: 1 Ctrl, 2 Shift, 4 Alt, 8 Win. `key`: HID keyboard usage, 0 for modifiers only."
+      },
+      "Media": {
+        "type": "string",
+        "description": "A media key by consumer usage, written as its name."
+      },
+      "DpiAction": {
+        "type": "string",
+        "enum": [
+          "shift",
+          "next",
+          "previous",
+          "cycle",
+          "default"
+        ]
+      },
+      "ProfileAction": {
+        "type": "string",
+        "description": "Written as a string: `cycle` and `previous` are reserved, anything else is a profile id."
+      },
+      "Tilt": {
+        "type": "string",
+        "enum": [
+          "left",
+          "right"
+        ]
+      },
+      "True": {
+        "type": "boolean",
+        "description": "The only value `gshift` takes in a file: `{ gshift = true }`."
+      },
+      "Sourced5": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "$ref": "#/components/schemas/MacroDef"
+          },
+          "from": {
+            "$ref": "#/components/schemas/ProfileId"
+          }
+        },
+        "required": [
+          "value",
+          "from"
+        ],
+        "description": "A value and the profile it came from."
+      },
+      "MacroDef": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "once"
+              },
+              "steps": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Step"
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "steps"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "while_held"
+              },
+              "steps": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Step"
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "steps"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "toggle"
+              },
+              "steps": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Step"
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "steps"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "sequence"
+              },
+              "press": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Step"
+                }
+              },
+              "hold": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Step"
+                }
+              },
+              "release": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Step"
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "press",
+              "hold",
+              "release"
+            ]
+          }
+        ]
+      },
+      "Step": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "tap": {
+                "$ref": "#/components/schemas/KeyCombo"
+              }
+            },
+            "required": [
+              "tap"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "down": {
+                "$ref": "#/components/schemas/KeyCombo"
+              }
+            },
+            "required": [
+              "down"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "up": {
+                "$ref": "#/components/schemas/KeyCombo"
+              }
+            },
+            "required": [
+              "up"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "wait": {
+                "type": "integer",
+                "format": "uint16",
+                "minimum": 0,
+                "maximum": 65535
+              }
+            },
+            "required": [
+              "wait"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "text"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "click": {
+                "$ref": "#/components/schemas/MouseButton"
+              }
+            },
+            "required": [
+              "click"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "media": {
+                "$ref": "#/components/schemas/Media"
+              }
+            },
+            "required": [
+              "media"
+            ],
+            "additionalProperties": false
+          }
+        ]
       },
       "ProfileProblem": {
         "oneOf": [

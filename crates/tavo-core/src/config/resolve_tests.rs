@@ -146,3 +146,52 @@ fn missing_default_is_reported() {
     let r = resolve(&BTreeMap::new(), &ProfileId::default_id(), None);
     assert_eq!(r.problems, [ProfileProblem::MissingDefault]);
 }
+
+#[test]
+fn buttons_gshift_and_macros_inherit_per_entry() {
+    let key = |s: &str| ButtonAction::Key(parse_combo(s).unwrap());
+    let tap = |s: &str| MacroDef::Once {
+        steps: vec![Step::Tap(parse_combo(s).unwrap())],
+    };
+    let mut ps = base();
+    let mut fps = prof(Some("default"));
+    mouse(&mut fps).buttons.insert("g4".into(), key("ctrl+c"));
+    mouse(&mut fps).gshift.insert("g4".into(), key("ctrl+v"));
+    fps.macros.insert("spray".into(), tap("a"));
+    set(&mut ps, "fps", fps);
+    let mut cs2 = prof(Some("fps"));
+    mouse(&mut cs2)
+        .buttons
+        .insert("g6".into(), ButtonAction::Dpi(DpiAction::Shift));
+    cs2.macros.insert("spray".into(), tap("b"));
+    cs2.onboard = Some(3);
+    set(&mut ps, "cs2", cs2);
+    set(&mut ps, "cs2-ranked", prof(Some("cs2")));
+
+    let r = resolve(&ps, &id("cs2"), None);
+    let m = &r.mice[KEY];
+    assert_eq!(
+        m.buttons["g4"],
+        Sourced {
+            value: key("ctrl+c"),
+            from: id("fps")
+        }
+    );
+    assert_eq!(m.buttons["g6"].from, id("cs2"));
+    assert_eq!(
+        m.gshift["g4"],
+        Sourced {
+            value: key("ctrl+v"),
+            from: id("fps")
+        }
+    );
+    assert_eq!(
+        r.macros["spray"],
+        Sourced {
+            value: tap("b"),
+            from: id("cs2")
+        }
+    );
+    assert_eq!(r.onboard, Some(3));
+    assert_eq!(resolve(&ps, &id("cs2-ranked"), None).onboard, None);
+}

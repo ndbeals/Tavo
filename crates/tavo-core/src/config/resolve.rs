@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::{Profile, ProfileId};
+use super::{ButtonAction, MacroDef, Profile, ProfileId};
 use crate::Lighting;
 
 /// A value and the profile it came from.
@@ -23,7 +23,9 @@ pub struct ResolvedMouse {
     pub shift: Option<Sourced<u16>>,
     pub report_rate: Option<Sourced<u16>>,
     pub lighting: BTreeMap<String, Sourced<Lighting>>,
-    pub buttons: BTreeMap<String, Sourced<serde_json::Value>>,
+    pub buttons: BTreeMap<String, Sourced<ButtonAction>>,
+    /// Only what G-Shift sets: overlay it on `buttons`.
+    pub gshift: BTreeMap<String, Sourced<ButtonAction>>,
 }
 
 impl ResolvedMouse {
@@ -91,6 +93,9 @@ pub struct Resolved {
     /// The profile first, `default` last.
     pub chain: Vec<ProfileId>,
     pub mice: BTreeMap<String, ResolvedMouse>,
+    pub macros: BTreeMap<String, Sourced<MacroDef>>,
+    /// The profile's own slot, never inherited.
+    pub onboard: Option<u8>,
     pub problems: Vec<ProfileProblem>,
 }
 
@@ -138,17 +143,24 @@ fn src<T>(value: T, from: &ProfileId) -> Sourced<T> {
     }
 }
 
-/// Merges `chain` (nearest first) per leaf into `mice`; with `lighting_only` only lighting.
+/// Merges `chain` (nearest first) per leaf into `mice` and `macros`; with `lighting_only` only
+/// lighting.
 fn merge(
     profiles: &BTreeMap<ProfileId, Profile>,
     chain: &[ProfileId],
     lighting_only: bool,
     mice: &mut BTreeMap<String, ResolvedMouse>,
+    macros: &mut BTreeMap<String, Sourced<MacroDef>>,
 ) {
     for pid in chain.iter().rev() {
         let Some(profile) = profiles.get(pid) else {
             continue;
         };
+        if !lighting_only {
+            for (name, m) in &profile.macros {
+                macros.insert(name.clone(), src(m.clone(), pid));
+            }
+        }
         for (key, s) in &profile.mice {
             let m = mice.entry(key.clone()).or_default();
             for (zone, l) in &s.lighting {
@@ -170,6 +182,9 @@ fn merge(
             for (b, v) in &s.buttons {
                 m.buttons.insert(b.clone(), src(v.clone(), pid));
             }
+            for (b, v) in &s.gshift {
+                m.gshift.insert(b.clone(), src(v.clone(), pid));
+            }
         }
     }
 }
@@ -189,15 +204,18 @@ pub fn resolve(
     if !profiles.contains_key(&default) {
         problems.push(ProfileProblem::MissingDefault);
     }
-    let mut mice = BTreeMap::new();
-    merge(profiles, &chain, false, &mut mice);
+    let (mut mice, mut macros) = (BTreeMap::new(), BTreeMap::new());
+    merge(profiles, &chain, false, &mut mice, &mut macros);
     if let Some(lock) = lighting_lock.filter(|l| profiles.contains_key(*l)) {
-        merge(profiles, &self::chain(profiles, lock).0, true, &mut mice);
+        let lock_chain = self::chain(profiles, lock).0;
+        merge(profiles, &lock_chain, true, &mut mice, &mut macros);
     }
     Resolved {
         profile: active.clone(),
         chain,
         mice,
+        macros,
+        onboard: profiles.get(active).and_then(|p| p.onboard),
         problems,
     }
 }
