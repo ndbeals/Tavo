@@ -88,16 +88,40 @@ pub enum Tilt {
     Right,
 }
 
+/// Written as a string: `cycle` and `previous` are reserved, anything else is a profile id.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
+#[serde(try_from = "String", into = "String")]
+#[schemars(with = "String")]
 pub enum ProfileAction {
     Cycle,
     Previous,
     Select(ProfileId),
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
+impl TryFrom<String> for ProfileAction {
+    type Error = String;
+    fn try_from(s: String) -> Result<Self, String> {
+        match s.as_str() {
+            "cycle" => Ok(ProfileAction::Cycle),
+            "previous" => Ok(ProfileAction::Previous),
+            _ => ProfileId::new(s)
+                .map(ProfileAction::Select)
+                .map_err(|e| e.to_string()),
+        }
+    }
+}
+
+impl From<ProfileAction> for String {
+    fn from(a: ProfileAction) -> String {
+        match a {
+            ProfileAction::Cycle => "cycle".into(),
+            ProfileAction::Previous => "previous".into(),
+            ProfileAction::Select(id) => id.into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub enum ButtonAction {
     Off,
     Mouse(MouseButton),
@@ -109,6 +133,99 @@ pub enum ButtonAction {
     Stop(String),
     Tilt(Tilt),
     GShift,
+}
+
+/// The only value `gshift` takes in a file: `{ gshift = true }`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(try_from = "bool", into = "bool")]
+#[schemars(with = "bool")]
+struct True;
+
+impl TryFrom<bool> for True {
+    type Error = &'static str;
+    fn try_from(b: bool) -> Result<Self, &'static str> {
+        b.then_some(True).ok_or("gshift can only be true")
+    }
+}
+
+impl From<True> for bool {
+    fn from(_: True) -> bool {
+        true
+    }
+}
+
+/// [`ButtonAction`] as it is written: same variants, with `GShift` carrying its `true`.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+enum ButtonActionFile {
+    Off,
+    Mouse(MouseButton),
+    Key(KeyCombo),
+    Media(Media),
+    Dpi(DpiAction),
+    Profile(ProfileAction),
+    Macro(String),
+    Stop(String),
+    Tilt(Tilt),
+    #[serde(rename = "gshift")]
+    GShift(True),
+}
+
+impl From<ButtonAction> for ButtonActionFile {
+    fn from(a: ButtonAction) -> Self {
+        use ButtonAction as A;
+        match a {
+            A::Off => Self::Off,
+            A::Mouse(v) => Self::Mouse(v),
+            A::Key(v) => Self::Key(v),
+            A::Media(v) => Self::Media(v),
+            A::Dpi(v) => Self::Dpi(v),
+            A::Profile(v) => Self::Profile(v),
+            A::Macro(v) => Self::Macro(v),
+            A::Stop(v) => Self::Stop(v),
+            A::Tilt(v) => Self::Tilt(v),
+            A::GShift => Self::GShift(True),
+        }
+    }
+}
+
+impl From<ButtonActionFile> for ButtonAction {
+    fn from(a: ButtonActionFile) -> Self {
+        use ButtonActionFile as F;
+        match a {
+            F::Off => Self::Off,
+            F::Mouse(v) => Self::Mouse(v),
+            F::Key(v) => Self::Key(v),
+            F::Media(v) => Self::Media(v),
+            F::Dpi(v) => Self::Dpi(v),
+            F::Profile(v) => Self::Profile(v),
+            F::Macro(v) => Self::Macro(v),
+            F::Stop(v) => Self::Stop(v),
+            F::Tilt(v) => Self::Tilt(v),
+            F::GShift(True) => Self::GShift,
+        }
+    }
+}
+
+impl Serialize for ButtonAction {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        ButtonActionFile::from(self.clone()).serialize(s)
+    }
+}
+
+impl<'de> Deserialize<'de> for ButtonAction {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        ButtonActionFile::deserialize(d).map(Into::into)
+    }
+}
+
+impl JsonSchema for ButtonAction {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "ButtonAction".into()
+    }
+    fn json_schema(g: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        ButtonActionFile::json_schema(g)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

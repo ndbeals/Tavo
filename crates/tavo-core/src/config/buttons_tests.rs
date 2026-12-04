@@ -69,6 +69,31 @@ fn action_json_shapes() -> Result<(), String> {
     assert_eq!(back, key);
     assert_eq!(action_text(&key), "key = \"ctrl+c\"");
     assert_eq!(action_text(&ButtonAction::Off), "\"off\"");
+    for (action, value, text) in [
+        (
+            ButtonAction::GShift,
+            json!({"gshift": true}),
+            "gshift = true",
+        ),
+        (
+            ButtonAction::Profile(ProfileAction::Cycle),
+            json!({"profile": "cycle"}),
+            "profile = \"cycle\"",
+        ),
+        (
+            ButtonAction::Profile(ProfileAction::Select(ProfileId::new("cs2").unwrap())),
+            json!({"profile": "cs2"}),
+            "profile = \"cs2\"",
+        ),
+    ] {
+        assert_eq!(serde_json::to_value(&action).unwrap(), value);
+        assert_eq!(
+            serde_json::from_value::<ButtonAction>(value).unwrap(),
+            action
+        );
+        assert_eq!(action_text(&action), text);
+    }
+    assert!(serde_json::from_value::<ButtonAction>(json!({"gshift": false})).is_err());
     Ok(())
 }
 
