@@ -9,10 +9,10 @@ use std::sync::{LazyLock, Mutex, PoisonError};
 use schemars::{JsonSchema, SchemaGenerator};
 use serde_json::Value as Json;
 
-use tavo_core::config::{button_number, is_valid_id};
+use tavo_core::config::is_valid_id;
 
 use crate::Value;
-use crate::types::stage_number;
+use crate::types::{button_key, stage_number};
 
 /// What a value can be in a file.
 #[derive(Clone, Debug)]
@@ -136,7 +136,7 @@ impl KeyKind {
         let allowed = match self {
             KeyKind::Id => is_valid_id(key),
             KeyKind::Stage => stage_number(key).is_some(),
-            KeyKind::Button => button_number(key).is_some(),
+            KeyKind::Button => button_key(key).is_some(),
         };
         allowed.then(|| value.clone())
     }
