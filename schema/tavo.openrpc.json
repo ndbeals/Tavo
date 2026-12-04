@@ -606,13 +606,18 @@
             "format": "uint64",
             "minimum": 0,
             "description": "Seconds since the daemon started."
+          },
+          "elevated": {
+            "type": "boolean",
+            "description": "Whether the daemon runs as administrator (only then can its typing reach admin apps)."
           }
         },
         "required": [
           "version",
           "protocol_version",
           "pid",
-          "uptime_secs"
+          "uptime_secs",
+          "elevated"
         ],
         "description": "Facts about the running daemon."
       },

@@ -21,6 +21,8 @@ pub use instance::{
     CONFIG_DIR_ENV, ConfigDir, ConfigDirError, INSTANCE_ENV, Instance, InvalidInstance, Paths,
     config_dir, endpoint_name,
 };
+#[cfg(windows)]
+pub use win32::is_elevated;
 pub use schema::{json_schema_bundle, method_names, openrpc_document};
 pub use transport::{Client, ConnectError, Peer, connect};
 pub use types::*;

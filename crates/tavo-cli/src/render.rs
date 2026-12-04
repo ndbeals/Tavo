@@ -9,7 +9,7 @@ use tavo_core::{
     OnboardProfile, ProfileSlot, ZoneLocation,
 };
 use tavo_ipc::{
-    ConfigSeverity, ConfigStatus, DevicesReply, ErrorCode, OnboardState, ProfileReply,
+    ConfigSeverity, ConfigStatus, DaemonInfo, DevicesReply, ErrorCode, OnboardState, ProfileReply,
     ProfileSummary, ProfilesReply, SaveReply,
 };
 use std::collections::BTreeSet;
@@ -509,6 +509,25 @@ fn problem_text(p: &ProfileProblem) -> String {
     }
 }
 
+/// The `daemon status` line, plus the admin hint when the daemon isn't elevated.
+pub fn render_daemon_info(i: &DaemonInfo) -> String {
+    let mut out = format!(
+        "tavod {} running (pid {}, up {}s, protocol {})\nadmin: {}\n",
+        i.version,
+        i.pid,
+        i.uptime_secs,
+        i.protocol_version,
+        if i.elevated { "yes" } else { "no" }
+    );
+    if !i.elevated {
+        out.push_str(NOT_ADMIN_HINT);
+    }
+    out
+}
+
+pub const NOT_ADMIN_HINT: &str =
+    "typing won't reach apps running as admin; run `tavo daemon autostart on`\n";
+
 /// `file:line:column: severity: message` per diagnostic, and the problems with no position first.
 pub fn render_problems(s: &ConfigStatus) -> String {
     let mut out = String::new();
@@ -906,6 +925,23 @@ mod tests {
         );
         assert_eq!(tries("cs2.exe", false), ["cs2.exe"]);
         assert_eq!(tries(r"games\cs2.exe", false), [r"games\cs2.exe"]);
+    }
+
+    #[test]
+    fn daemon_info_shows_admin_and_hint() {
+        let mut i = DaemonInfo {
+            version: "1".into(),
+            protocol_version: "0.1".into(),
+            pid: 7,
+            uptime_secs: 3,
+            elevated: false,
+        };
+        let text = render_daemon_info(&i);
+        assert!(text.contains("admin: no\n"), "{text}");
+        assert!(text.ends_with(NOT_ADMIN_HINT), "{text}");
+        i.elevated = true;
+        let text = render_daemon_info(&i);
+        assert!(text.contains("admin: yes\n") && !text.contains("typing"), "{text}");
     }
 
     #[test]
