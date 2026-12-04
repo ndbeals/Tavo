@@ -32,7 +32,7 @@ pub async fn apply_edit(store: &ConfigStore, edit: Edit) -> Result<(), StoreErro
             let key = profile.clone();
             let change: Change = Box::new(move |config| {
                 let linked = profile_mut(config, &key)?;
-                if linked.apps.contains(&app) {
+                if linked.apps.iter().any(|a| a.eq_ignore_ascii_case(&app)) {
                     return Err(format!("{app} is already linked to {key}"));
                 }
                 linked.apps.push(app);
@@ -46,7 +46,11 @@ pub async fn apply_edit(store: &ConfigStore, edit: Edit) -> Result<(), StoreErro
             let key = profile.clone();
             let change: Change = Box::new(move |config| {
                 let linked = profile_mut(config, &key)?;
-                let Some(at) = linked.apps.iter().position(|a| a == &app) else {
+                let Some(at) = linked
+                    .apps
+                    .iter()
+                    .position(|a| a.eq_ignore_ascii_case(&app))
+                else {
                     return Err(format!("{app} isn't linked to {key}"));
                 };
                 linked.apps.remove(at);
@@ -176,6 +180,38 @@ mod tests {
         store.published().await;
         assert_eq!(undone.as_deref(), Some("Linked game.exe to default"));
         assert!(apps(&store).is_empty());
+        store.shutdown().await;
+    }
+
+    /// Links match apps ignoring case, so linking and unlinking do too.
+    #[tokio::test]
+    async fn link_and_unlink_ignore_case() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = store_in(tmp.path()).await;
+        let edit = |link: bool, app: &str| {
+            let (profile, app) = (id("default"), app.to_owned());
+            if link {
+                Edit::LinkApp { profile, app }
+            } else {
+                Edit::UnlinkApp { profile, app }
+            }
+        };
+        apply_edit(&store, edit(true, r"C:\Games\cs2.exe"))
+            .await
+            .unwrap();
+        store.published().await;
+        assert!(is_invalid(
+            &apply_edit(&store, edit(true, r"c:\games\CS2.EXE")).await
+        ));
+        apply_edit(&store, edit(false, r"C:\GAMES\cs2.exe"))
+            .await
+            .unwrap();
+        store.published().await;
+        assert!(
+            store.config().borrow().profiles[&id("default")]
+                .apps
+                .is_empty()
+        );
         store.shutdown().await;
     }
 

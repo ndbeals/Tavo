@@ -94,7 +94,12 @@ fn cycle_is_cut() {
     set(&mut ps, "b", prof(Some("a")));
     let (c, p) = chain(&ps, &id("a"));
     assert_eq!(c, [id("a"), id("b"), ProfileId::default_id()]);
-    assert!(matches!(p, Some(ProfileProblem::Cycle { .. })));
+    // b's parent line closes the loop
+    assert_eq!(p, Some(ProfileProblem::Cycle { profile: id("b") }));
+    set(&mut ps, "a", prof(Some("a")));
+    let (c, p) = chain(&ps, &id("a"));
+    assert_eq!(c, [id("a"), ProfileId::default_id()]);
+    assert_eq!(p, Some(ProfileProblem::Cycle { profile: id("a") }));
 }
 
 #[test]

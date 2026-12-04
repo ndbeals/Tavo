@@ -7,9 +7,10 @@ use tavo_core::config::{
     ActiveProfile, ActiveReason, AppSettings, Dpi, MouseSettings, Profile, ProfileId,
     ProfileProblem, default_profile,
 };
-use tavo_hidpp::fake::FakeControl;
+use tavo_hidpp::Connection;
+use tavo_hidpp::fake::{Collection, FakeControl, scripted};
 use tavo_hidpp::fixtures::{
-    Exchange, SECTOR1, directory, hex, profiles_descr, reply, sector_reads,
+    Exchange, MOUSE, SECTOR1, directory, g502_script, hex, profiles_descr, reply, sector_reads,
 };
 use tavo_ipc::{Event, Paths};
 use tokio::sync::{broadcast, watch};
@@ -70,6 +71,13 @@ fn set_dpi(dpi: u16) -> Vec<Exchange> {
         reply(0x0C, 3, &[0, hi, lo], &[]),
         reply(0x0C, 2, &[0], &[0, hi, lo]),
     ]
+}
+
+/// setSensorDpi answered "device offline", as the receiver does for a sleeping mouse.
+fn set_dpi_offline(dpi: u16) -> Exchange {
+    let (prefix, _) = set_dpi(dpi).remove(0);
+    let offline = vec![0x10, prefix[1], 0x8F, prefix[2], prefix[3], 0x09, 0];
+    (prefix, vec![(Collection::Short, offline)])
 }
 
 /// The DPIs sent with setSensorDpi, in order.
@@ -297,4 +305,159 @@ async fn stop_ends_writes() {
     rig.engine.pick(id("cs2")).unwrap();
     tokio::time::sleep(Duration::from_secs(5)).await;
     assert_eq!(dpi_writes(&ctl), [ONBOARD_DPI]);
+}
+
+/// A write the sleeping mouse misses leaves nothing recorded, and goes again on the retry timer
+/// until it lands; then the retries stop.
+#[tokio::test(start_paused = true)]
+async fn failed_write_is_retried() {
+    let mut script = onboard_read();
+    script.push(set_dpi_offline(ONBOARD_DPI));
+    script.extend(set_dpi(ONBOARD_DPI));
+    let (opener, ctl) = g502_opener(1, script);
+    let _rig = rig(opener, config(vec![]));
+    assert_eq!(dpi_writes_reach(&ctl, 1).await, [ONBOARD_DPI]);
+
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    assert_eq!(
+        dpi_writes(&ctl),
+        [ONBOARD_DPI],
+        "not before the retry is due"
+    );
+    assert_eq!(dpi_writes_reach(&ctl, 2).await, [ONBOARD_DPI, ONBOARD_DPI]);
+    tokio::time::sleep(Duration::from_secs(30)).await;
+    assert_eq!(
+        dpi_writes(&ctl),
+        [ONBOARD_DPI, ONBOARD_DPI],
+        "landed: no more"
+    );
+}
+
+/// A removed mouse is not retried: a retry would ask the manager for it, and the manager, with no
+/// device left, would rescan and find the receiver put back.
+#[tokio::test(start_paused = true)]
+async fn retry_stops_on_removal() {
+    let mut script = onboard_read();
+    script.push(set_dpi_offline(ONBOARD_DPI));
+    let (opener, ctl) = g502_opener(1, script);
+    let mut rig = rig(opener.clone(), config(vec![]));
+    dpi_writes_reach(&ctl, 1).await;
+
+    // the retry finds the receiver gone, which removes the mouse
+    ctl.unplug();
+    next(&mut rig.events, |e| {
+        matches!(e, Event::DeviceRemoved { .. })
+    })
+    .await;
+    let (fresh, _fresh_ctl) = g502_opener(1, onboard_read());
+    let receiver = fresh.receivers.lock().unwrap().pop().unwrap();
+    *opener.receivers.lock().unwrap() = vec![receiver];
+    tokio::time::sleep(Duration::from_secs(30)).await;
+    while let Ok(e) = rig.events.try_recv() {
+        assert!(!added(&e), "a retry asked for the removed mouse: {e:?}");
+    }
+
+    // the receiver put back is found by the next rescan
+    assert!(rig.manager.list().devices.is_empty(), "asks for a rescan");
+    next(&mut rig.events, added).await;
+}
+
+/// Alt-tab through A and explorer.exe to B: only B's DPI is written.
+#[tokio::test(start_paused = true)]
+async fn focus_waits_to_settle() {
+    let mut script = onboard_read();
+    script.extend(set_dpi(ONBOARD_DPI));
+    script.extend(set_dpi(1600));
+    let (opener, ctl) = g502_opener(1, script);
+    let profiles = vec![
+        ("a", profile(&["a.exe"], 2, 800)),
+        ("b", profile(&["b.exe"], 1, 1600)),
+    ];
+    let mut rig = rig(opener, config(profiles));
+    dpi_writes_reach(&ctl, 1).await;
+
+    for app in [r"C:\x\a.exe", r"C:\Windows\explorer.exe", r"C:\x\b.exe"] {
+        rig.focus.send(Some(app.into())).unwrap();
+        tokio::time::sleep(Duration::from_millis(80)).await;
+    }
+    next(&mut rig.events, became(active("b", ActiveReason::App))).await;
+    dpi_writes_reach(&ctl, 2).await;
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    assert_eq!(dpi_writes(&ctl), [ONBOARD_DPI, 1600], "a's DPI never sent");
+}
+
+/// A loop of parents is reported on each profile in it, at the parent line that closes it; a
+/// profile that only leads into the loop is not.
+#[tokio::test(start_paused = true)]
+async fn cycle_reported_on_each_profile_in_the_loop() {
+    let child = |parent: &str| Profile {
+        parent: Some(id(parent)),
+        ..default_profile()
+    };
+    let cfg = config(vec![
+        ("a", child("b")),
+        ("b", child("a")),
+        ("c", child("a")),
+    ]);
+    let rig = rig(Arc::new(FakeOpener::default()), cfg);
+    let mut cycles: Vec<ProfileId> = (rig.engine.problems().into_iter())
+        .filter_map(|p| match p {
+            ProfileProblem::Cycle { profile } => Some(profile),
+            _ => None,
+        })
+        .collect();
+    cycles.sort();
+    assert_eq!(cycles, [id("a"), id("b")]);
+}
+
+/// `script` addressed to device `index` instead of the fixture's 1.
+fn at_index(index: u8, script: Vec<Exchange>) -> Vec<Exchange> {
+    (script.into_iter())
+        .map(|(mut prefix, frames)| {
+            prefix[1] = index;
+            let frames = (frames.into_iter())
+                .map(|(c, mut f)| {
+                    f[1] = index;
+                    (c, f)
+                })
+                .collect();
+            (prefix, frames)
+        })
+        .collect()
+}
+
+/// A second mouse added while the first waits for its retry: its slow onboard reads outlast the
+/// retry deadline, which must not cut its adding short.
+#[tokio::test(start_paused = true)]
+async fn mouse_added_during_a_retry_is_kept() {
+    let mut script = onboard_read();
+    script.push(set_dpi_offline(800));
+    script.extend(set_dpi(800));
+    let (opener, ctl) = g502_opener(1, script);
+    let mut cfg = Arc::unwrap_or_clone(config(vec![]));
+    let default = cfg.profiles.get_mut(&ProfileId::default_id()).unwrap();
+    default.mice = profile(&[], 1, 800).mice;
+    let mut rig = rig(opener.clone(), Arc::new(cfg));
+    assert_eq!(
+        dpi_writes_reach(&ctl, 1).await,
+        [800],
+        "failed: retry due in 5 s"
+    );
+
+    // a wired G502: found in onboard mode; its onboard reads get no answer, so they time out (2 s)
+    let mut more = vec![reply(0x09, 2, &[], &[1])];
+    more.extend(set_dpi(800));
+    let (long, short, write, wired) = scripted(at_index(0xFF, g502_script(MOUSE, more)));
+    let conn = Arc::new(Connection::spawn(long, short, write));
+    tokio::time::sleep(Duration::from_millis(4900)).await;
+    opener.receivers.lock().unwrap().push((0xC08B, conn));
+    opener.changed.notify_one();
+    next(&mut rig.events, added).await;
+
+    assert_eq!(
+        dpi_writes_reach(&wired, 1).await,
+        [800],
+        "the wired mouse is managed"
+    );
+    assert_eq!(dpi_writes_reach(&ctl, 2).await, [800, 800]);
 }

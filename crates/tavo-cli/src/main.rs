@@ -149,6 +149,12 @@ fn profile_id(s: &str) -> Result<ProfileId> {
     Ok(ProfileId::new(s)?)
 }
 
+fn app_link(path: &str) -> Result<String> {
+    Ok(render::app_link(path, |p| {
+        std::path::Path::new(p).is_dir()
+    })?)
+}
+
 async fn profile(client: &Client, cmd: ProfileCommand) -> Result<()> {
     match cmd {
         ProfileCommand::List(a) => {
@@ -167,7 +173,7 @@ async fn profile(client: &Client, cmd: ProfileCommand) -> Result<()> {
         }
         ProfileCommand::Use(a) => {
             let active = rpc(client.profile_use(profile_id(&a.id)?).await)?;
-            println!("active profile: {}", active.id);
+            println!("{}", render::render_active(&active));
         }
         ProfileCommand::Pin(a) => {
             let profile = Some(profile_id(&a.id)?);
@@ -179,20 +185,35 @@ async fn profile(client: &Client, cmd: ProfileCommand) -> Result<()> {
             println!("unpinned");
         }
         ProfileCommand::Link(a) => {
+            let app = app_link(&a.path)?;
             let edit = Edit::LinkApp {
                 profile: profile_id(&a.id)?,
-                app: a.path.clone(),
+                app: app.clone(),
             };
             rpc(client.config_edit(edit).await)?;
-            println!("linked {} to {}", a.path, a.id);
+            println!("linked {app} to {}", a.id);
         }
         ProfileCommand::Unlink(a) => {
-            let edit = Edit::UnlinkApp {
-                profile: profile_id(&a.id)?,
-                app: a.path.clone(),
-            };
-            rpc(client.config_edit(edit).await)?;
-            println!("unlinked {} from {}", a.path, a.id);
+            let profile = profile_id(&a.id)?;
+            // a path the normalizing refuses still gets tried as given, but its error is the one shown
+            let mut error = app_link(&a.path).err();
+            let is_dir = |p: &str| std::path::Path::new(p).is_dir();
+            for app in render::unlink_candidates(&a.path, is_dir) {
+                let edit = Edit::UnlinkApp {
+                    profile: profile.clone(),
+                    app: app.clone(),
+                };
+                match rpc(client.config_edit(edit).await) {
+                    Ok(()) => {
+                        println!("unlinked {app} from {}", a.id);
+                        return Ok(());
+                    }
+                    Err(e) => {
+                        error.get_or_insert(e);
+                    }
+                }
+            }
+            return Err(error.expect("unlink_candidates is never empty"));
         }
         ProfileCommand::New(a) => {
             let edit = Edit::CreateProfile {

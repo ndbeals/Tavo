@@ -123,7 +123,7 @@ fn describe(problem: &ProfileProblem, config: &Config) -> (Option<FileKey>, KeyP
         ProfileProblem::Cycle { profile: id } => (
             profile(id),
             key(&["parent"]),
-            "its parents go round in a loop, so it inherits from default where the loop starts"
+            "this parent closes a loop of parents, so the loop is cut here and default inherited"
                 .to_owned(),
         ),
         ProfileProblem::MissingDefault => (

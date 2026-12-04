@@ -42,6 +42,7 @@ pub enum ProfileProblem {
         profile: ProfileId,
         parent: ProfileId,
     },
+    /// `profile`'s parent line closes a loop of parents: the walk stops there.
     Cycle {
         profile: ProfileId,
     },
@@ -93,8 +94,8 @@ pub struct Resolved {
     pub problems: Vec<ProfileProblem>,
 }
 
-/// `id`, its parents, then `default`. A missing parent or a cycle ends the walk there. `default`'s
-/// own parent is ignored.
+/// `id`, its parents, then `default`. A missing parent or a cycle ends the walk there; a cycle is
+/// reported on the profile whose parent closes it. `default`'s own parent is ignored.
 pub fn chain(
     profiles: &BTreeMap<ProfileId, Profile>,
     id: &ProfileId,
@@ -111,7 +112,7 @@ pub fn chain(
         }
         if out.contains(&parent) {
             problem = Some(ProfileProblem::Cycle {
-                profile: id.clone(),
+                profile: cur.clone(),
             });
             break;
         }

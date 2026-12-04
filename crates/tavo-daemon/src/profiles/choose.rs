@@ -70,6 +70,8 @@ pub fn is_own_app(path: &str) -> bool {
 #[derive(Debug, Default)]
 pub struct Switcher {
     manual: Option<ProfileId>,
+    /// The app in front at the last choice; our own apps don't count.
+    focused: Option<String>,
 }
 
 impl Switcher {
@@ -84,6 +86,16 @@ impl Switcher {
         focused: Option<&str>,
     ) -> ActiveProfile {
         let active = |id: ProfileId, reason| ActiveProfile { id, reason };
+        // Only a move ends a pick: not the app that was in front when it was made, nor a trip
+        // through our own apps (a pick from the tray) back to it.
+        let moved = match focused {
+            Some(f) if is_own_app(f) => false,
+            f => {
+                let moved = f != self.focused.as_deref();
+                self.focused = f.map(str::to_owned);
+                moved
+            }
+        };
         if let Some(id) = settings
             .pinned
             .as_ref()
@@ -99,10 +111,10 @@ impl Switcher {
         {
             self.manual = None;
         }
-        // Another linked app takes over from a pick; unlinked and own apps don't.
-        if let (Some(m), Some(a), Some(f)) = (&self.manual, &app, focused)
+        // Moving to another linked app takes over from a pick; unlinked and own apps don't.
+        if let (Some(m), Some(a)) = (&self.manual, &app)
+            && moved
             && settings.auto_switch
-            && !is_own_app(f)
             && a != m
         {
             self.manual = None;

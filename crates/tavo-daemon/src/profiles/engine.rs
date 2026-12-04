@@ -2,6 +2,7 @@
 //! writes what changed to each mouse on its own task.
 
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use jsonrpsee::core::RpcResult;
 use tavo_core::DeviceInfo;
@@ -12,12 +13,18 @@ use tavo_ipc::{ErrorCode, Event, Topic};
 use tokio::sync::broadcast::{self, error::RecvError};
 use tokio::sync::{Notify, watch};
 use tokio::task::JoinHandle;
+use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tracing::{info, warn};
 
 use super::{Applied, Switcher, Write, duplicate_links, plan_writes};
 use crate::config::Config;
 use crate::devices::{DeviceManager, ManagedDevice};
+
+/// How long focus must stay put before the engine acts: alt-tab passes through several apps.
+const FOCUS_SETTLE: Duration = Duration::from_millis(200);
+/// How soon a mouse whose write failed gets the active profile again.
+const RETRY: Duration = Duration::from_secs(5);
 
 struct Shared {
     switcher: Switcher,
@@ -183,6 +190,8 @@ struct Mouse {
     /// The DPI it falls back to when no profile sets one.
     onboard_dpi: Option<u16>,
     applied: Applied,
+    /// A write failed as if it were asleep: the active profile goes again after [`RETRY`].
+    retry: bool,
 }
 
 /// The engine's task.
@@ -210,22 +219,35 @@ impl Runner {
         }
         loop {
             self.apply().await;
+            let retry_at = Instant::now() + RETRY;
             loop {
+                // checked each time round, so a mouse removed meanwhile stops asking
+                let retry = self.mice.iter().any(|m| m.retry).then_some(retry_at);
                 tokio::select! {
                     biased;
                     () = stop.cancelled() => return,
-                    changed = self.changed(&mut device_events) => if changed { break },
+                    changed = self.changed(&mut device_events, retry) => if changed { break },
                 }
             }
         }
     }
 
     /// Waits for the next event; true when it can change what to write. Watch channels keep only
-    /// the latest value, so a burst of changes makes one pass.
-    async fn changed(&mut self, device_events: &mut broadcast::Receiver<Event>) -> bool {
+    /// the latest value, so a burst of changes makes one pass; focus changes wait for focus to
+    /// settle for [`FOCUS_SETTLE`]. `retry`, if any, ends the wait too, but never cuts off a handler
+    /// already running (a mouse half added), since only the waiting races it.
+    async fn changed(
+        &mut self,
+        device_events: &mut broadcast::Receiver<Event>,
+        retry: Option<Instant>,
+    ) -> bool {
         tokio::select! {
+            () = tokio::time::sleep_until(retry.unwrap_or_else(Instant::now)), if retry.is_some() => true,
             Ok(()) = self.config.changed() => true,
-            Ok(()) = self.focus.changed() => true,
+            Ok(()) = self.focus.changed() => {
+                while let Ok(Ok(())) = tokio::time::timeout(FOCUS_SETTLE, self.focus.changed()).await {}
+                true
+            }
             () = self.picked.notified() => true,
             event = device_events.recv() => match event {
                 Ok(event) => self.device_event(event).await,
@@ -257,6 +279,7 @@ impl Runner {
                     info: device,
                     onboard_dpi,
                     applied: Applied::default(),
+                    retry: false,
                 });
                 true
             }
@@ -291,6 +314,7 @@ impl Runner {
             config.settings.lighting_lock.as_ref(),
         );
         for mouse in &mut self.mice {
+            mouse.retry = false;
             let settings = resolved.mice.get(&model_key(&mouse.info.name));
             let caps = &mouse.info.capabilities;
             for w in plan_writes(settings, caps, mouse.onboard_dpi, &mouse.applied) {
@@ -304,6 +328,19 @@ impl Runner {
                         mouse.applied = Applied::default();
                         break;
                     }
+                    Err(e)
+                        if e.code() == ErrorCode::DeviceOffline.code()
+                            || e.code() == ErrorCode::Internal.code() =>
+                    {
+                        warn!(id = %mouse.info.id.0, write = ?w, error = %e.message(), "write failed; trying again soon");
+                        // Asleep, or woken from a power cycle that lost what it was given: it all
+                        // goes again. shortcut: a power cycle with no failed write is not noticed
+                        // until the receiver's connection notification is handled.
+                        mouse.applied = Applied::default();
+                        mouse.retry = true;
+                        break;
+                    }
+                    // the mouse answered, so trying again wouldn't help
                     Err(e) => {
                         warn!(id = %mouse.info.id.0, write = ?w, error = %e.message(), "write failed")
                     }

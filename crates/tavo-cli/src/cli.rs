@@ -89,7 +89,8 @@ pub enum ProfileCommand {
     Pin(IdArg),
     /// Stop keeping a profile active
     Unpin,
-    /// Switch to a profile when an app (exe name or path) has focus
+    /// Switch to a profile when an app has focus: an exe name, an exe's full path, or a folder
+    /// (ending in `\`) for every app in it
     Link(AppArgs),
     /// Remove an app link
     Unlink(AppArgs),
@@ -111,7 +112,7 @@ pub struct IdArg {
 #[derive(Args)]
 pub struct AppArgs {
     pub id: String,
-    /// The app's exe name or path
+    /// The app's exe name (cs2.exe), its full path, or a folder's full path ending in `\`
     pub path: String,
 }
 
