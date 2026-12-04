@@ -1,6 +1,6 @@
 # Project 5: Tray: design
 
-**Date:** 2026-12-04 · **Status:** awaiting the user's approval of this document.
+**Date:** 2026-12-04 · **Status:** approved; built and merged to main (`68d8143`). Open items: `docs/followups.md`.
 
 Decisions the user made are marked **(user)**; everything else is the designer's call, open to correction.
 Prior art: OldProject's tray design (OldProject's `docs/superpowers/specs/2026-12-04-tray-design.md`), which
