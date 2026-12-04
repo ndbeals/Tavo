@@ -9,6 +9,8 @@
 
 mod args;
 mod battery_log;
+#[allow(dead_code, unused_imports, reason = "Task 9 wires it to the devices")]
+mod buttons;
 mod config;
 mod config_edit;
 #[cfg(windows)]
