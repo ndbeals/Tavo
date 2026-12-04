@@ -6,12 +6,14 @@ use std::time::Duration;
 
 use tavo_core::config::{KeyCombo, MacroDef, Step, modifier_usages};
 use tokio::sync::watch;
-use tokio::time::sleep;
+use tokio::time::{Instant, sleep, sleep_until};
 
 use crate::input::{Input, Typer};
 
 /// How long a `tap` holds its key down.
 const TAP: Duration = Duration::from_millis(20);
+/// The shortest time one pass of a repeating macro takes.
+const MIN_PASS: Duration = Duration::from_millis(10);
 
 /// What is held down on one mouse, by owner: a pressed binding or a running macro. A released owner
 /// can't send anymore, so a task stopped between two steps can't press a key again.
@@ -35,7 +37,8 @@ impl HeldSet {
             return;
         }
         match release_of(&input) {
-            Some(up) => self.down.push((owner, up)),
+            Some(up) if !self.down.contains(&(owner, up.clone())) => self.down.push((owner, up)),
+            Some(_) => {}
             None => self.down.retain(|(o, up)| (*o, up) != (owner, &input)),
         }
         typer.send(input);
@@ -124,13 +127,13 @@ pub(super) async fn run(
     match def {
         MacroDef::Once { steps } => run_steps(&steps, out).await,
         MacroDef::WhileHeld { steps } => loop {
-            run_steps(&steps, out).await;
+            repeat_pass(&steps, out).await;
             if !*held.borrow() {
                 break;
             }
         },
         MacroDef::Toggle { steps } => loop {
-            run_steps(&steps, out).await;
+            repeat_pass(&steps, out).await;
         },
         MacroDef::Sequence {
             press,
@@ -141,12 +144,22 @@ pub(super) async fn run(
             tokio::select! {
                 biased;
                 _ = held.wait_for(|held| !held) => {}
-                () = async { loop { run_steps(&hold_steps, hold).await } } => {}
+                () = async { loop { repeat_pass(&hold_steps, hold).await } } => {}
             }
             hold.release();
             run_steps(&release, out).await;
         }
     }
+}
+
+/// One pass of a repeating macro.
+async fn repeat_pass(steps: &[Step], out: &Holder) {
+    let start = Instant::now();
+    run_steps(steps, out).await;
+    // Safety bound: a pass without waits would otherwise flood the typer and pin a worker.
+    sleep_until(start + MIN_PASS).await;
+    // A pass that already took MIN_PASS may never have yielded; it must, to stay abortable.
+    tokio::task::yield_now().await;
 }
 
 async fn run_steps(steps: &[Step], out: &Holder) {
@@ -179,6 +192,4 @@ async fn run_steps(steps: &[Step], out: &Holder) {
             }
         }
     }
-    // A pass without waits must still reach an await, so a repeating macro can be aborted.
-    tokio::task::yield_now().await;
 }
