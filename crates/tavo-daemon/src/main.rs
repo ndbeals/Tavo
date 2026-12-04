@@ -115,6 +115,9 @@ fn main() -> ExitCode {
         custom = config_dir.custom,
         "config folder"
     );
+    if !tavo_ipc::is_elevated() {
+        tracing::warn!("not running as administrator: typing won't reach apps running as admin");
+    }
     let store_paths = StorePaths {
         config: config_dir,
         backups: paths.backup_dir.clone(),

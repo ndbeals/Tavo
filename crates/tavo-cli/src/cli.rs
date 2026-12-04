@@ -191,6 +191,14 @@ pub enum DaemonCommand {
     Stop,
     /// Show whether the daemon is running
     Status,
+    /// Start the daemon at login, as administrator (on or off)
+    Autostart(AutostartArgs),
+}
+
+#[derive(Args)]
+pub struct AutostartArgs {
+    /// on or off
+    pub state: String,
 }
 
 #[cfg(test)]
@@ -257,6 +265,7 @@ mod tests {
             DebugCommand::Bind(Bind { button: 4, .. })
         ));
         assert!(parse(&["tavo", "daemon", "status"]).is_ok());
+        assert!(parse(&["tavo", "daemon", "autostart", "on"]).is_ok());
         assert!(matches!(
             parse(&["tavo", "onboard", "2"]).unwrap().command,
             Commands::Onboard(ProfileArgs { sector: Some(2) })

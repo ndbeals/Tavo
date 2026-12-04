@@ -56,6 +56,7 @@ impl TavoApiServer for DaemonRpc {
             protocol_version: PROTOCOL_VERSION.to_owned(),
             pid: std::process::id(),
             uptime_secs: self.started.elapsed().as_secs(),
+            elevated: tavo_ipc::is_elevated(),
         })
     }
 

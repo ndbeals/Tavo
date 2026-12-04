@@ -9,18 +9,23 @@
 use std::ffi::OsString;
 use std::io;
 use std::os::windows::ffi::OsStringExt;
+use std::os::windows::ffi::OsStrExt;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
 use windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE, HLOCAL, LocalFree};
 use windows::Win32::Security::Authorization::ConvertSidToStringSidW;
-use windows::Win32::Security::{GetTokenInformation, TOKEN_QUERY, TOKEN_USER, TokenUser};
-use windows::Win32::System::Threading::{
-    GetCurrentProcess, GetProcessTimes, OpenProcess, OpenProcessToken, PROCESS_NAME_WIN32,
-    PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE, QueryFullProcessImageNameW,
-    TerminateProcess,
+use windows::Win32::Security::{
+    GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TOKEN_USER, TokenElevation, TokenUser,
 };
-use windows::core::PWSTR;
+use windows::Win32::System::Threading::{
+    GetCurrentProcess, GetExitCodeProcess, GetProcessTimes, INFINITE, OpenProcess,
+    OpenProcessToken, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
+    QueryFullProcessImageNameW, TerminateProcess, WaitForSingleObject,
+};
+use windows::Win32::UI::Shell::{SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW};
+use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
+use windows::core::{PCWSTR, PWSTR, w};
 
 /// An owned kernel handle, closed on drop.
 struct OwnedHandle(HANDLE);
@@ -77,6 +82,70 @@ pub(crate) fn current_user_sid() -> io::Result<String> {
     // after this.
     let _ = unsafe { LocalFree(Some(HLOCAL(text.0.cast()))) };
     sid.map_err(io::Error::other)
+}
+
+/// Whether this process runs with an elevated (administrator) token.
+pub fn is_elevated() -> bool {
+    let mut token = HANDLE::default();
+    // SAFETY: as in current_user_sid: the pseudo-handle needs no closing, `token` is a live local.
+    if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) }.is_err() {
+        return false;
+    }
+    let token = OwnedHandle(token);
+    let mut elevation = TOKEN_ELEVATION::default();
+    let mut len = 0u32;
+    // SAFETY: `elevation` is a live writable TOKEN_ELEVATION and the size passed is its size.
+    let ok = unsafe {
+        GetTokenInformation(
+            token.0,
+            TokenElevation,
+            Some((&mut elevation as *mut TOKEN_ELEVATION).cast()),
+            size_of::<TOKEN_ELEVATION>() as u32,
+            &mut len,
+        )
+    };
+    ok.is_ok() && elevation.TokenIsElevated != 0
+}
+
+/// Runs `program args` hidden with the `runas` verb (a UAC prompt unless already elevated),
+/// waits for it and returns its exit code. A declined prompt is `PermissionDenied`.
+pub fn run_elevated(program: &str, args: &[String]) -> io::Result<i32> {
+    let wide = |s: &str| -> Vec<u16> { std::ffi::OsStr::new(s).encode_wide().chain([0]).collect() };
+    // Each argument quoted, with embedded quotes escaped.
+    let params = args
+        .iter()
+        .map(|a| format!("\"{}\"", a.replace('"', "\\\"")))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let (file, params) = (wide(program), wide(&params));
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOCLOSEPROCESS,
+        lpVerb: w!("runas"),
+        lpFile: PCWSTR(file.as_ptr()),
+        lpParameters: PCWSTR(params.as_ptr()),
+        nShow: SW_HIDE.0,
+        ..Default::default()
+    };
+    // SAFETY: `info` is fully initialised with cbSize set; `file` and `params` are NUL-terminated
+    // and outlive the call.
+    if unsafe { ShellExecuteExW(&raw mut info) }.is_err() {
+        let e = io::Error::last_os_error();
+        // ERROR_CANCELLED: the user declined the UAC prompt.
+        return Err(if e.raw_os_error() == Some(1223) {
+            io::Error::new(io::ErrorKind::PermissionDenied, "permission was declined")
+        } else {
+            e
+        });
+    }
+    let process = OwnedHandle(info.hProcess);
+    let mut code = 0u32;
+    // SAFETY: SEE_MASK_NOCLOSEPROCESS made `hProcess` a valid handle we own; `code` is a live local.
+    unsafe {
+        WaitForSingleObject(process.0, INFINITE);
+        GetExitCodeProcess(process.0, &mut code)?;
+    }
+    Ok(code as i32)
 }
 
 /// A process opened by pid. Holding it pins the process object, so the pid cannot be reused
