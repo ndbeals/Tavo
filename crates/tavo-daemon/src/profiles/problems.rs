@@ -8,6 +8,7 @@ use tavo_config::{KeyPath, Seg, locate};
 use tavo_core::config::ProfileProblem;
 use tavo_ipc::{ConfigDiagnostic, ConfigSeverity, ConfigStatus, Event};
 use tokio::sync::broadcast::{self, error::RecvError};
+use tracing::warn;
 
 use super::ProfileEngine;
 use crate::config::{Config, ConfigStore, FileKey};
@@ -19,9 +20,17 @@ pub async fn config_problems(store: &ConfigStore, engine: &ProfileEngine) -> Con
     let status = store.status().borrow().clone();
     let config = store.config().borrow().clone();
     let problems = engine.problems();
-    tokio::task::spawn_blocking(move || add_problems(status, &config, problems))
-        .await
-        .expect("locating problems doesn't panic")
+    let fallback = status.clone();
+    let located =
+        tokio::task::spawn_blocking(move || add_problems(status, &config, problems)).await;
+    located.unwrap_or_else(|e| {
+        // No payload: it could hold the contents of a file.
+        warn!(
+            panicked = e.is_panic(),
+            "couldn't locate the profiles' problems; showing the files' own"
+        );
+        fallback
+    })
 }
 
 /// Sends [`Event::ConfigProblems`] each time [`config_problems`] changes: after the files or the
@@ -68,6 +77,9 @@ fn add_problems(
     config: &Config,
     problems: Vec<ProfileProblem>,
 ) -> ConfigStatus {
+    // shortcut: reads each file from disk, so just after a hand edit it can locate against newer
+    // text than the core holds (the next status change fixes it); ask the core for its text if
+    // that shows.
     let dir = Path::new(&status.config_dir).to_path_buf();
     for problem in problems {
         let (file, path, message) = describe(&problem, config);
