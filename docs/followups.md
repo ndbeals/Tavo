@@ -9,17 +9,7 @@ projects 3 and 4 **(user, option A)**, so two parts are switched off until those
 
 ### When project 3 lands (daemon runs as admin)
 
-1. **Turn on elevation for the tray start.** `crates/tavo-daemon/src/main.rs` passes `false` to
-   `tray::start_tray` (see the `shortcut:` comment there). Pass `is_elevated()` instead.
-2. **Check first, by hand:** run `explorer.exe <path to tavo-tray.exe>` from an elevated process while no shell is
-   running yet, and make sure it doesn't start a second Explorer shell. The daemon retries this 12 times at sign-in. If
-   it can start a shell, wait for the shell to be up first (a `Shell_TrayWnd` window, or `explorer.exe` running in the
-   session) before each try. (Final review, Important finding.)
-3. **Ignore `TAVO_TRAY_PATH` in an elevated daemon.** On the direct-start path (non-default instance with `--tray`),
-   an admin daemon would run whatever that user-writable variable names, as admin. (Final review recommendation.)
-4. **The tray reaching an admin daemon's pipe** depends on project 3's check that a normal process can connect (the
-   pipe's integrity label). Test it with the tray, not only the CLI.
-5. Project 3's plan doesn't mention any of this: the project 3 worktrees work from their own copy of it.
+Project 3's plan doesn't mention any of this: the project 3 worktrees work from their own copy of it.
 
 **Merging main into a project 3 branch** (merge, don't rebase). Expect conflicts in
 `crates/tavo-ipc/src/lifecycle.rs`, where the tray changed:
@@ -53,6 +43,11 @@ With G HUB closed, and only with the user's OK to run the default instance (it o
 - [ ] At sign-in with Start with Windows on, the icon appears.
 - [ ] Task Manager → Details → Elevated column: `tavod.exe` yes, `tavo-tray.exe` and the window it opens no (needs
       project 3).
+- [ ] At sign-in, the elevated scheduled-task daemon's tray start (`explorer.exe <path to tavo-tray.exe>`, retried
+      12 times) doesn't start a second Explorer shell while none is up yet. If it can, wait for the shell
+      (`Shell_TrayWnd`, or `explorer.exe` in the session) before each try. Check before the elevated tray start
+      ships to main.
+- [ ] A normal-user `tavo-tray` and `tavo` CLI can connect to the admin daemon's pipe (the pipe's integrity label).
 - [ ] Left-click opens the window; a second left-click brings it to the front (needs project 4).
 - [ ] Quit tavo removes the icon, and the mouse is back on its onboard profile.
 - [ ] `tavo daemon stop` removes the icon; so does killing `tavod.exe` in Task Manager.
