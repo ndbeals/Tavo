@@ -201,7 +201,6 @@ async fn run(
         events.clone(),
     ));
     tokio::spawn(forward_buttons(events.subscribe(), buttons.clone()));
-    tokio::spawn(log_profile_actions(profile_rx));
     let engine = Arc::new(ProfileEngine::start(
         store.config(),
         focus.watch(),
@@ -209,6 +208,7 @@ async fn run(
         events.clone(),
         buttons,
     ));
+    tokio::spawn(run_profile_actions(profile_rx, engine.clone()));
     tokio::spawn(profiles::announce(
         store.clone(),
         engine.clone(),
@@ -271,12 +271,13 @@ async fn forward_buttons(mut events: broadcast::Receiver<Event>, buttons: Arc<Bu
     }
 }
 
-/// shortcut: profile buttons are only logged; Task 10 hands them to the profile engine.
-async fn log_profile_actions(
+/// Hands each profile button to the profile engine.
+async fn run_profile_actions(
     mut actions: mpsc::UnboundedReceiver<tavo_core::config::ProfileAction>,
+    engine: Arc<ProfileEngine>,
 ) {
     while let Some(action) = actions.recv().await {
-        info!(?action, "profile button (not handled yet)");
+        engine.profile_action(action);
     }
 }
 

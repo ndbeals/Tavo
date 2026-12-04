@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use jsonrpsee::core::RpcResult;
 use tavo_core::config::{
-    ActiveProfile, MacroDef, ProfileId, ProfileProblem, Resolved, ResolvedMouse, button_number,
+    ActiveProfile, MacroDef, ProfileAction, ProfileId, ProfileProblem, Resolved, ResolvedMouse, button_number,
     model_key, resolve, slot_problems, zone_key,
 };
 use tavo_core::{DeviceId, DeviceInfo, OnboardProfile};
@@ -21,7 +21,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::{info, warn};
 
 use super::{
-    Applied, Switcher, Target, Write, duplicate_links, effective, fallback_action, host_bindings,
+    Applied, Switcher, Target, Write, duplicate_links, linked, effective, fallback_action, host_bindings,
     plan_writes, remap, zones,
 };
 use crate::buttons::{Bindings, ButtonEngine, DpiSink, DpiStages};
@@ -38,8 +38,19 @@ const REMAP_MAX: usize = 16;
 struct Shared {
     switcher: Switcher,
     active: ActiveProfile,
+    /// The profile active before `active`, for the Previous button; runtime only.
+    previous: Option<ProfileId>,
     /// Each connected mouse's model key and slot-1 profile, for [`ProfileEngine::problems`].
     slot1: Vec<(DeviceId, String, OnboardProfile)>,
+}
+
+impl Shared {
+    fn set_active(&mut self, a: ActiveProfile) {
+        if a.id != self.active.id {
+            self.previous = Some(self.active.id.clone());
+        }
+        self.active = a;
+    }
 }
 
 pub struct ProfileEngine {
@@ -72,6 +83,7 @@ impl ProfileEngine {
         let shared = Arc::new(Mutex::new(Shared {
             switcher,
             active,
+            previous: None,
             slot1: Vec::new(),
         }));
         let picked = Arc::new(Notify::new());
@@ -125,11 +137,37 @@ impl ProfileEngine {
         let active = {
             let mut s = self.shared.lock().unwrap();
             s.switcher.pick(id);
-            s.active = (s.switcher).choose(&config.settings, &config.profiles, focus.as_deref());
+            let chosen = (s.switcher).choose(&config.settings, &config.profiles, focus.as_deref());
+            s.set_active(chosen);
             s.active.clone()
         };
         self.picked.notify_one();
         Ok(active)
+    }
+
+    /// A profile button: each is a manual pick.
+    pub fn profile_action(&self, a: ProfileAction) {
+        let config = self.config.borrow().clone();
+        let (current, previous) = {
+            let s = self.shared.lock().unwrap();
+            (s.active.id.clone(), s.previous.clone())
+        };
+        let target = match a {
+            ProfileAction::Select(id) => Some(id),
+            ProfileAction::Previous => previous,
+            ProfileAction::Cycle => {
+                let focus = self.focus.borrow().clone();
+                let mut ring = focus.map_or_else(Vec::new, |f| linked(&config.profiles, &f));
+                let default = ProfileId::default_id();
+                ring.retain(|i| *i != default);
+                ring.push(default);
+                let next = ring.iter().position(|i| *i == current).map_or(0, |i| i + 1);
+                Some(ring[next % ring.len()].clone())
+            }
+        };
+        if let Some(Err(e)) = target.map(|id| self.pick(id)) {
+            warn!(error = %e, "profile button");
+        }
     }
 
     pub fn active(&self) -> ActiveProfile {
@@ -384,7 +422,8 @@ impl Runner {
         let focus = self.focus.borrow_and_update().clone();
         let active = {
             let mut s = self.shared.lock().unwrap();
-            s.active = (s.switcher).choose(&config.settings, &config.profiles, focus.as_deref());
+            let chosen = (s.switcher).choose(&config.settings, &config.profiles, focus.as_deref());
+            s.set_active(chosen);
             s.active.clone()
         };
         if self.announced.as_ref() != Some(&active) {
