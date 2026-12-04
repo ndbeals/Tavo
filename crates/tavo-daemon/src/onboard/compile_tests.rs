@@ -70,18 +70,55 @@ fn not_onboard(c: &Compiled) -> Vec<&str> {
         .collect()
 }
 
+/// Bindings to firmware macros (sector 1's G9 in both areas) point at sectors saves rewrite.
+fn firmware_macros(c: &Compiled) -> Vec<&str> {
+    c.problems
+        .iter()
+        .filter_map(|p| match p {
+            ProfileProblem::FirmwareMacroButton { button, .. } => Some(button.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
 #[test]
 fn nothing_set_keeps_base() {
     let base = hex(SECTOR1);
     let c = run(&resolved(ResolvedMouse::default(), Vec::new()));
     let p = &c.image.profile;
     assert_eq!(p.len(), base.len());
-    assert_eq!(p[..160], base[..160]);
+    assert_eq!(p[..64], base[..64]);
+    assert_eq!(p[68..128], base[68..128]);
+    assert_eq!(p[132..160], base[132..160]);
     assert_eq!(p[208..253], base[208..253]);
     assert!(crc_ok(p));
     assert_eq!(c.image.slot, 1);
     assert!(c.image.macros.is_empty());
-    assert!(c.problems.is_empty(), "{:?}", c.problems);
+    assert_eq!(firmware_macros(&c), ["g9"]);
+    assert_eq!(c.problems.len(), 1, "{:?}", c.problems);
+}
+
+#[test]
+fn base_macro_buttons_are_disabled() {
+    let mut base = hex(SECTOR1);
+    base[56..60].copy_from_slice(&[0x00, 0x07, 0x00, 0x00]);
+    base[124..128].copy_from_slice(&[0x10, 0x07, 0x00, 0x00]);
+    let c = compile(
+        &resolved(ResolvedMouse::default(), Vec::new()),
+        G502,
+        2,
+        "T",
+        &base,
+        &[7, 12],
+    )
+    .unwrap();
+    let p = &c.image.profile;
+    assert_eq!(p[56..60], [0xFF; 4]);
+    assert_eq!(p[64..68], [0xFF; 4]);
+    assert_eq!(p[120..124], [0x90, 0x05, 0x00, 0x00]);
+    assert_eq!(p[124..128], [0xFF; 4]);
+    assert_eq!(p[128..132], [0xFF; 4]);
+    assert_eq!(firmware_macros(&c), ["g7", "g9", "g8"]);
 }
 
 #[test]
@@ -125,7 +162,8 @@ fn fields_land_where_the_layout_says() {
     // G-Shift's G6 is the normal set's.
     assert_eq!(p[116..120], [0x80, 0x02, 0x00, 0x6B]);
     assert!(crc_ok(p));
-    assert!(c.problems.is_empty(), "{:?}", c.problems);
+    assert_eq!(firmware_macros(&c), ["g9"]);
+    assert_eq!(c.problems.len(), 1, "{:?}", c.problems);
 }
 
 #[test]
