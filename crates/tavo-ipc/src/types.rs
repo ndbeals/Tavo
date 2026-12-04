@@ -1,13 +1,15 @@
 //! Wire types for the daemon IPC.
 
 use jsonrpsee::types::ErrorObjectOwned;
-use tavo_core::config::{ActiveProfile, AppSettings, ProfileId};
+use std::collections::BTreeMap;
+
+use tavo_core::config::{ActiveProfile, AppSettings, ProfileId, Resolved, Route};
 use tavo_core::{Battery, DeviceId, DeviceInfo, OnboardProfile, ProfileSlot};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// Protocol version spoken by this build, `major.minor.patch`.
-pub const PROTOCOL_VERSION: &str = "0.1.0";
+pub const PROTOCOL_VERSION: &str = "0.2.0";
 
 /// Whether a daemon speaking protocol `daemon` is compatible with this build: same major, and
 /// when the major is 0 also the same minor (semver 0.x convention). Unparseable versions are
@@ -57,6 +59,52 @@ pub struct ProfileSummary {
     pub apps: Vec<String>,
     /// Whether its apps switch to it.
     pub auto_switch: bool,
+    /// Its on-board slot (`default` is slot 1) and whether the mouse holds what it would save;
+    /// `None` for a host-mode profile.
+    pub onboard: Option<OnboardStatus>,
+}
+
+/// A profile's on-board slot and how what the mouse holds there compares with the profile.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct OnboardStatus {
+    /// The slot, 1 to 5.
+    pub slot: u8,
+    /// Whether the slot holds what `profile.save` would write now.
+    pub state: OnboardState,
+}
+
+/// How a slot on the mouse compares with the profile saved to it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum OnboardState {
+    /// The slot holds what saving the profile would write.
+    Saved,
+    /// The slot holds something else: save the profile to update it.
+    OutOfDate,
+    /// No connected mouse with on-board profiles could be read, or the profile can't be compiled.
+    Unknown,
+}
+
+/// The reply to `profile.get`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ProfileReply {
+    /// The profile's settings merged over its parents, each with the profile it came from.
+    pub resolved: Resolved,
+    /// How each set button runs, by mouse model key, then button name (`g4`).
+    pub routes: BTreeMap<String, BTreeMap<String, Route>>,
+    /// Its on-board slot and state; `None` for a host-mode profile.
+    pub onboard: Option<OnboardStatus>,
+}
+
+/// The reply to `profile.save`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SaveReply {
+    /// The flash sectors written, in order (0 is the profile directory).
+    pub sectors: Vec<u16>,
+    /// A backup file of each sector's old contents, in the same order.
+    pub backups: Vec<String>,
+    /// What didn't go to the mouse as set, in plain words.
+    pub warnings: Vec<String>,
 }
 
 /// The reply to `profiles.list`.
@@ -78,7 +126,8 @@ pub enum Topic {
     Devices,
     /// Battery readings.
     Battery,
-    /// Button presses (needs `device.spy` on), and macros starting and stopping.
+    /// Button presses (reported whenever the daemon has the mouse), and macros starting and
+    /// stopping.
     Buttons,
     /// The active profile and the config's problems.
     Profiles,
@@ -350,10 +399,31 @@ mod tests {
     }
 
     #[test]
+    fn reply_json_shapes() {
+        let status = OnboardStatus {
+            slot: 3,
+            state: OnboardState::OutOfDate,
+        };
+        assert_eq!(
+            serde_json::to_value(status).unwrap(),
+            json!({"slot": 3, "state": "out_of_date"})
+        );
+        let save = SaveReply {
+            sectors: vec![7, 3, 0],
+            backups: vec!["b".into()],
+            warnings: vec![],
+        };
+        assert_eq!(
+            serde_json::to_value(save).unwrap(),
+            json!({"sectors": [7, 3, 0], "backups": ["b"], "warnings": []})
+        );
+    }
+
+    #[test]
     fn protocol_compatibility() {
-        assert!(protocol_compatible("0.1.0"));
-        assert!(protocol_compatible("0.1.3"));
-        assert!(!protocol_compatible("0.2.0"));
+        assert!(protocol_compatible("0.2.0"));
+        assert!(protocol_compatible("0.2.3"));
+        assert!(!protocol_compatible("0.1.0"));
         assert!(!protocol_compatible("1.1.0"));
         assert!(!protocol_compatible("garbage"));
     }

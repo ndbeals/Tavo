@@ -2,12 +2,12 @@
 
 use crate::{
     ConfigStatus, DaemonInfo, DevicesReply, ErrorCode, Event, Instance, TavoApiServer,
-    OnboardReply, ProfilesReply, Topic, openrpc_document, transport,
+    OnboardReply, ProfileReply, ProfilesReply, SaveReply, Topic, openrpc_document, transport,
 };
 use interprocess::local_socket::tokio::{Stream, prelude::*};
 use jsonrpsee::core::{RpcResult, SubscriptionResult};
 use jsonrpsee::{PendingSubscriptionSink, RpcModule};
-use tavo_core::config::{ActiveProfile, Edit, ProfileId, Resolved};
+use tavo_core::config::{ActiveProfile, Edit, ProfileId};
 use tavo_core::{Battery, DeviceId, Lighting, Mode};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -139,7 +139,11 @@ impl TavoApiServer for StubServer {
         Err(ErrorCode::NotAvailable.error("stub"))
     }
 
-    async fn profile_get(&self, _id: ProfileId) -> RpcResult<Resolved> {
+    async fn profile_get(&self, _id: ProfileId) -> RpcResult<ProfileReply> {
+        Err(ErrorCode::NotAvailable.error("stub"))
+    }
+
+    async fn profile_save(&self, _id: ProfileId) -> RpcResult<SaveReply> {
         Err(ErrorCode::NotAvailable.error("stub"))
     }
 

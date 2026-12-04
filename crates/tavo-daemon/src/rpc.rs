@@ -1,5 +1,6 @@
 //! The daemon's JSON-RPC API over the device manager.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -7,19 +8,21 @@ use jsonrpsee::core::server::TrySendError;
 use jsonrpsee::core::{RpcResult, SubscriptionError, SubscriptionResult};
 use jsonrpsee::types::ErrorObjectOwned;
 use jsonrpsee::{Extensions, PendingSubscriptionSink, RpcModule};
-use tavo_core::config::{ActiveProfile, Edit, ProfileId, Resolved, resolve};
+use tavo_core::config::{ActiveProfile, Edit, ProfileId, resolve};
 use tavo_core::{Battery, DeviceId, Lighting, Mode};
 use tavo_hidpp::HidppError;
 use tavo_ipc::{
     ConfigStatus, DaemonInfo, DevicesReply, ErrorCode, Event, TavoApiServer, OnboardReply,
-    PROTOCOL_VERSION, ProfileSummary, ProfilesReply, Topic, openrpc_document,
+    OnboardState, OnboardStatus, PROTOCOL_VERSION, ProfileReply, ProfileSummary, ProfilesReply,
+    SaveReply, Topic, openrpc_document,
 };
 use tokio::sync::broadcast::error::RecvError;
 use tokio_util::sync::CancellationToken;
 
-use crate::config::{ConfigStore, EditError, StoreError};
+use crate::config::{Config, ConfigStore, EditError, StoreError};
 use crate::config_edit::apply_edit;
 use crate::devices::DeviceManager;
+use crate::onboard::{onboard_slots, save};
 use crate::profiles::{ProfileEngine, config_problems};
 
 /// Serves the IPC API; `shutdown` is cancelled by `daemon.shutdown`.
@@ -172,6 +175,7 @@ impl TavoApiServer for DaemonRpc {
 
     async fn profiles_list(&self) -> RpcResult<ProfilesReply> {
         let config = self.store.config().borrow().clone();
+        let onboard = onboard(&config, &self.engine.onboard_status());
         let profiles = (config.profiles.iter())
             .map(|(id, p)| ProfileSummary {
                 id: id.clone(),
@@ -179,6 +183,7 @@ impl TavoApiServer for DaemonRpc {
                 parent: p.parent.clone(),
                 apps: p.apps.clone(),
                 auto_switch: p.auto_switch,
+                onboard: onboard.get(id).copied(),
             })
             .collect();
         Ok(ProfilesReply {
@@ -188,13 +193,22 @@ impl TavoApiServer for DaemonRpc {
         })
     }
 
-    async fn profile_get(&self, id: ProfileId) -> RpcResult<Resolved> {
+    async fn profile_get(&self, id: ProfileId) -> RpcResult<ProfileReply> {
         let config = self.store.config().borrow().clone();
         if !config.profiles.contains_key(&id) {
             return Err(ErrorCode::Refused.error(format!("no profile {id}")));
         }
         let lock = config.settings.lighting_lock.as_ref();
-        Ok(resolve(&config.profiles, &id, lock))
+        let resolved = resolve(&config.profiles, &id, lock);
+        Ok(ProfileReply {
+            routes: self.engine.routes(&resolved),
+            onboard: onboard(&config, &self.engine.onboard_status()).remove(&id),
+            resolved,
+        })
+    }
+
+    async fn profile_save(&self, id: ProfileId) -> RpcResult<SaveReply> {
+        save(&self.devices, &self.engine, &id).await
     }
 
     async fn profile_use(&self, id: ProfileId) -> RpcResult<ActiveProfile> {
@@ -269,6 +283,19 @@ impl TavoApiServer for DaemonRpc {
             }
         }
     }
+}
+
+/// Each on-board profile's slot, with its state from `status` (unknown when it isn't there).
+fn onboard(
+    config: &Config,
+    status: &BTreeMap<ProfileId, OnboardState>,
+) -> BTreeMap<ProfileId, OnboardStatus> {
+    (onboard_slots(config).into_iter())
+        .map(|(id, slot)| {
+            let state = status.get(&id).copied().unwrap_or(OnboardState::Unknown);
+            (id, OnboardStatus { slot, state })
+        })
+        .collect()
 }
 
 /// A change that doesn't make sense, or a file that can't be changed now, is refused; anything
@@ -455,7 +482,7 @@ mod tests {
         );
         let response = request(&rig.module, "profile.get", json!(["default"])).await;
         assert_eq!(
-            response["result"]["chain"],
+            response["result"]["resolved"]["chain"],
             json!(["default"]),
             "{response}"
         );
@@ -530,6 +557,73 @@ mod tests {
         assert_eq!(
             serde_json::from_value::<ConfigStatus>(response["result"].clone()).unwrap(),
             status
+        );
+        rig.store.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn save_refuses_a_host_profile() {
+        let rig = profiles_rig().await;
+        let create = json!([{"type": "create_profile", "id": "fps", "name": null, "parent": null}]);
+        let response = request(&rig.module, "config.edit", create).await;
+        assert_eq!(response["result"], Value::Null, "{response}");
+        rig.store.published().await;
+        let response = request(&rig.module, "profile.save", json!(["fps"])).await;
+        assert_eq!(response["error"]["code"], -32005, "{response}");
+        let message = response["error"]["message"].as_str().unwrap();
+        assert!(message.contains("host-mode profile"), "{response}");
+        rig.store.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn save_without_a_mouse_is_refused() {
+        let rig = profiles_rig().await;
+        let response = request(&rig.module, "profile.save", json!(["default"])).await;
+        assert_eq!(response["error"]["code"], -32005, "{response}");
+        assert_eq!(
+            response["error"]["message"],
+            "no connected mouse has on-board profiles"
+        );
+        rig.store.shutdown().await;
+    }
+
+    /// With no mouse connected, a host-mode profile's mouse buttons are native (the remap table is
+    /// taken to be full length) and the rest software; `default` is slot 1, its state unknown.
+    #[tokio::test]
+    async fn profile_get_has_routes() {
+        let rig = profiles_rig().await;
+        let file = rig
+            ._dir
+            .path()
+            .join("config")
+            .join("profiles")
+            .join("default.toml");
+        let text = "version = 1\nname = \"Default\"\n[mice.g502-lightspeed.buttons]\ng1 = { mouse = \"left\" }\ng4 = { key = \"ctrl+c\" }\n";
+        std::fs::write(&file, text).unwrap();
+        let mut config = rig.store.config();
+        let edited = config.wait_for(|c| {
+            c.profiles
+                .get(&ProfileId::default_id())
+                .is_some_and(|p| !p.mice.is_empty())
+        });
+        tokio::time::timeout(Duration::from_secs(10), edited)
+            .await
+            .unwrap()
+            .unwrap();
+
+        let response = request(&rig.module, "profile.get", json!(["default"])).await;
+        let reply = &response["result"];
+        assert_eq!(reply["resolved"]["chain"], json!(["default"]), "{response}");
+        assert_eq!(
+            reply["routes"],
+            json!({"g502-lightspeed": {"g1": "native", "g4": "software"}}),
+            "{response}"
+        );
+        assert_eq!(reply["onboard"], json!({"slot": 1, "state": "unknown"}));
+        let response = request(&rig.module, "profiles.list", json!([])).await;
+        assert_eq!(
+            response["result"]["profiles"][0]["onboard"],
+            json!({"slot": 1, "state": "unknown"})
         );
         rig.store.shutdown().await;
     }

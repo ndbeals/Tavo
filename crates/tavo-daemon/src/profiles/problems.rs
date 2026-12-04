@@ -107,6 +107,11 @@ fn add_problems(
     status
 }
 
+/// What's wrong, in plain words, as `config.problems` says it.
+pub fn problem_message(problem: &ProfileProblem, config: &Config) -> String {
+    describe(problem, config).2
+}
+
 /// The file a problem is about, where in it, and what's wrong.
 fn describe(problem: &ProfileProblem, config: &Config) -> (Option<FileKey>, KeyPath, String) {
     let key = |parts: &[&str]| KeyPath(parts.iter().map(|k| Seg::Key(k.to_string())).collect());

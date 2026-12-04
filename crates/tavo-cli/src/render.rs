@@ -2,14 +2,15 @@
 
 use tavo_core::Lighting;
 use tavo_core::config::{
-    ActiveProfile, ActiveReason, ProfileId, ProfileProblem, Resolved, action_text,
+    ActiveProfile, ActiveReason, ProfileId, ProfileProblem, Route, action_text,
 };
 use tavo_core::{
     Battery, Binding, Capabilities, ChargeStatus, DeviceId, DeviceInfo, LightingEffect, Link,
     OnboardProfile, ProfileSlot, ZoneLocation,
 };
 use tavo_ipc::{
-    ConfigSeverity, ConfigStatus, DevicesReply, ErrorCode, ProfileSummary, ProfilesReply,
+    ConfigSeverity, ConfigStatus, DevicesReply, ErrorCode, OnboardState, ProfileReply,
+    ProfileSummary, ProfilesReply, SaveReply,
 };
 use std::collections::BTreeSet;
 
@@ -328,8 +329,15 @@ fn write_subtree<'a>(
     } else {
         format!("  [{}]", p.apps.join(", "))
     };
+    let slot = match p.onboard {
+        Some(s) if s.state == OnboardState::OutOfDate => {
+            format!("  [slot {}, out of date]", s.slot)
+        }
+        Some(s) => format!("  [slot {}]", s.slot),
+        None => String::new(),
+    };
     out.push_str(&format!(
-        "{}{marker}{}  {}{apps}\n",
+        "{}{marker}{}  {}{slot}{apps}\n",
         "  ".repeat(depth),
         p.id,
         p.name
@@ -343,25 +351,45 @@ fn write_subtree<'a>(
     }
 }
 
-/// A profile's settings per mouse model. Inherited values end in `(from ID)` (dimmed when `color`);
-/// the ones the daemon doesn't apply yet (every DPI stage but the default one, shift, report rate,
-/// buttons) end in `(not applied yet)`.
-pub fn render_resolved(r: &Resolved, color: bool) -> String {
+/// What `tavo profile save` prints: the sectors written, their backups, then the warnings.
+pub fn render_save(r: &SaveReply) -> String {
+    let sectors: Vec<String> = r.sectors.iter().map(u16::to_string).collect();
+    let mut out = format!("wrote sectors {}\n", sectors.join(", "));
+    for b in &r.backups {
+        out.push_str(&format!("backup: {b}\n"));
+    }
+    for w in &r.warnings {
+        out.push_str(&format!("warning: {w}\n"));
+    }
+    out
+}
+
+/// A profile's settings per mouse model, after its on-board slot if it has one. Inherited values
+/// end in `(from ID)` (dimmed when `color`); buttons end in how they run: `(native)`,
+/// `(software)` or `(not on-board)`.
+pub fn render_resolved(reply: &ProfileReply, color: bool) -> String {
+    let r = &reply.resolved;
     let inherits: Vec<&str> = r.chain.iter().skip(1).map(ProfileId::as_str).collect();
     let mut out = format!(
         "profile {} (inherits: {})\n",
         r.profile,
         inherits.join(" > ")
     );
-    let line = |out: &mut String, text: String, from: &ProfileId, applied: bool| {
+    if let Some(s) = reply.onboard {
+        let state = match s.state {
+            OnboardState::Saved => " (saved on the mouse)",
+            OnboardState::OutOfDate => " (out of date on the mouse)",
+            OnboardState::Unknown => "",
+        };
+        out.push_str(&format!("on-board slot {}{state}\n", s.slot));
+    }
+    let line = |out: &mut String, text: String, from: &ProfileId, tail: &str| {
         let mut s = format!("  {text}");
         let inherited = *from != r.profile;
         if inherited {
             s.push_str(&format!(" (from {from})"));
         }
-        if !applied {
-            s.push_str(" (not applied yet)");
-        }
+        s.push_str(tail);
         if inherited && color {
             s = format!("\x1b[2m{s}\x1b[0m");
         }
@@ -370,47 +398,43 @@ pub fn render_resolved(r: &Resolved, color: bool) -> String {
     };
     for (model, m) in &r.mice {
         out.push_str(&format!("{model}:\n"));
-        let default_stage = m.default_stage.as_ref().map(|s| s.value);
         for (n, s) in &m.stages {
-            line(
-                &mut out,
-                format!("  stage {n}: {}", s.value),
-                &s.from,
-                default_stage == Some(*n),
-            );
+            line(&mut out, format!("  stage {n}: {}", s.value), &s.from, "");
         }
         if let Some(s) = &m.default_stage {
             line(
                 &mut out,
                 format!("  default stage: {}", s.value),
                 &s.from,
-                true,
+                "",
             );
         }
         if let Some(s) = &m.shift {
-            line(&mut out, format!("  shift: {}", s.value), &s.from, false);
+            line(&mut out, format!("  shift: {}", s.value), &s.from, "");
         }
         if let Some(s) = &m.report_rate {
-            line(
-                &mut out,
-                format!("  report rate: {}", s.value),
-                &s.from,
-                false,
-            );
+            line(&mut out, format!("  report rate: {}", s.value), &s.from, "");
         }
         for (zone, s) in &m.lighting {
             let v = match &s.value {
                 Lighting::Off => "off".to_owned(),
                 Lighting::Fixed { rgb } => to_hex(rgb),
             };
-            line(&mut out, format!("  lighting {zone}: {v}"), &s.from, true);
+            line(&mut out, format!("  lighting {zone}: {v}"), &s.from, "");
         }
+        let routes = reply.routes.get(model);
         for (button, s) in &m.buttons {
+            let route = match routes.and_then(|r| r.get(button)) {
+                Some(Route::Native) => " (native)",
+                Some(Route::Software) => " (software)",
+                Some(Route::NotOnboard) => " (not on-board)",
+                None => "",
+            };
             line(
                 &mut out,
                 format!("  button {button}: {}", action_text(&s.value)),
                 &s.from,
-                false,
+                route,
             );
         }
     }
@@ -686,6 +710,7 @@ mod tests {
             parent: parent.map(|p| ProfileId::new(p).unwrap()),
             apps: apps.iter().map(|a| a.to_string()).collect(),
             auto_switch: true,
+            onboard: None,
         }
     }
 
@@ -714,6 +739,33 @@ mod tests {
     }
 
     #[test]
+    fn tree_marks_onboard_slots() {
+        let mut reply = profiles();
+        let status = |slot, state| Some(tavo_ipc::OnboardStatus { slot, state });
+        reply.profiles[1].onboard = status(1, OnboardState::Unknown);
+        reply.profiles[2].onboard = status(3, OnboardState::OutOfDate);
+        let text = render_profile_tree(&reply, None);
+        assert!(text.starts_with("default  DEFAULT  [slot 1]\n"), "{text}");
+        assert!(
+            text.contains("  fps  FPS  [slot 3, out of date]\n"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn save_text() {
+        let reply = SaveReply {
+            sectors: vec![7, 2, 0],
+            backups: vec!["C:/b/7.hex".into()],
+            warnings: vec!["g9 runs a macro".into()],
+        };
+        assert_eq!(
+            render_save(&reply),
+            "wrote sectors 7, 2, 0\nbackup: C:/b/7.hex\nwarning: g9 runs a macro\n"
+        );
+    }
+
+    #[test]
     fn filter_keeps_ancestors() {
         let text = render_profile_tree(&profiles(), Some("CS2.EXE"));
         let ids: Vec<&str> = text
@@ -732,7 +784,7 @@ mod tests {
     }
 
     #[test]
-    fn resolved_marks_inherited_and_unapplied() {
+    fn resolved_marks_inherited_and_routes() {
         let mut m = tavo_core::config::ResolvedMouse::default();
         m.stages.insert(1, sourced(400, "default"));
         m.stages.insert(2, sourced(800, "default"));
@@ -743,7 +795,7 @@ mod tests {
             "g4".to_owned(),
             sourced(tavo_core::config::ButtonAction::Key(copy), "fps"),
         );
-        let r = Resolved {
+        let resolved = tavo_core::config::Resolved {
             profile: ProfileId::new("fps").unwrap(),
             chain: vec![ProfileId::new("fps").unwrap(), ProfileId::default_id()],
             mice: [("g502-lightspeed".to_owned(), m)].into(),
@@ -751,31 +803,45 @@ mod tests {
             onboard: None,
             problems: vec![],
         };
+        let routes = [("g4".to_owned(), Route::Software)].into();
+        let r = ProfileReply {
+            resolved,
+            routes: [("g502-lightspeed".to_owned(), routes)].into(),
+            onboard: None,
+        };
         let plain = render_resolved(&r, false);
+        assert!(plain.contains("stage 1: 400 (from default)\n"), "{plain}");
+        assert!(plain.contains("report rate: 1000\n"), "{plain}");
         assert!(
-            plain.contains("stage 1: 400 (from default) (not applied yet)"),
+            plain.contains("button g4: key = \"ctrl+c\" (software)\n"),
             "{plain}"
         );
-        assert!(
-            plain.contains("stage 2: 800 (from default)\n"),
-            "the default stage is applied: {plain}"
-        );
-        assert!(
-            plain.contains("report rate: 1000 (not applied yet)"),
-            "{plain}"
-        );
-        assert!(plain.contains("button g4: key = \"ctrl+c\""), "{plain}");
+        assert!(!plain.contains("not applied"), "{plain}");
+        assert!(!plain.contains("on-board slot"), "{plain}");
         assert!(!plain.contains('\x1b'));
         assert!(render_resolved(&r, true).contains("\x1b[2m"));
+        let mut onboard = r.clone();
+        onboard.onboard = Some(tavo_ipc::OnboardStatus {
+            slot: 3,
+            state: OnboardState::OutOfDate,
+        });
+        let routes = onboard.routes.get_mut("g502-lightspeed").unwrap();
+        routes.insert("g4".to_owned(), Route::NotOnboard);
+        let text = render_resolved(&onboard, false);
+        assert!(
+            text.contains("\non-board slot 3 (out of date on the mouse)\n"),
+            "{text}"
+        );
+        assert!(text.contains("(not on-board)\n"), "{text}");
         let mut bad = r.clone();
-        bad.problems = vec![ProfileProblem::MissingParent {
+        bad.resolved.problems = vec![ProfileProblem::MissingParent {
             profile: ProfileId::new("cs2").unwrap(),
             parent: ProfileId::new("gone").unwrap(),
         }];
         assert!(
             render_resolved(&bad, false).ends_with("problem: parent 'gone' of cs2 is missing\n")
         );
-        bad.problems = vec![ProfileProblem::MissingMacro {
+        bad.resolved.problems = vec![ProfileProblem::MissingMacro {
             profile: ProfileId::new("cs2").unwrap(),
             mouse: "g502-lightspeed".to_owned(),
             button: "g4".to_owned(),
