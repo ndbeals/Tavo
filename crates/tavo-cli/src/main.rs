@@ -164,10 +164,10 @@ async fn profile(client: &Client, cmd: ProfileCommand) -> Result<()> {
             );
         }
         ProfileCommand::Show(a) => {
-            let resolved = rpc(client.profile_get(profile_id(&a.id)?).await)?;
+            let reply = rpc(client.profile_get(profile_id(&a.id)?).await)?;
             print!(
                 "{}",
-                render::render_resolved(&resolved, std::io::stdout().is_terminal())
+                render::render_resolved(&reply, std::io::stdout().is_terminal())
             );
         }
         ProfileCommand::Use(a) => {
@@ -222,6 +222,10 @@ async fn profile(client: &Client, cmd: ProfileCommand) -> Result<()> {
             };
             rpc(client.config_edit(edit).await)?;
             println!("created {}", a.id);
+        }
+        ProfileCommand::Save(a) => {
+            let reply = rpc(client.profile_save(profile_id(&a.id)?).await)?;
+            print!("{}", render::render_save(&reply));
         }
     }
     Ok(())

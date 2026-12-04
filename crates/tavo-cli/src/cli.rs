@@ -96,6 +96,8 @@ pub enum ProfileCommand {
     Unlink(AppArgs),
     /// Create a profile
     New(NewArgs),
+    /// Save a profile to the mouse's on-board memory (writes flash)
+    Save(IdArg),
 }
 
 #[derive(Args)]
@@ -227,6 +229,21 @@ mod tests {
         };
         assert_eq!(n.parent.as_deref(), Some("default"));
         assert!(parse(&["tavo", "config", "check"]).is_ok());
+    }
+
+    #[test]
+    fn parses_profile_save() {
+        let Commands::Profile(p) = parse(&["tavo", "profile", "save", "game"])
+            .unwrap()
+            .command
+        else {
+            panic!()
+        };
+        let ProfileCommand::Save(a) = p.command else {
+            panic!()
+        };
+        assert_eq!(a.id, "game");
+        assert!(parse(&["tavo", "profile", "save"]).is_err());
     }
 
     #[test]

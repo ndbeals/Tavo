@@ -2,7 +2,7 @@
   "openrpc": "1.4.1",
   "info": {
     "title": "G HUB replacement daemon",
-    "version": "0.1.0"
+    "version": "0.2.0"
   },
   "methods": [
     {
@@ -280,7 +280,7 @@
     },
     {
       "name": "device.spy",
-      "summary": "Turns button reporting on or off. Enabling switches to host mode and starts button events; disabling stops them and restores onboard mode.",
+      "summary": "Kept for older clients: button reporting is always on while the daemon has the mouse, so this accepts either value and changes nothing.",
       "params": [
         {
           "name": "id",
@@ -403,7 +403,7 @@
     },
     {
       "name": "profile.get",
-      "summary": "A profile's settings merged over its parents, each with the profile it came from. Refused for an unknown id.",
+      "summary": "A profile's settings merged over its parents, each with the profile it came from, how each button runs, and its on-board slot and state. Refused for an unknown id.",
       "params": [
         {
           "name": "id",
@@ -416,7 +416,26 @@
       "result": {
         "name": "result",
         "schema": {
-          "$ref": "#/components/schemas/Resolved"
+          "$ref": "#/components/schemas/ProfileReply"
+        }
+      }
+    },
+    {
+      "name": "profile.save",
+      "summary": "Saves `default` (slot 1) or a profile with an on-board slot to the mouse's on-board memory. Writes flash; replies with the sectors written, their backups and the warnings. Refused for a host-mode profile, with no mouse that has on-board profiles, or when the profile has an error. A failure once writing started names the backups.",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/ProfileId"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/SaveReply"
         }
       }
     },
@@ -1360,6 +1379,17 @@
           "auto_switch": {
             "type": "boolean",
             "description": "Whether its apps switch to it."
+          },
+          "onboard": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OnboardStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its on-board slot (`default` is slot 1) and whether the mouse holds what it would save;\n`None` for a host-mode profile."
           }
         },
         "required": [
@@ -1376,6 +1406,51 @@
         "pattern": "^[a-z0-9_-]+$",
         "minLength": 1,
         "maxLength": 64
+      },
+      "OnboardStatus": {
+        "type": "object",
+        "properties": {
+          "slot": {
+            "type": "integer",
+            "format": "uint8",
+            "minimum": 0,
+            "maximum": 255,
+            "description": "The slot, 1 to 5."
+          },
+          "state": {
+            "description": "Whether the slot holds what `profile.save` would write now.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OnboardState"
+              }
+            ]
+          }
+        },
+        "required": [
+          "slot",
+          "state"
+        ],
+        "description": "A profile's on-board slot and how what the mouse holds there compares with the profile."
+      },
+      "OnboardState": {
+        "oneOf": [
+          {
+            "type": "string",
+            "const": "saved",
+            "description": "The slot holds what saving the profile would write."
+          },
+          {
+            "type": "string",
+            "const": "out_of_date",
+            "description": "The slot holds something else: save the profile to update it."
+          },
+          {
+            "type": "string",
+            "const": "unknown",
+            "description": "No connected mouse with on-board profiles could be read, or the profile can't be compiled."
+          }
+        ],
+        "description": "How a slot on the mouse compares with the profile saved to it."
       },
       "ActiveProfile": {
         "type": "object",
@@ -1431,6 +1506,45 @@
             "default": null
           }
         }
+      },
+      "ProfileReply": {
+        "type": "object",
+        "properties": {
+          "resolved": {
+            "description": "The profile's settings merged over its parents, each with the profile it came from.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Resolved"
+              }
+            ]
+          },
+          "routes": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/components/schemas/Route"
+              }
+            },
+            "description": "How each set button runs, by mouse model key, then button name (`g4`)."
+          },
+          "onboard": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OnboardStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its on-board slot and state; `None` for a host-mode profile."
+          }
+        },
+        "required": [
+          "resolved",
+          "routes"
+        ],
+        "description": "The reply to `profile.get`."
       },
       "Resolved": {
         "type": "object",
@@ -2338,6 +2452,50 @@
         ],
         "description": "Something wrong with the profiles. The resolver finds the first three; the daemon the rest."
       },
+      "Route": {
+        "type": "string",
+        "enum": [
+          "native",
+          "software",
+          "not_onboard"
+        ],
+        "description": "How a button's binding runs, as `profile show` reports it."
+      },
+      "SaveReply": {
+        "type": "object",
+        "properties": {
+          "sectors": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "uint16",
+              "minimum": 0,
+              "maximum": 65535
+            },
+            "description": "The flash sectors written, in order (0 is the profile directory)."
+          },
+          "backups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "A backup file of each sector's old contents, in the same order."
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What didn't go to the mouse as set, in plain words."
+          }
+        },
+        "required": [
+          "sectors",
+          "backups",
+          "warnings"
+        ],
+        "description": "The reply to `profile.save`."
+      },
       "Edit": {
         "oneOf": [
           {
@@ -2568,7 +2726,7 @@
           {
             "type": "string",
             "const": "buttons",
-            "description": "Button presses (needs `device.spy` on), and macros starting and stopping."
+            "description": "Button presses (reported whenever the daemon has the mouse), and macros starting and\nstopping."
           },
           {
             "type": "string",

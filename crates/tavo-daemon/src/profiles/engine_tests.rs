@@ -14,7 +14,7 @@ use tavo_hidpp::fixtures::{
     Exchange, MOUSE, SECTOR1, directory, g502_script, hex, profiles_descr, reply, sector_reads,
 };
 use tavo_hidpp::{Connection, frame};
-use tavo_ipc::{Event, Paths};
+use tavo_ipc::{Event, OnboardState, Paths};
 use tokio::sync::{broadcast, mpsc, watch};
 
 use super::*;
@@ -23,6 +23,7 @@ use crate::config::Config;
 use crate::devices::DeviceManager;
 use crate::devices::testing::{FakeOpener, added, g502_opener, id as mouse_id, next};
 use crate::input::{FakeTyper, Input};
+use crate::onboard::image;
 
 const G502: &str = "g502-lightspeed";
 /// The fixture's onboard profile: default stage 5 of 400, 1200, 2400, 2600, 2900.
@@ -600,6 +601,8 @@ async fn connect_takes_host_mode_in_order() {
 #[tokio::test(start_paused = true)]
 async fn onboard_profile_switches_slot_and_mode() {
     let mut script = host_script();
+    // slot 3, read for its on-board status
+    script.extend(sector_reads(3, &hex(SECTOR1)));
     script.extend([
         reply(0x0A, 2, &[], &[]),
         reply(0x09, 3, &[0, 3], &[]),
@@ -806,4 +809,43 @@ async fn pin_beats_profile_buttons() {
     assert_eq!(rig.engine.active(), active("c", ActiveReason::Pinned));
     rig.engine.profile_action(ProfileAction::Cycle);
     assert_eq!(rig.engine.active(), active("c", ActiveReason::Pinned));
+}
+
+/// Waits until `default`'s on-board state is `want`.
+async fn default_becomes(engine: &ProfileEngine, want: OnboardState) {
+    let wait = async {
+        while engine.onboard_status().get(&ProfileId::default_id()) != Some(&want) {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    if tokio::time::timeout(Duration::from_secs(30), wait)
+        .await
+        .is_err()
+    {
+        panic!("not {want:?}: {:?}", engine.onboard_status());
+    }
+}
+
+/// Slot 1 holding what saving `default` would write is saved; renaming `default` makes it out of
+/// date, with nothing read again.
+#[tokio::test(start_paused = true)]
+async fn onboard_status_compares_with_the_mouse() {
+    let cfg = config(vec![]);
+    let default = ProfileId::default_id();
+    let saved = image(&cfg, &default, G502, 1, &hex(SECTOR1), 0).unwrap();
+    let mut script = vec![profiles_descr()];
+    script.extend(sector_reads(0, &directory()));
+    script.extend(sector_reads(1, &saved.image.profile));
+    script.extend(host_setup());
+    script.extend(set_dpi(ONBOARD_DPI));
+    let (opener, ctl) = g502_opener(script);
+    let rig = rig(opener, cfg.clone());
+    default_becomes(&rig.engine, OnboardState::Saved).await;
+
+    let before = ctl.writes().len();
+    let mut renamed = Arc::unwrap_or_clone(cfg);
+    renamed.profiles.get_mut(&default).unwrap().name = "Renamed".into();
+    rig.config.send(Arc::new(renamed)).unwrap();
+    default_becomes(&rig.engine, OnboardState::OutOfDate).await;
+    assert_eq!(ctl.writes().len(), before, "slot 1 was not read again");
 }
