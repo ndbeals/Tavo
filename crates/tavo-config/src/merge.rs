@@ -418,6 +418,18 @@ mod tests {
         assert_eq!(rebase(&base, &draft, &profile("Hand", "")), None);
     }
 
+    /// A button is a choice of one key, so two different changes never mix.
+    #[test]
+    fn a_button_changed_on_both_sides_takes_the_draft() {
+        let button = |action: &str| profile("A", &format!("[mice.g502.buttons]\ng4 = {action}\n"));
+        let merged = rebase(
+            &button("{ mouse = \"left\" }"),
+            &button("{ key = \"a\" }"),
+            &button("{ media = \"mute\" }"),
+        );
+        assert_eq!(merged, Some(button("{ key = \"a\" }")));
+    }
+
     #[test]
     fn an_unchanged_side_gives_the_other_whole() {
         let files = [
@@ -430,7 +442,7 @@ mod tests {
                 "A",
                 "[mice.g502]\ndpi = { stages = { 1 = 400, 2 = 800 }, default_stage = 2 }\n\
                  lighting = { primary = { effect = \"fixed\", rgb = \"#ff4000\" } }\n\
-                 buttons = { g6 = { type = \"key\", key = \"F16\" } }\n",
+                 buttons = { g6 = { key = \"f16\" } }\n",
             ),
             profile("A", "[mice.g903]\nreport_rate = 500\n"),
         ];

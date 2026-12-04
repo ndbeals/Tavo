@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::ProfileId;
+use super::{ButtonAction, MacroDef, ProfileId};
 use crate::{Lighting, ZoneLocation};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -15,12 +15,18 @@ pub struct Profile {
     pub parent: Option<ProfileId>,
     #[serde(default = "yes")]
     pub auto_switch: bool,
+    /// The on-board profile slot (2 to 5) it's saved to; `None` is host mode only. Not inherited.
+    #[serde(default)]
+    pub onboard: Option<u8>,
     /// Executable names that switch to this profile.
     #[serde(default)]
     pub apps: Vec<String>,
     /// Settings per mouse, keyed by [`model_key`].
     #[serde(default)]
     pub mice: BTreeMap<String, MouseSettings>,
+    /// Macros by name, for any mouse's buttons.
+    #[serde(default)]
+    pub macros: BTreeMap<String, MacroDef>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -32,9 +38,12 @@ pub struct MouseSettings {
     /// Per zone, keyed by [`zone_key`].
     #[serde(default)]
     pub lighting: BTreeMap<String, Lighting>,
-    /// Per button; stored, not applied yet.
+    /// Per button, keyed `g1` to `g16`.
     #[serde(default)]
-    pub buttons: BTreeMap<String, serde_json::Value>,
+    pub buttons: BTreeMap<String, ButtonAction>,
+    /// Per button while a G-Shift button is held; buttons left out act as in `buttons`.
+    #[serde(default)]
+    pub gshift: BTreeMap<String, ButtonAction>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -92,8 +101,10 @@ pub fn default_profile() -> Profile {
         name: "Default".into(),
         parent: None,
         auto_switch: true,
+        onboard: None,
         apps: vec![],
         mice: BTreeMap::new(),
+        macros: BTreeMap::new(),
     }
 }
 

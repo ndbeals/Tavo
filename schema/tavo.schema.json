@@ -888,6 +888,22 @@
             "$ref": "#/definitions/ResolvedMouse"
           }
         },
+        "macros": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/Sourced5"
+          }
+        },
+        "onboard": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint8",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "The profile's own slot, never inherited."
+        },
         "problems": {
           "type": "array",
           "items": {
@@ -899,6 +915,7 @@
         "profile",
         "chain",
         "mice",
+        "macros",
         "problems"
       ],
       "description": "A profile's settings merged over its parents, each with the profile it came from."
@@ -956,12 +973,20 @@
           "additionalProperties": {
             "$ref": "#/definitions/Sourced4"
           }
+        },
+        "gshift": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/Sourced4"
+          },
+          "description": "Only what G-Shift sets: overlay it on `buttons`."
         }
       },
       "required": [
         "stages",
         "lighting",
-        "buttons"
+        "buttons",
+        "gshift"
       ]
     },
     "Sourced": {
@@ -1021,7 +1046,9 @@
     "Sourced4": {
       "type": "object",
       "properties": {
-        "value": true,
+        "value": {
+          "$ref": "#/definitions/ButtonAction"
+        },
         "from": {
           "$ref": "#/definitions/ProfileId"
         }
@@ -1031,6 +1058,369 @@
         "from"
       ],
       "description": "A value and the profile it came from."
+    },
+    "ButtonAction": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "off"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "mouse": {
+              "$ref": "#/definitions/MouseButton"
+            }
+          },
+          "required": [
+            "mouse"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "key": {
+              "$ref": "#/definitions/KeyCombo"
+            }
+          },
+          "required": [
+            "key"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "media": {
+              "$ref": "#/definitions/Media"
+            }
+          },
+          "required": [
+            "media"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "dpi": {
+              "$ref": "#/definitions/DpiAction"
+            }
+          },
+          "required": [
+            "dpi"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "profile": {
+              "$ref": "#/definitions/ProfileAction"
+            }
+          },
+          "required": [
+            "profile"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "macro": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "macro"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "stop": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "stop"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "tilt": {
+              "$ref": "#/definitions/Tilt"
+            }
+          },
+          "required": [
+            "tilt"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "gshift": {
+              "$ref": "#/definitions/True"
+            }
+          },
+          "required": [
+            "gshift"
+          ],
+          "additionalProperties": false
+        }
+      ],
+      "description": "[`ButtonAction`] as it is written: same variants, with `GShift` carrying its `true`."
+    },
+    "MouseButton": {
+      "type": "string",
+      "enum": [
+        "left",
+        "right",
+        "middle",
+        "back",
+        "forward"
+      ]
+    },
+    "KeyCombo": {
+      "type": "string",
+      "description": "Keyboard modifiers plus one key, written as text like `ctrl+shift+esc`.\n`mods`: 1 Ctrl, 2 Shift, 4 Alt, 8 Win. `key`: HID keyboard usage, 0 for modifiers only."
+    },
+    "Media": {
+      "type": "string",
+      "description": "A media key by consumer usage, written as its name."
+    },
+    "DpiAction": {
+      "type": "string",
+      "enum": [
+        "shift",
+        "next",
+        "previous",
+        "cycle",
+        "default"
+      ]
+    },
+    "ProfileAction": {
+      "type": "string",
+      "description": "Written as a string: `cycle` and `previous` are reserved, anything else is a profile id."
+    },
+    "Tilt": {
+      "type": "string",
+      "enum": [
+        "left",
+        "right"
+      ]
+    },
+    "True": {
+      "type": "boolean",
+      "description": "The only value `gshift` takes in a file: `{ gshift = true }`."
+    },
+    "Sourced5": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "$ref": "#/definitions/MacroDef"
+        },
+        "from": {
+          "$ref": "#/definitions/ProfileId"
+        }
+      },
+      "required": [
+        "value",
+        "from"
+      ],
+      "description": "A value and the profile it came from."
+    },
+    "MacroDef": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "once"
+            },
+            "steps": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Step"
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "steps"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "while_held"
+            },
+            "steps": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Step"
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "steps"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "toggle"
+            },
+            "steps": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Step"
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "steps"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "sequence"
+            },
+            "press": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Step"
+              }
+            },
+            "hold": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Step"
+              }
+            },
+            "release": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Step"
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "press",
+            "hold",
+            "release"
+          ]
+        }
+      ]
+    },
+    "Step": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "tap": {
+              "$ref": "#/definitions/KeyCombo"
+            }
+          },
+          "required": [
+            "tap"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "down": {
+              "$ref": "#/definitions/KeyCombo"
+            }
+          },
+          "required": [
+            "down"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "up": {
+              "$ref": "#/definitions/KeyCombo"
+            }
+          },
+          "required": [
+            "up"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "wait": {
+              "type": "integer",
+              "format": "uint16",
+              "minimum": 0,
+              "maximum": 65535
+            }
+          },
+          "required": [
+            "wait"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "click": {
+              "$ref": "#/definitions/MouseButton"
+            }
+          },
+          "required": [
+            "click"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "media": {
+              "$ref": "#/definitions/Media"
+            }
+          },
+          "required": [
+            "media"
+          ],
+          "additionalProperties": false
+        }
+      ]
     },
     "ProfileProblem": {
       "oneOf": [

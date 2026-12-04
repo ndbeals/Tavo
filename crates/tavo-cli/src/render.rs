@@ -1,7 +1,9 @@
 //! Pure output formatting and input parsing for the CLI.
 
 use tavo_core::Lighting;
-use tavo_core::config::{ActiveProfile, ActiveReason, ProfileId, ProfileProblem, Resolved};
+use tavo_core::config::{
+    ActiveProfile, ActiveReason, ProfileId, ProfileProblem, Resolved, action_text,
+};
 use tavo_core::{
     Battery, Binding, Capabilities, ChargeStatus, DeviceId, DeviceInfo, LightingEffect, Link,
     OnboardProfile, ProfileSlot, ZoneLocation,
@@ -409,7 +411,7 @@ pub fn render_resolved(r: &Resolved, color: bool) -> String {
         for (button, s) in &m.buttons {
             line(
                 &mut out,
-                format!("  button {button}: {}", s.value),
+                format!("  button {button}: {}", action_text(&s.value)),
                 &s.from,
                 false,
             );
@@ -709,10 +711,17 @@ mod tests {
         m.stages.insert(2, sourced(800, "default"));
         m.default_stage = Some(sourced(2, "fps"));
         m.report_rate = Some(sourced(1000, "fps"));
+        let copy = tavo_core::config::parse_combo("ctrl+c").unwrap();
+        m.buttons.insert(
+            "g4".to_owned(),
+            sourced(tavo_core::config::ButtonAction::Key(copy), "fps"),
+        );
         let r = Resolved {
             profile: ProfileId::new("fps").unwrap(),
             chain: vec![ProfileId::new("fps").unwrap(), ProfileId::default_id()],
             mice: [("g502-lightspeed".to_owned(), m)].into(),
+            macros: Default::default(),
+            onboard: None,
             problems: vec![],
         };
         let plain = render_resolved(&r, false);
@@ -728,6 +737,7 @@ mod tests {
             plain.contains("report rate: 1000 (not applied yet)"),
             "{plain}"
         );
+        assert!(plain.contains("button g4: key = \"ctrl+c\""), "{plain}");
         assert!(!plain.contains('\x1b'));
         assert!(render_resolved(&r, true).contains("\x1b[2m"));
         let mut bad = r.clone();

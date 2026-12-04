@@ -281,7 +281,7 @@ fn unsafe_edits_are_refused() {
     let stage_zero = |profile: &mut Profile| {
         main_mouse(profile).dpi.stages.insert(0, 100);
     };
-    assert_refused(&profile(), stage_zero, 18);
+    assert_refused(&profile(), stage_zero, 25);
     // Where there's nothing to edit, it's written, but it doesn't read back.
     assert_eq!(
         try_change(&short(""), stage_zero),
