@@ -1,10 +1,15 @@
 //! Pure output formatting and input parsing for the CLI.
 
+use tavo_core::Lighting;
+use tavo_core::config::{ActiveReason, ProfileId, Resolved};
 use tavo_core::{
     Battery, Binding, Capabilities, ChargeStatus, DeviceId, DeviceInfo, LightingEffect, Link,
     OnboardProfile, ProfileSlot, ZoneLocation,
 };
-use tavo_ipc::{DevicesReply, ErrorCode};
+use tavo_ipc::{
+    ConfigSeverity, ConfigStatus, DevicesReply, ErrorCode, ProfileSummary, ProfilesReply,
+};
+use std::collections::BTreeSet;
 
 /// The warning printed after a change that leaves the mouse in host mode.
 pub const HOST_MODE_WARNING: &str = "Mouse is in host mode: buttons G6 and up won't work until `tavo mode onboard` or the daemon stops.";
@@ -196,6 +201,206 @@ pub fn friendly_error(code: i32, message: &str) -> String {
     }
 }
 
+fn reason_text(r: ActiveReason) -> &'static str {
+    match r {
+        ActiveReason::Pinned => "pinned",
+        ActiveReason::Manual => "manual",
+        ActiveReason::App => "app",
+        ActiveReason::Default => "default",
+    }
+}
+
+/// A profile's parent as the tree sees it: `default` when none is set or the parent doesn't exist.
+fn tree_parent<'a>(reply: &'a ProfilesReply, p: &'a ProfileSummary) -> Option<&'a ProfileId> {
+    let default = ProfileId::default_id();
+    if p.id == default {
+        return None;
+    }
+    p.parent
+        .as_ref()
+        .filter(|id| **id != p.id && reply.profiles.iter().any(|q| q.id == **id))
+        .or_else(|| {
+            reply
+                .profiles
+                .iter()
+                .find(|q| q.id == default)
+                .map(|q| &q.id)
+        })
+}
+
+/// The profiles as a tree from `default`, two spaces per level, `*` before the active one.
+/// `filter` keeps profiles whose id, name or an app contains it (ignoring case), and their parents.
+pub fn render_profile_tree(reply: &ProfilesReply, filter: Option<&str>) -> String {
+    let needle = filter.map(str::to_lowercase);
+    let matches = |p: &ProfileSummary| {
+        needle.as_ref().is_none_or(|n| {
+            p.id.as_str().contains(n.as_str())
+                || p.name.to_lowercase().contains(n.as_str())
+                || p.apps.iter().any(|a| a.to_lowercase().contains(n.as_str()))
+        })
+    };
+    let mut keep: BTreeSet<&ProfileId> = BTreeSet::new();
+    for p in reply.profiles.iter().filter(|p| matches(p)) {
+        let mut cur = Some(p);
+        while let Some(c) = cur.filter(|c| keep.insert(&c.id)) {
+            cur = tree_parent(reply, c).and_then(|id| reply.profiles.iter().find(|q| q.id == *id));
+        }
+    }
+    let mut out = String::new();
+    let mut seen: BTreeSet<&ProfileId> = BTreeSet::new();
+    // Profiles in a parent cycle have no path from `default`; they are listed as extra roots.
+    let roots = reply
+        .profiles
+        .iter()
+        .filter(|p| tree_parent(reply, p).is_none());
+    let cyclic = reply
+        .profiles
+        .iter()
+        .filter(|p| tree_parent(reply, p).is_some());
+    for root in roots.chain(cyclic) {
+        write_subtree(reply, root, 0, &keep, &mut seen, &mut out);
+    }
+    out
+}
+
+fn write_subtree<'a>(
+    reply: &'a ProfilesReply,
+    p: &'a ProfileSummary,
+    depth: usize,
+    keep: &BTreeSet<&ProfileId>,
+    seen: &mut BTreeSet<&'a ProfileId>,
+    out: &mut String,
+) {
+    if !keep.contains(&p.id) || !seen.insert(&p.id) {
+        return;
+    }
+    let marker = if reply.active.id == p.id {
+        format!("* ({}) ", reason_text(reply.active.reason))
+    } else {
+        String::new()
+    };
+    let apps = if p.apps.is_empty() {
+        String::new()
+    } else {
+        format!("  [{}]", p.apps.join(", "))
+    };
+    out.push_str(&format!(
+        "{}{marker}{}  {}{apps}\n",
+        "  ".repeat(depth),
+        p.id,
+        p.name
+    ));
+    for child in reply
+        .profiles
+        .iter()
+        .filter(|c| tree_parent(reply, c) == Some(&p.id))
+    {
+        write_subtree(reply, child, depth + 1, keep, seen, out);
+    }
+}
+
+/// A profile's settings per mouse model. Inherited values end in `(from ID)` (dimmed when `color`);
+/// the ones the daemon doesn't apply yet end in `(not applied yet)`.
+pub fn render_resolved(r: &Resolved, color: bool) -> String {
+    let inherits: Vec<&str> = r.chain.iter().skip(1).map(ProfileId::as_str).collect();
+    let mut out = format!(
+        "profile {} (inherits: {})\n",
+        r.profile,
+        inherits.join(" > ")
+    );
+    let line = |out: &mut String, text: String, from: &ProfileId, applied: bool| {
+        let mut s = format!("  {text}");
+        let inherited = *from != r.profile;
+        if inherited {
+            s.push_str(&format!(" (from {from})"));
+        }
+        if !applied {
+            s.push_str(" (not applied yet)");
+        }
+        if inherited && color {
+            s = format!("\x1b[2m{s}\x1b[0m");
+        }
+        out.push_str(&s);
+        out.push('\n');
+    };
+    for (model, m) in &r.mice {
+        out.push_str(&format!("{model}:\n"));
+        for (n, s) in &m.stages {
+            line(
+                &mut out,
+                format!("  stage {n}: {}", s.value),
+                &s.from,
+                false,
+            );
+        }
+        if let Some(s) = &m.default_stage {
+            line(
+                &mut out,
+                format!("  default stage: {}", s.value),
+                &s.from,
+                true,
+            );
+        }
+        if let Some(s) = &m.shift {
+            line(&mut out, format!("  shift: {}", s.value), &s.from, false);
+        }
+        if let Some(s) = &m.report_rate {
+            line(
+                &mut out,
+                format!("  report rate: {}", s.value),
+                &s.from,
+                false,
+            );
+        }
+        for (zone, s) in &m.lighting {
+            let v = match &s.value {
+                Lighting::Off => "off".to_owned(),
+                Lighting::Fixed { rgb } => to_hex(rgb),
+            };
+            line(&mut out, format!("  lighting {zone}: {v}"), &s.from, true);
+        }
+        for (button, s) in &m.buttons {
+            line(
+                &mut out,
+                format!("  button {button}: {}", s.value),
+                &s.from,
+                false,
+            );
+        }
+    }
+    out
+}
+
+/// `file:line:column: severity: message` per diagnostic, and the problems with no position first.
+pub fn render_problems(s: &ConfigStatus) -> String {
+    let mut out = String::new();
+    for p in &s.problems {
+        out.push_str(&format!("{}: {p}\n", s.config_dir));
+    }
+    for f in &s.files {
+        for d in &f.diagnostics {
+            let sev = match d.severity {
+                ConfigSeverity::Error => "error",
+                ConfigSeverity::Warning => "warning",
+            };
+            out.push_str(&format!(
+                "{}:{}:{}: {sev}: {}\n",
+                f.path, d.line, d.column, d.message
+            ));
+        }
+    }
+    out
+}
+
+/// Whether any file has an error.
+pub fn has_errors(s: &ConfigStatus) -> bool {
+    (s.files.iter()).any(|f| {
+        f.diagnostics
+            .iter()
+            .any(|d| d.severity == ConfigSeverity::Error)
+    })
+}
+
 pub fn to_hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -222,7 +427,9 @@ pub fn parse_color(s: &str) -> Result<[u8; 3], String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tavo_core::config::ActiveProfile;
     use tavo_core::{ButtonBinding, DeviceId};
+    use tavo_ipc::{ConfigDiagnostic, ConfigFileStatus};
 
     fn battery(percent: Option<u8>) -> Battery {
         Battery {
@@ -355,6 +562,107 @@ mod tests {
                 .unwrap_err()
                 .contains("--device")
         );
+    }
+
+    fn summary(id: &str, parent: Option<&str>, apps: &[&str]) -> ProfileSummary {
+        ProfileSummary {
+            id: ProfileId::new(id).unwrap(),
+            name: id.to_uppercase(),
+            parent: parent.map(|p| ProfileId::new(p).unwrap()),
+            apps: apps.iter().map(|a| a.to_string()).collect(),
+            auto_switch: true,
+        }
+    }
+
+    fn profiles() -> ProfilesReply {
+        ProfilesReply {
+            profiles: vec![
+                summary("cs2", Some("fps"), &["cs2.exe"]),
+                summary("default", None, &[]),
+                summary("fps", None, &[]),
+                summary("other", None, &["notepad.exe"]),
+            ],
+            active: ActiveProfile {
+                id: ProfileId::new("cs2").unwrap(),
+                reason: ActiveReason::App,
+            },
+            settings: Default::default(),
+        }
+    }
+
+    #[test]
+    fn tree_marks_active_and_indents() {
+        assert_eq!(
+            render_profile_tree(&profiles(), None),
+            "default  DEFAULT\n  fps  FPS\n    * (app) cs2  CS2  [cs2.exe]\n  other  OTHER  [notepad.exe]\n"
+        );
+    }
+
+    #[test]
+    fn filter_keeps_ancestors() {
+        let text = render_profile_tree(&profiles(), Some("CS2.EXE"));
+        let ids: Vec<&str> = text
+            .lines()
+            .map(|l| l.split_whitespace().next().unwrap())
+            .collect();
+        assert_eq!(ids, ["default", "fps", "*"], "{text}");
+        assert!(!text.contains("other"));
+    }
+
+    fn sourced<T>(value: T, from: &str) -> tavo_core::config::Sourced<T> {
+        tavo_core::config::Sourced {
+            value,
+            from: ProfileId::new(from).unwrap(),
+        }
+    }
+
+    #[test]
+    fn resolved_marks_inherited_and_unapplied() {
+        let mut m = tavo_core::config::ResolvedMouse::default();
+        m.stages.insert(1, sourced(400, "default"));
+        m.report_rate = Some(sourced(1000, "fps"));
+        let r = Resolved {
+            profile: ProfileId::new("fps").unwrap(),
+            chain: vec![ProfileId::new("fps").unwrap(), ProfileId::default_id()],
+            mice: [("g502-lightspeed".to_owned(), m)].into(),
+            problems: vec![],
+        };
+        let plain = render_resolved(&r, false);
+        assert!(
+            plain.contains("stage 1: 400 (from default) (not applied yet)"),
+            "{plain}"
+        );
+        assert!(
+            plain.contains("report rate: 1000 (not applied yet)"),
+            "{plain}"
+        );
+        assert!(!plain.contains('\x1b'));
+        assert!(render_resolved(&r, true).contains("\x1b[2m"));
+    }
+
+    #[test]
+    fn problems_format() {
+        let s = ConfigStatus {
+            config_dir: "C:/cfg".into(),
+            problems: vec!["missing folder".into()],
+            files: vec![ConfigFileStatus {
+                path: "C:/cfg/settings.toml".into(),
+                diagnostics: vec![ConfigDiagnostic {
+                    severity: ConfigSeverity::Error,
+                    line: 3,
+                    column: 7,
+                    path: String::new(),
+                    message: "bad".into(),
+                }],
+                edits_refused: true,
+                unsaved_changes: false,
+            }],
+        };
+        assert_eq!(
+            render_problems(&s),
+            "C:/cfg: missing folder\nC:/cfg/settings.toml:3:7: error: bad\n"
+        );
+        assert!(has_errors(&s));
     }
 
     #[test]
