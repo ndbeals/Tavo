@@ -378,7 +378,10 @@ async fn daemon(instance: &Instance, cmd: DaemonCommand) -> Result<()> {
         }
         DaemonCommand::Status => match connect(instance).await {
             Ok(client) => {
-                print!("{}", render::render_daemon_info(&rpc(client.daemon_info().await)?));
+                print!(
+                    "{}",
+                    render::render_daemon_info(&rpc(client.daemon_info().await)?)
+                );
             }
             Err(ConnectError::NotRunning) => println!("tavod is not running"),
             Err(e) => return Err(e.into()),

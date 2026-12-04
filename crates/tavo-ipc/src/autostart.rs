@@ -46,11 +46,15 @@ pub fn set_autostart(enabled: bool, exe: &Path) -> io::Result<()> {
         }
         create_task_args(exe)
     } else {
-        ["/delete", "/tn", TASK_NAME, "/f"].map(String::from).to_vec()
+        ["/delete", "/tn", TASK_NAME, "/f"]
+            .map(String::from)
+            .to_vec()
     };
     let code = crate::win32::run_elevated("schtasks", &args)?;
     if code != 0 {
-        return Err(io::Error::other(format!("schtasks exited with code {code}")));
+        return Err(io::Error::other(format!(
+            "schtasks exited with code {code}"
+        )));
     }
     remove_run_value()
 }
@@ -84,7 +88,11 @@ fn remove_run_value() -> io::Result<()> {
         Ok(()) => Ok(()),
         Err(e) => {
             let e = io::Error::from(e);
-            if e.kind() == io::ErrorKind::NotFound { Ok(()) } else { Err(e) }
+            if e.kind() == io::ErrorKind::NotFound {
+                Ok(())
+            } else {
+                Err(e)
+            }
         }
     }
 }

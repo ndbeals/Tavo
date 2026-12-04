@@ -941,7 +941,10 @@ mod tests {
         assert!(text.ends_with(NOT_ADMIN_HINT), "{text}");
         i.elevated = true;
         let text = render_daemon_info(&i);
-        assert!(text.contains("admin: yes\n") && !text.contains("typing"), "{text}");
+        assert!(
+            text.contains("admin: yes\n") && !text.contains("typing"),
+            "{text}"
+        );
     }
 
     #[test]
