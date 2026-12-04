@@ -22,6 +22,12 @@ mod focus_win;
 mod ghub;
 mod local_time;
 mod logging;
+#[allow(
+    dead_code,
+    unused_imports,
+    reason = "`tavo profile save` will call it"
+)]
+mod onboard;
 #[cfg(windows)]
 mod procs_win;
 mod profiles;
