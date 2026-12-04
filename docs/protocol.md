@@ -166,7 +166,7 @@ Results:
   - An 11-entry write was accepted and read back. Writing `01`…`0B` restored the original. A 5-byte write zeroes entries 6–16.
   - So G1–G5 can leave the table: the spec's G1–G5 fallback isn't needed.
 - H2 (admin daemon + normal CLI, SendInput into an admin window): pending (run with the user)
-- H3 (tilt as G10/G11): pending (run with the user)
+- H3 (tilt as G10/G11), 2026-12-04, probe `spy`: **confirmed.** Tilting the wheel left and right in host mode arrives as spy events G10 and G11 (one press and release per tilt, about 100–500 ms long).
 - H4 (first real `tavo profile save default`, the only flash write): pending (run with the user)
 - H5 (receiver device-connection report `10 01 41 PP FF ..` on switching the mouse off and on; link down = bit 6 of FF, per Linux hid-logitech-dj and Solaar): pending (run with the user)
 
