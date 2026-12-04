@@ -143,13 +143,13 @@ The mouse doesn't run them. G HUB does:
 | Function | Params | Reply | Meaning |
 |---|---|---|---|
 | 0 | | `0B` | Button count: 11 (G1–G11) |
-| 3 | | `01 02 03 04 05` | Current remap table |
-| 4 | `01 02 03 04 05` | | Set remap table (G HUB writes the same values) |
+| 3 | | `01 02 03 04 05 06 07 08 09 0A 0B` | Current remap table, one entry per button (the mouse's own state, H1). A shorter write zeroes the rest |
+| 4 | `01 02 03 04 05` | | Set remap table, RAM only. Entry n = what G(n) does natively: `01`–`05` mouse buttons 1–5, `00` = software only (spy events still arrive). Capture 002 showed G HUB writing 5 bytes |
 | 1 | | | Start spy. G HUB sends it right after setOnboardMode(host). **Read fn 3 first**: without it the mouse sent no button events to tavod (2026-12-03 end-to-end run); with fn 3 then fn 1 every press arrived |
 | 2 | | | Stop spy. G HUB sends it before setOnboardMode(onboard) |
 
 - Spy events: `[mask u16 BE]`, bit n = G(n+1), `00 00` = all released. Our tool saw G1, G4–G9 press/release in host mode
-- Left click still clicked normally while spying, so the `01–05` table probably keeps G1–G5 as native buttons and G6+ go to software only
+- Left click still clicks normally while spying: a table entry keeps its button native, and spy events arrive either way (H1)
 - Not tested: whether spy works in onboard mode
 - G HUB then types the macro itself through its virtual keyboard driver (`LGHUBDEVICE\VID_046D&PID_C232`, "Logitech G HUB Virtual Keyboard" in Device Manager)
 
@@ -158,7 +158,13 @@ That's why repeat/toggle macros only work while G HUB runs. `tavod` now runs the
 ### Hardware checks (project 3)
 
 Results:
-- H1 (remap table, RAM): pending (run with the user)
+- H1 (remap table, RAM), 2026-12-04, probe `remap` command (temporary, removed after):
+  - getProfilesDescr: `01 03 01 05 01 0B 10 00 FF 0A 04`: byte 5 = 11 buttons, byte 6 = 16 sectors, sector size 255.
+  - The table before the run was `01`…`0B` (11 entries, not `01`…`05`), so shutdown now writes `01`…`0B`.
+  - G4 = `00` (`01 02 03 00 05`): Back no longer went back in the browser, and the spy still reported G4. **`00` makes a button software-only.**
+  - `02 01 03 04 05`: left button opened the context menu. **Swaps are native.**
+  - An 11-entry write was accepted and read back. Writing `01`…`0B` restored the original. A 5-byte write zeroes entries 6–16.
+  - So G1–G5 can leave the table: the spec's G1–G5 fallback isn't needed.
 - H2 (admin daemon + normal CLI, SendInput into an admin window): pending (run with the user)
 - H3 (tilt as G10/G11): pending (run with the user)
 - H4 (first real `tavo profile save default`, the only flash write): pending (run with the user)

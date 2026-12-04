@@ -89,7 +89,8 @@ pass. Nothing has run against the mouse yet.
 
 ### Before merging to main
 
-- [ ] Hardware checks H1–H5 (Task 13 step 5), one at a time, each with the user's OK and G HUB closed. Write each
+- [x] H1 (2026-12-04).
+- [ ] Hardware checks H2–H5 (Task 13 step 5), one at a time, each with the user's OK and G HUB closed. Write each
       result on its "Results" line in `protocol.md`.
 - [ ] The second-shell check and the pipe check under "Checks by hand" in the project 5 section above. The elevated
       tray start (`8fccd87`) must not reach main until the second-shell check passes.
@@ -105,7 +106,7 @@ Each comes with what to change if the guess is wrong.
 
 | Check | Assumption in the code | If wrong |
 |---|---|---|
-| H1 remap table (RAM) | getProfilesDescr byte 5 is the button count (the fixture says 11, which is made up) and sets the remap table's length, capped at 16. `00` makes a button software-only. Shutdown writes the factory table `01 02 03 04 05` + zeros | Fix `Device::remap_len` / `factory_remap_table` (`tavo-hidpp/src/device.rs`). If G1–G5 can't leave the table, add the spec's fallback: non-mouse bindings on G1–G5 work only on-board, with a config warning. This is a follow-up task before calling project 3 done |
+| H1 remap table (RAM) | **Done 2026-12-04, all confirmed** (results in `protocol.md`): button count is byte 5 (11), `00` makes a button software-only, swaps are native, the table takes 11 entries. The factory table turned out to be `01`…`0B`, and shutdown now writes that | Nothing left. G1–G5 can leave the table, so the spec's G1–G5 fallback isn't needed |
 | H2 admin daemon | A normal-user CLI and tray can open the admin daemon's pipe. `SendInput` reaches an admin window | Append `S:(ML;;NW;;;ME)` to `pipe_sddl` in `tavo-ipc/src/transport/listener.rs` and update its test |
 | H3 tilt | Tilt arrives as G10/G11 spy events in host mode | The tilt bindings do nothing |
 | H4 first save (flash, once) | Macro offsets in `0S SS [off]` are byte offsets within the sector. Only offset 0 is proven, and offsets above 0 occur when two macros share a sector. G-Shift area at offset 96 | Fix the packing in `tavod/src/onboard/compile.rs`. Before H4, add the missing test for a macro that spills into the slot's second sector |
