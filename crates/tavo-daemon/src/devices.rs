@@ -87,6 +87,8 @@ struct State {
 struct Inner {
     opener: Arc<dyn Opener>,
     events: broadcast::Sender<Event>,
+    /// A device's radio link went down (false) or came back (true).
+    links: broadcast::Sender<(DeviceId, bool)>,
     state: Mutex<State>,
     rescan: Notify,
     data_dir: PathBuf,
@@ -113,6 +115,7 @@ impl DeviceManager {
         let inner = Arc::new(Inner {
             opener,
             events,
+            links: broadcast::channel(16).0,
             state: Mutex::default(),
             rescan: Notify::new(),
             data_dir: paths.instance_dir.clone(),
@@ -125,6 +128,12 @@ impl DeviceManager {
 
     pub fn subscribe(&self) -> broadcast::Receiver<Event> {
         self.inner.events.subscribe()
+    }
+
+    /// Each time a device behind a receiver loses its link (false: asleep, switched off) or gets it
+    /// back (true: it may have forgotten everything it was sent).
+    pub fn link_changes(&self) -> broadcast::Receiver<(DeviceId, bool)> {
+        self.inner.links.subscribe()
     }
 
     pub fn get(&self, id: &DeviceId) -> Result<Arc<ManagedDevice>, ErrorCode> {
@@ -356,6 +365,14 @@ impl Inner {
                     self.events.clone(),
                 ));
             }
+            if index != WIRED {
+                tokio::spawn(forward_links(
+                    conn.link_changes(),
+                    index,
+                    id.clone(),
+                    self.links.clone(),
+                ));
+            }
             let file = format!("battery-{LOGITECH:04x}-{pid:04x}-{index}.csv");
             let managed = Arc::new(ManagedDevice {
                 device,
@@ -483,6 +500,25 @@ async fn forward_buttons(
                     id: id.clone(),
                     pressed,
                 });
+            }
+            Ok(_) | Err(RecvError::Lagged(_)) => {}
+            Err(RecvError::Closed) => return,
+        }
+    }
+}
+
+/// Passes on the link changes of the device at `index` as `id`'s. Ends when the connection closes.
+async fn forward_links(
+    mut links: broadcast::Receiver<(u8, bool)>,
+    index: u8,
+    id: DeviceId,
+    out: broadcast::Sender<(DeviceId, bool)>,
+) {
+    loop {
+        match links.recv().await {
+            Ok((device, up)) if device == index => {
+                info!(id = %id.0, up, "link changed");
+                let _ = out.send((id.clone(), up));
             }
             Ok(_) | Err(RecvError::Lagged(_)) => {}
             Err(RecvError::Closed) => return,

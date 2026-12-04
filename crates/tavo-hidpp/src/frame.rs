@@ -59,6 +59,14 @@ pub fn as_notification(frame: &[u8]) -> Option<Notification> {
     })
 }
 
+/// The receiver's HID++ 1.0 device-connection report (`10 IDX 41 PP FF ..`, PP the protocol):
+/// the device index and whether its link is up (bit 6 of FF clear, as in Linux's
+/// hid-logitech-dj and Solaar). Not yet seen from the G502's receiver: a hardware check.
+pub fn as_link_change(frame: &[u8]) -> Option<(u8, bool)> {
+    (frame.len() >= 7 && frame[0] == SHORT && frame[2] == 0x41)
+        .then(|| (frame[1], frame[4] & 0x40 == 0))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -124,5 +132,17 @@ mod tests {
             (1, 0x0A, 0, 0x40)
         );
         assert_eq!(as_notification(&padded(&[0x11, 0x01, 0x0A, 0x0B])), None);
+    }
+
+    #[test]
+    fn link_change_detected() {
+        let up = [0x10, 0x01, 0x41, 0x10, 0x02, 0x8A, 0x40];
+        assert_eq!(as_link_change(&up), Some((1, true)));
+        let down = [0x10, 0x02, 0x41, 0x10, 0x42, 0x8A, 0x40];
+        assert_eq!(as_link_change(&down), Some((2, false)));
+        assert_eq!(
+            as_link_change(&[0x10, 0x01, 0x8F, 0x05, 0x1B, 0x09, 0x00]),
+            None
+        );
     }
 }

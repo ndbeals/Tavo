@@ -162,6 +162,7 @@ Results:
 - H2 (admin daemon + normal CLI, SendInput into an admin window): pending (run with the user)
 - H3 (tilt as G10/G11): pending (run with the user)
 - H4 (first real `tavo profile save default`, the only flash write): pending (run with the user)
+- H5 (receiver device-connection report `10 01 41 PP FF ..` on switching the mouse off and on; link down = bit 6 of FF, per Linux hid-logitech-dj and Solaar): pending (run with the user)
 
 Note: `setSensorDpi` (0x2201 function 3) **does** work in onboard mode (our tool: 800 → 1600). It's temporary and writes no flash.
 
@@ -171,3 +172,4 @@ Note: `setSensorDpi` (0x2201 function 3) **does** work in onboard mode (our tool
 |---|---|---|
 | 0x0A MOUSE_BUTTON_SPY | `00 MM` = button bitmask, `00 00` = released | G HUB gets every button press in host mode. `01` = left button, `40` = probably the DPI-up button |
 | 0x07 COLOR_LED_EFFECTS | `01 0f 9e`, `00 1f 3b`, alternating every ~8 s | Unknown |
+| Short report, sub-id 0x41 (from the receiver, HID++ 1.0) | `PP FF ..`: PP protocol, FF bit 6 = link down | Device connection. Unverified on hardware (H5). tavod releases held keys on link down and sends host setup again on link up |

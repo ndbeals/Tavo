@@ -716,6 +716,55 @@ async fn removed_mouse_releases_held_keys() {
     assert_eq!(typed_reach(&rig.typer, 2).await, [a(true), a(false)]);
 }
 
+/// The receiver's device-connection report for the fixture mouse: link down or up.
+fn link(up: bool) -> Vec<u8> {
+    vec![
+        0x10,
+        0x01,
+        0x41,
+        0x10,
+        if up { 0x02 } else { 0x42 },
+        0x8A,
+        0x40,
+    ]
+}
+
+#[tokio::test(start_paused = true)]
+async fn link_loss_releases_held_keys() {
+    let (opener, ctl) = g502_opener(host_script());
+    let rig = rig(opener, with_buttons(vec![("g6", key("a"))], vec![]));
+    dpi_writes_reach(&ctl, 1).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    rig.buttons.buttons(mouse_id(), vec![6]);
+    assert_eq!(typed_reach(&rig.typer, 1).await, [a(true)]);
+
+    ctl.push(Collection::Short, link(false));
+    assert_eq!(typed_reach(&rig.typer, 2).await, [a(true), a(false)]);
+}
+
+/// A mouse switched off and on comes back in onboard mode: its link coming back sends host mode,
+/// the remap table, the spy and the DPI again, with no failed write needed.
+#[tokio::test(start_paused = true)]
+async fn reconnect_resends_host_setup() {
+    let mut script = host_script();
+    script.extend(sector_reads(0, &directory()));
+    script.extend(sector_reads(1, &hex(SECTOR1)));
+    script.extend(host_setup());
+    script.extend(set_dpi(ONBOARD_DPI));
+    let (opener, ctl) = g502_opener(script);
+    let _rig = rig(opener, config(vec![]));
+    dpi_writes_reach(&ctl, 1).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+
+    ctl.push(Collection::Short, link(false));
+    ctl.push(Collection::Short, link(true));
+    assert_eq!(dpi_writes_reach(&ctl, 2).await, [ONBOARD_DPI, ONBOARD_DPI]);
+    for frame in host_setup_frames() {
+        let times = if frame[3] >> 4 == 3 { 4 } else { 2 };
+        assert_eq!(sent(&ctl, frame), times, "{frame:02x?}");
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn ghub_running_stops_macros() {
     let (opener, ctl) = g502_opener(host_script());

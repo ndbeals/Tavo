@@ -116,6 +116,7 @@ impl ProfileEngine {
         let picked = Arc::new(Notify::new());
         // subscribed before the snapshot in `run`, so no device is missed
         let device_events = devices.subscribe();
+        let links = devices.link_changes();
         let stop = CancellationToken::new();
         let runner = Runner {
             shared: shared.clone(),
@@ -130,7 +131,7 @@ impl ProfileEngine {
             buttons: buttons.clone(),
             saved: saved_rx,
         };
-        let runner = tokio::spawn(runner.run(device_events));
+        let runner = tokio::spawn(runner.run(device_events, links));
         ProfileEngine {
             shared,
             config,
@@ -426,7 +427,11 @@ struct Runner {
 }
 
 impl Runner {
-    async fn run(mut self, mut device_events: broadcast::Receiver<Event>) {
+    async fn run(
+        mut self,
+        mut device_events: broadcast::Receiver<Event>,
+        mut links: broadcast::Receiver<(DeviceId, bool)>,
+    ) {
         // Waiting and reading may be cut off by `stop`; a write never is: `apply` checks before each.
         let stop = self.stop.clone();
         tokio::select! {
@@ -448,7 +453,7 @@ impl Runner {
                 tokio::select! {
                     biased;
                     () = stop.cancelled() => return,
-                    changed = self.changed(&mut device_events, retry) => if changed { break },
+                    changed = self.changed(&mut device_events, &mut links, retry) => if changed { break },
                 }
             }
         }
@@ -461,6 +466,7 @@ impl Runner {
     async fn changed(
         &mut self,
         device_events: &mut broadcast::Receiver<Event>,
+        links: &mut broadcast::Receiver<(DeviceId, bool)>,
         retry: Option<Instant>,
     ) -> bool {
         tokio::select! {
@@ -475,6 +481,8 @@ impl Runner {
                 self.reread(&id).await;
                 true
             }
+            // a lagged or closed channel just waits for the next event
+            Ok((id, up)) = links.recv() => self.link(&id, up).await,
             event = device_events.recv() => match event {
                 Ok(event) => self.device_event(event).await,
                 Err(RecvError::Lagged(_)) => {
@@ -540,6 +548,22 @@ impl Runner {
         self.buttons.set_bindings(id.clone(), None);
     }
 
+    /// A mouse's link went down: nothing of it may stay held down. Back up: it may have been power
+    /// cycled, losing host mode, the remap table, the spy and the DPI, so it gets everything again
+    /// as on a fresh add. True when that calls for a pass.
+    async fn link(&mut self, id: &DeviceId, up: bool) -> bool {
+        if up {
+            self.reread(id).await;
+            return true;
+        }
+        if let Some(mouse) = self.mice.iter_mut().find(|m| m.info.id == *id)
+            && mouse.bound.take().is_some()
+        {
+            self.buttons.set_bindings(id.clone(), None);
+        }
+        false
+    }
+
     /// After a save to mouse `id`: its flash is read again, and it gets everything again.
     async fn reread(&mut self, id: &DeviceId) {
         let Some(mouse) = self.mice.iter_mut().find(|m| m.info.id == *id) else {
@@ -552,6 +576,11 @@ impl Runner {
         mouse.sectors = slot1_sector(&flash);
         mouse.flash = flash;
         mouse.applied = Applied::default();
+        drop(s);
+        // the next pass binds it again, which puts the button engine back on the default DPI stage
+        if mouse.bound.take().is_some() {
+            self.buttons.set_bindings(id.clone(), None);
+        }
     }
 
     /// Each on-board profile's state on the first mouse with on-board profiles: whether its slot
@@ -690,9 +719,9 @@ impl Runner {
                     {
                         warn!(id = %mouse.info.id.0, write = ?w, error = %e.message(), "write failed; trying again soon");
                         // Asleep, or woken from a power cycle that lost what it was given: it all
-                        // goes again. shortcut: a power cycle with no failed write is not noticed
-                        // until the receiver's connection notification is handled.
+                        // goes again, the button engine's DPI stage with it.
                         mouse.applied = Applied::default();
+                        mouse.bound = None;
                         mouse.retry = true;
                         done = false;
                         break;
