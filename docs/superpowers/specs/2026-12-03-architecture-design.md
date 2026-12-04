@@ -244,5 +244,5 @@ hotplug is detected; what the fake transport replays; rate limit numbers for fla
 
 ## Open for later projects
 
-Profile file layout and names (2); macro editor and recording (3); "Save to mouse" slot mapping and what happens to
+Profile file layout and names: settled in [the profiles design](2026-12-03-profiles-design.md); macro editor and recording (3); "Save to mouse" slot mapping and what happens to
 G HUB's factory profiles 2–5 (3); every screen (4).

@@ -16,13 +16,14 @@ A headless **daemon** owns the mouse; the **CLI** (and later a GUI and tray) tal
 |---|---|---|---|
 | `tavo-core` | lib | shared domain types (devices, onboard profiles, settings) | - |
 | `tavo-hidpp` | lib | HID++ 2.0 protocol, transport, safety gates, flash writer; `examples/probe` | core |
+| `tavo-config` | lib | config files: read, check, patch TOML 1.1 (settings, profiles) | core |
 | `tavo-ipc` | lib | daemon<->client contract (JSON-RPC over a per-user named pipe, schema in `schema/`) | core |
-| `tavo-daemon` | bin `tavod` | device manager, G HUB guard, RPC server | core, hidpp, ipc |
+| `tavo-daemon` | bin `tavod` | device manager, G HUB guard, RPC server | core, hidpp, config, ipc |
 | `tavo-cli` | bin `tavo` | CLI client | core, ipc |
 
 Rules:
 
-- Only `tavo-daemon` links `tavo-hidpp`. The CLI links only `tavo-core` and `tavo-ipc`.
+- Only `tavo-daemon` links `tavo-hidpp` and `tavo-config`. The CLI links only `tavo-core` and `tavo-ipc`.
 - HID is `async-hid` (pinned `=0.5.3`) on tokio. `hidapi` is only the probe example's dev-dependency.
 - CLI flags use `usage-rs` 7 (`#[derive(Cli)]`), not clap.
 - Instance `dev` (`TAVO_INSTANCE=dev`) never opens real devices and keeps its pipe and data separate.
