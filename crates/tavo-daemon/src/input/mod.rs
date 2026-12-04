@@ -4,10 +4,8 @@
 use tavo_core::config::{Media, MouseButton, media_vk, scan_code};
 
 #[cfg(windows)]
-#[allow(dead_code, reason = "Task 9 picks the typer")]
 mod sendinput_win;
 #[cfg(windows)]
-#[allow(unused_imports, reason = "Task 9 picks the typer")]
 pub use sendinput_win::SendInputTyper;
 
 pub const MOUSEEVENTF_LEFTDOWN: u32 = 0x0002;
@@ -37,7 +35,6 @@ pub trait Typer: Send + Sync + 'static {
 }
 
 /// For non-default instances and non-Windows: drops input.
-#[allow(dead_code, reason = "Task 9 picks the typer")]
 pub struct NoTyper;
 
 impl Typer for NoTyper {

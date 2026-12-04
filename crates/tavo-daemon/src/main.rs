@@ -9,7 +9,6 @@
 
 mod args;
 mod battery_log;
-#[allow(dead_code, unused_imports, reason = "Task 9 wires it to the devices")]
 mod buttons;
 mod config;
 mod config_edit;
@@ -43,16 +42,21 @@ use std::time::Duration;
 use tavo_hidpp::battery_curve::find_ghub_curve;
 use tavo_ipc::lifecycle::{EXIT_ALREADY_RUNNING, STOP_TIMEOUT};
 use tavo_ipc::lock::{self, LockError};
-use tavo_ipc::{Instance, Paths, transport};
-use tokio::sync::broadcast;
+use tavo_ipc::{Event, Instance, Paths, transport};
+use tokio::sync::broadcast::{self, error::RecvError};
+use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use tracing::{error, info, warn};
 
 use crate::args::DaemonArgs;
+use crate::buttons::ButtonEngine;
 use crate::config::{ConfigStore, StorePaths};
 use crate::devices::{DeviceManager, HidOpener, NoDevices, Opener};
 use crate::focus::FocusService;
-use crate::profiles::ProfileEngine;
+#[cfg(windows)]
+use crate::input::SendInputTyper;
+use crate::input::{NoTyper, Typer};
+use crate::profiles::{DeviceDpi, ProfileEngine};
 use crate::rpc::DaemonRpc;
 
 /// How long stopping may take in all: IPC connections, then the devices.
@@ -183,11 +187,27 @@ async fn run(
     };
     let events = broadcast::channel(EVENT_CAPACITY).0;
     let devices = DeviceManager::start(opener, events.clone(), paths, find_ghub_curve);
+    // Only the default instance types: others never have a real mouse to type for.
+    let typer: Arc<dyn Typer> = match hid {
+        #[cfg(windows)]
+        true => Arc::new(SendInputTyper::new()),
+        _ => Arc::new(NoTyper),
+    };
+    let (profile_tx, profile_rx) = mpsc::unbounded_channel();
+    let buttons = Arc::new(ButtonEngine::start(
+        typer.clone(),
+        Arc::new(DeviceDpi::new(devices.clone())),
+        profile_tx,
+        events.clone(),
+    ));
+    tokio::spawn(forward_buttons(events.subscribe(), buttons.clone()));
+    tokio::spawn(log_profile_actions(profile_rx));
     let engine = Arc::new(ProfileEngine::start(
         store.config(),
         focus.watch(),
         devices.clone(),
         events.clone(),
+        buttons,
     ));
     tokio::spawn(profiles::announce(
         store.clone(),
@@ -232,7 +252,32 @@ async fn run(
         tokio::join!(devices, store.shutdown());
     };
     stop_in_order(server, rest, STOP_LIMITS).await;
+    // The last handle on a SendInput typer: dropping it waits for the key-ups the button engine
+    // handed over when it stopped.
+    drop(typer);
     Ok(())
+}
+
+/// Hands each mouse's buttons to the button engine. Missed reports could leave a key held down,
+/// so falling behind lets go of everything.
+async fn forward_buttons(mut events: broadcast::Receiver<Event>, buttons: Arc<ButtonEngine>) {
+    loop {
+        match events.recv().await {
+            Ok(Event::Buttons { id, pressed }) => buttons.buttons(id, pressed),
+            Ok(_) => {}
+            Err(RecvError::Lagged(_)) => buttons.release_all(),
+            Err(RecvError::Closed) => return,
+        }
+    }
+}
+
+/// shortcut: profile buttons are only logged; Task 10 hands them to the profile engine.
+async fn log_profile_actions(
+    mut actions: mpsc::UnboundedReceiver<tavo_core::config::ProfileAction>,
+) {
+    while let Some(action) = actions.recv().await {
+        info!(?action, "profile button (not handled yet)");
+    }
 }
 
 /// The app in front, from the focus hook. If the hook can't start, Windows is asked every

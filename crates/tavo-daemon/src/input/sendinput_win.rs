@@ -2,6 +2,7 @@
 #![allow(unsafe_code)]
 
 use std::sync::mpsc::{self, Sender};
+use std::thread::JoinHandle;
 
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBD_EVENT_FLAGS, KEYBDINPUT,
@@ -11,12 +12,17 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 
 use super::{Input, Raw, Typer, to_raw};
 
-pub struct SendInputTyper(Sender<Input>);
+/// Dropping it waits for the thread to send what's queued, so key-ups handed over at shutdown
+/// still reach Windows.
+pub struct SendInputTyper {
+    tx: Option<Sender<Input>>,
+    thread: Option<JoinHandle<()>>,
+}
 
 impl SendInputTyper {
     pub fn new() -> SendInputTyper {
         let (tx, rx) = mpsc::channel::<Input>();
-        std::thread::Builder::new()
+        let thread = std::thread::Builder::new()
             .name("sendinput".into())
             .spawn(move || {
                 for input in rx {
@@ -37,14 +43,29 @@ impl SendInputTyper {
                 }
             })
             .expect("spawn sendinput thread");
-        SendInputTyper(tx)
+        SendInputTyper {
+            tx: Some(tx),
+            thread: Some(thread),
+        }
+    }
+}
+
+impl Drop for SendInputTyper {
+    fn drop(&mut self) {
+        // closing the channel ends the thread's loop once the queue is empty
+        drop(self.tx.take());
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
     }
 }
 
 impl Typer for SendInputTyper {
     fn send(&self, input: Input) {
         // The receiver only goes away if the thread died; dropping input is all we can do then.
-        let _ = self.0.send(input);
+        if let Some(tx) = &self.tx {
+            let _ = tx.send(input);
+        }
     }
 }
 

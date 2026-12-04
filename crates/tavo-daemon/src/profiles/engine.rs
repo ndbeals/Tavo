@@ -1,14 +1,17 @@
 //! The profile engine: picks the active profile when focus, the config or the mice change, and
 //! writes what changed to each mouse on its own task.
 
+use std::collections::BTreeMap;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use jsonrpsee::core::RpcResult;
-use tavo_core::DeviceInfo;
 use tavo_core::config::{
-    ActiveProfile, ProfileId, ProfileProblem, Resolved, model_key, resolve, slot_problems, zone_key,
+    ActiveProfile, MacroDef, ProfileId, ProfileProblem, Resolved, ResolvedMouse, button_number,
+    model_key, resolve, slot_problems, zone_key,
 };
+use tavo_core::{DeviceId, DeviceInfo, OnboardProfile};
 use tavo_ipc::{ErrorCode, Event, Topic};
 use tokio::sync::broadcast::{self, error::RecvError};
 use tokio::sync::{Notify, watch};
@@ -17,7 +20,11 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tracing::{info, warn};
 
-use super::{Applied, Switcher, Write, duplicate_links, plan_writes};
+use super::{
+    Applied, Switcher, Target, Write, duplicate_links, effective, fallback_action, host_bindings,
+    plan_writes, remap, zones,
+};
+use crate::buttons::{Bindings, ButtonEngine, DpiSink, DpiStages};
 use crate::config::Config;
 use crate::devices::{DeviceManager, ManagedDevice};
 
@@ -25,10 +32,14 @@ use crate::devices::{DeviceManager, ManagedDevice};
 const FOCUS_SETTLE: Duration = Duration::from_millis(200);
 /// How soon a mouse whose write failed gets the active profile again.
 const RETRY: Duration = Duration::from_secs(5);
+/// The longest remap table: what a mouse's table is taken to be before it's read.
+const REMAP_MAX: usize = 16;
 
 struct Shared {
     switcher: Switcher,
     active: ActiveProfile,
+    /// Each connected mouse's model key and slot-1 profile, for [`ProfileEngine::problems`].
+    slot1: Vec<(DeviceId, String, OnboardProfile)>,
 }
 
 pub struct ProfileEngine {
@@ -39,23 +50,30 @@ pub struct ProfileEngine {
     picked: Arc<Notify>,
     stop: CancellationToken,
     runner: Mutex<Option<JoinHandle<()>>>,
+    buttons: Arc<ButtonEngine>,
 }
 
 impl ProfileEngine {
     /// Applies the active profile now and whenever `config`, `focus` (the full path of the app in
-    /// front) or the mice change. Announces each change of the active profile on `events`.
+    /// front) or the mice change. Announces each change of the active profile on `events`. A
+    /// host-mode profile's software bindings go to `buttons`.
     pub fn start(
         config: watch::Receiver<Arc<Config>>,
         focus: watch::Receiver<Option<String>>,
         devices: DeviceManager,
         events: broadcast::Sender<Event>,
+        buttons: Arc<ButtonEngine>,
     ) -> ProfileEngine {
         let mut switcher = Switcher::default();
         let active = {
             let c = config.borrow();
             switcher.choose(&c.settings, &c.profiles, focus.borrow().as_deref())
         };
-        let shared = Arc::new(Mutex::new(Shared { switcher, active }));
+        let shared = Arc::new(Mutex::new(Shared {
+            switcher,
+            active,
+            slot1: Vec::new(),
+        }));
         let picked = Arc::new(Notify::new());
         // subscribed before the snapshot in `run`, so no device is missed
         let device_events = devices.subscribe();
@@ -70,6 +88,7 @@ impl ProfileEngine {
             mice: Vec::new(),
             announced: None,
             stop: stop.clone(),
+            buttons: buttons.clone(),
         };
         let runner = tokio::spawn(runner.run(device_events));
         ProfileEngine {
@@ -80,17 +99,20 @@ impl ProfileEngine {
             picked,
             stop,
             runner: Mutex::new(Some(runner)),
+            buttons,
         }
     }
 
     /// Stops writing to the mice: returns once the write in flight, if any, is done and no other
-    /// will start. The active profile is still chosen and shown, just not applied.
+    /// will start, and the button engine has let go of every key. The active profile is still
+    /// chosen and shown, just not applied.
     pub async fn stop(&self) {
         self.stop.cancel();
         let runner = self.runner.lock().unwrap().take();
         if let Some(runner) = runner {
             let _ = runner.await;
         }
+        self.buttons.stop().await;
     }
 
     /// A manual pick. It holds until focus moves to an app linked to another profile.
@@ -115,9 +137,11 @@ impl ProfileEngine {
     }
 
     /// Broken references and duplicate links in the config, and, as warnings, settings a
-    /// connected mouse can't do. Every profile is checked, not only the active one.
+    /// connected mouse can't do and buttons left to a firmware macro. Every profile is checked, not
+    /// only the active one.
     pub fn problems(&self) -> Vec<ProfileProblem> {
         let config = self.config.borrow().clone();
+        let slot1 = self.shared.lock().unwrap().slot1.clone();
         let (profiles, settings) = (&config.profiles, &config.settings);
         let mice: Vec<DeviceInfo> = (self.devices.snapshot(&[Topic::Devices]).into_iter())
             .filter_map(|e| match e {
@@ -130,7 +154,11 @@ impl ProfileEngine {
         for id in ids {
             let resolved = resolve(profiles, &id, settings.lighting_lock.as_ref());
             let unsupported = mice.iter().flat_map(|m| unsupported(&resolved, m));
-            for p in resolved.problems.iter().cloned().chain(unsupported) {
+            let firmware = firmware_macros(&resolved, &slot1);
+            for p in (resolved.problems.iter().cloned())
+                .chain(unsupported)
+                .chain(firmware)
+            {
                 if !out.contains(&p) {
                     out.push(p);
                 }
@@ -185,12 +213,43 @@ fn unsupported(resolved: &Resolved, mouse: &DeviceInfo) -> Vec<ProfileProblem> {
     out
 }
 
+/// In a host-mode profile, the buttons it leaves unset whose slot-1 binding is a firmware macro:
+/// they do nothing, since the daemon doesn't run firmware macros.
+fn firmware_macros(
+    resolved: &Resolved,
+    slot1: &[(DeviceId, String, OnboardProfile)],
+) -> Vec<ProfileProblem> {
+    if resolved.onboard.is_some() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for (_, key, profile) in slot1 {
+        let set = |g| {
+            (resolved.mice.get(key))
+                .is_some_and(|m| m.buttons.keys().any(|k| button_number(k) == Some(g)))
+        };
+        for b in &profile.buttons {
+            if fallback_action(&b.binding).1 && !set(b.button) {
+                out.push(ProfileProblem::FirmwareMacroButton {
+                    mouse: key.clone(),
+                    button: format!("g{}", b.button),
+                });
+            }
+        }
+    }
+    out
+}
+
 /// A connected mouse, as the engine sees it.
 struct Mouse {
     info: DeviceInfo,
-    /// The DPI it falls back to when no profile sets one.
-    onboard_dpi: Option<u16>,
+    /// Slot 1's on-board profile: what unset buttons and DPI stages fall back to.
+    slot1: Option<OnboardProfile>,
+    /// The remap table's length, once read.
+    remap_len: Option<usize>,
     applied: Applied,
+    /// The profile and bindings the button engine last got; `None` when it runs nothing for it.
+    bound: Option<(ProfileId, Bindings)>,
     /// A write failed as if it were asleep: the active profile goes again after [`RETRY`].
     retry: bool,
 }
@@ -207,6 +266,7 @@ struct Runner {
     /// The active profile last announced.
     announced: Option<ActiveProfile>,
     stop: CancellationToken,
+    buttons: Arc<ButtonEngine>,
 }
 
 impl Runner {
@@ -253,7 +313,9 @@ impl Runner {
             event = device_events.recv() => match event {
                 Ok(event) => self.device_event(event).await,
                 Err(RecvError::Lagged(_)) => {
-                    self.mice.clear();
+                    for id in self.mice.iter().map(|m| m.info.id.clone()).collect::<Vec<_>>() {
+                        self.forget(&id);
+                    }
                     self.add_known_mice().await;
                     true
                 }
@@ -274,23 +336,46 @@ impl Runner {
             // also in the snapshot taken at start
             Event::DeviceAdded { device } if self.mice.iter().any(|m| m.info == device) => false,
             Event::DeviceAdded { device } => {
-                self.mice.retain(|m| m.info.id != device.id);
-                let onboard_dpi = onboard_dpi(&self.devices, &device).await;
+                self.forget(&device.id);
+                let slot1 = read_slot1(&self.devices, &device).await;
+                if let Some(p) = &slot1 {
+                    let key = model_key(&device.name);
+                    let entry = (device.id.clone(), key, p.clone());
+                    self.shared.lock().unwrap().slot1.push(entry);
+                }
                 self.mice.push(Mouse {
                     info: device,
-                    onboard_dpi,
+                    slot1,
+                    remap_len: None,
                     applied: Applied::default(),
+                    bound: None,
                     retry: false,
                 });
                 true
             }
             Event::DeviceRemoved { id } => {
-                self.mice.retain(|m| m.info.id != id);
+                self.forget(&id);
                 false
             }
-            Event::GhubRunning { running } => !running,
+            Event::GhubRunning { running: true } => {
+                // its devices were let go of: nothing of theirs may stay held down
+                for mouse in &mut self.mice {
+                    if mouse.bound.take().is_some() {
+                        self.buttons.set_bindings(mouse.info.id.clone(), None);
+                    }
+                }
+                false
+            }
+            Event::GhubRunning { running: false } => true,
             _ => false,
         }
+    }
+
+    /// Drops a mouse, and with it its slot 1 and everything the button engine holds for it.
+    fn forget(&mut self, id: &DeviceId) {
+        self.mice.retain(|m| m.info.id != *id);
+        self.shared.lock().unwrap().slot1.retain(|(m, ..)| m != id);
+        self.buttons.set_bindings(id.clone(), None);
     }
 
     /// Chooses the active profile and writes what changed to each mouse.
@@ -314,19 +399,58 @@ impl Runner {
             &active.id,
             config.settings.lighting_lock.as_ref(),
         );
+        let macros: BTreeMap<String, MacroDef> = (resolved.macros.iter())
+            .map(|(name, m)| (name.clone(), m.value.clone()))
+            .collect();
+        let empty = ResolvedMouse::default();
         for mouse in &mut self.mice {
             mouse.retry = false;
-            let settings = resolved.mice.get(&model_key(&mouse.info.name));
+            let settings = (resolved.mice.get(&model_key(&mouse.info.name))).unwrap_or(&empty);
             let caps = &mouse.info.capabilities;
-            for w in plan_writes(settings, caps, mouse.onboard_dpi, &mouse.applied) {
+            let slot1 = mouse.slot1.as_ref();
+            let onboard_slot = resolved.onboard.filter(|_| caps.onboard_profiles);
+            let dpi = dpi_stages(settings, slot1);
+            let (normal, gshift) = effective(settings, slot1);
+            let target = Target {
+                onboard_slot,
+                dpi: dpi.stages.get(dpi.default_index).copied(),
+                report_rate: settings.report_rate.as_ref().map(|r| r.value),
+                remap: Some(remap(&normal, mouse.remap_len.unwrap_or(REMAP_MAX))),
+                lighting: zones(settings, caps),
+            };
+            let bindings = |len: Option<usize>| {
+                let (normal, gshift, macros) = (normal.clone(), gshift.clone(), macros.clone());
+                let b = host_bindings(
+                    normal,
+                    gshift,
+                    macros,
+                    dpi.clone(),
+                    len.unwrap_or(REMAP_MAX),
+                );
+                (active.id.clone(), b)
+            };
+            if onboard_slot.is_none() && mouse.bound.as_ref() != Some(&bindings(mouse.remap_len)) {
+                // new bindings put the button engine back on the default stage: send its DPI
+                mouse.applied.dpi = None;
+            }
+            let slot_moved = (self.devices.get(&mouse.info.id))
+                .is_ok_and(|d| d.slot_moved.load(Ordering::SeqCst));
+            let mut done = true;
+            for w in plan_writes(&target, slot_moved, &mouse.applied) {
                 if self.stop.is_cancelled() {
                     return;
                 }
                 match write(&self.devices, &mouse.info, w.clone()).await {
-                    Ok(()) => mouse.applied.record(w),
+                    Ok(w) => {
+                        if let Write::Remap(table) = &w {
+                            mouse.remap_len = Some(table.len());
+                        }
+                        mouse.applied.record(w);
+                    }
                     Err(e) if e.code() == ErrorCode::GhubRunning.code() => {
                         // G HUB may change anything before we get the mouse back
                         mouse.applied = Applied::default();
+                        done = false;
                         break;
                     }
                     Err(e)
@@ -339,6 +463,7 @@ impl Runner {
                         // until the receiver's connection notification is handled.
                         mouse.applied = Applied::default();
                         mouse.retry = true;
+                        done = false;
                         break;
                     }
                     // the mouse answered, so trying again wouldn't help
@@ -347,43 +472,137 @@ impl Runner {
                     }
                 }
             }
+            if !done {
+                continue;
+            }
+            let id = mouse.info.id.clone();
+            if onboard_slot.is_some() {
+                // the mouse runs its own buttons on its slot
+                if mouse.bound.take().is_some() {
+                    self.buttons.set_bindings(id, None);
+                }
+            } else {
+                let b = bindings(mouse.remap_len);
+                if mouse.bound.as_ref() != Some(&b) {
+                    self.buttons.set_bindings(id, Some(b.1.clone()));
+                    mouse.bound = Some(b);
+                }
+            }
         }
     }
 }
 
-async fn write(devices: &DeviceManager, mouse: &DeviceInfo, w: Write) -> RpcResult<()> {
-    match w {
-        Write::Dpi(dpi) => {
-            let set = |d: Arc<ManagedDevice>| async move { d.device.set_dpi(dpi).await };
-            devices.call(&mouse.id, set).await.map(drop)
-        }
-        Write::Lighting { zone, lighting } => {
-            let set =
-                |d: Arc<ManagedDevice>| async move { d.device.set_lighting(zone, lighting).await };
-            devices.call(&mouse.id, set).await
-        }
+/// The DPI stages by number: slot 1's, with the profile's over them. The default and shift stages
+/// are the profile's, else slot 1's.
+fn dpi_stages(settings: &ResolvedMouse, slot1: Option<&OnboardProfile>) -> DpiStages {
+    let mut stages: BTreeMap<u8, u16> = (slot1.into_iter())
+        .flat_map(|p| p.dpi_stages.iter().enumerate())
+        .filter(|(_, dpi)| **dpi != 0)
+        .map(|(i, dpi)| (i as u8 + 1, *dpi))
+        .collect();
+    stages.extend(settings.stages.iter().map(|(n, dpi)| (*n, dpi.value)));
+    let default =
+        (settings.default_stage.as_ref().map(|d| d.value)).or(slot1.map(|p| p.default_stage + 1));
+    let shift = (settings.shift.as_ref().map(|s| s.value))
+        .or_else(|| slot1.and_then(|p| p.dpi_stages.get(usize::from(p.shift_stage)).copied()));
+    DpiStages {
+        default_index: (stages.keys())
+            .position(|n| Some(*n) == default)
+            .unwrap_or(0),
+        stages: stages.into_values().collect(),
+        shift,
     }
 }
 
-/// The DPI of the enabled onboard profile's default stage; None when it can't be read.
-async fn onboard_dpi(devices: &DeviceManager, mouse: &DeviceInfo) -> Option<u16> {
+/// Sends `w`; returns what was written (a remap table cut to the mouse's length).
+async fn write(devices: &DeviceManager, mouse: &DeviceInfo, w: Write) -> RpcResult<Write> {
+    let send = |d: Arc<ManagedDevice>| async move {
+        let device = &d.device;
+        match &w {
+            Write::Dpi(dpi) => {
+                device.set_dpi(*dpi).await?;
+            }
+            Write::Lighting { zone, lighting } => {
+                device.set_lighting(*zone, lighting.clone()).await?
+            }
+            Write::Mode(mode) => device.set_mode(mode.clone()).await?,
+            Write::Slot(slot) => {
+                device.set_current_profile(*slot).await?;
+                d.slot_moved.store(*slot != 1, Ordering::SeqCst);
+            }
+            Write::Remap(table) => {
+                let len = device.remap_table().await?.len();
+                let table = table[..len.min(table.len())].to_vec();
+                device.set_remap_table(&table).await?;
+                return Ok(Write::Remap(table));
+            }
+            Write::Spy(on) => device.spy(*on).await?,
+            Write::ReportRate(hz) => {
+                device.set_report_rate(*hz).await?;
+            }
+        }
+        Ok(w)
+    };
+    devices.call(&mouse.id, send).await
+}
+
+/// Slot 1's profile (the directory's first entry), whatever slot is current; None when it can't be
+/// read.
+async fn read_slot1(devices: &DeviceManager, mouse: &DeviceInfo) -> Option<OnboardProfile> {
     if !mouse.capabilities.onboard_profiles {
         return None;
     }
     let read = |d: Arc<ManagedDevice>| async move {
         let slots = d.device.profile_directory().await?;
-        let Some(slot) = slots.into_iter().find(|s| s.enabled) else {
+        let Some(slot) = slots.first() else {
             return Ok(None);
         };
-        let p = d.device.onboard_profile(slot.sector).await?;
-        Ok(p.dpi_stages.get(p.default_stage as usize).copied())
+        d.device.onboard_profile(slot.sector).await.map(Some)
     };
     devices
         .call(&mouse.id, read)
         .await
-        .inspect_err(
-            |e| warn!(id = %mouse.id.0, error = %e.message(), "could not read the onboard DPI"),
-        )
+        .inspect_err(|e| warn!(id = %mouse.id.0, error = %e.message(), "could not read slot 1"))
         .ok()
         .flatten()
+}
+
+/// Sends the button engine's DPI changes to the mice, each mouse on its own task: while one write
+/// is in flight only the latest value waits.
+pub struct DeviceDpi {
+    devices: DeviceManager,
+    mice: Mutex<Vec<(DeviceId, watch::Sender<u16>)>>,
+}
+
+impl DeviceDpi {
+    pub fn new(devices: DeviceManager) -> DeviceDpi {
+        DeviceDpi {
+            devices,
+            mice: Mutex::default(),
+        }
+    }
+}
+
+impl DpiSink for DeviceDpi {
+    fn set_dpi(&self, id: &DeviceId, dpi: u16) {
+        let mut mice = self.mice.lock().unwrap();
+        if let Some((_, tx)) = mice.iter().find(|(m, _)| m == id) {
+            tx.send_replace(dpi);
+            return;
+        }
+        let (tx, mut rx) = watch::channel(dpi);
+        rx.mark_changed();
+        let (devices, mouse) = (self.devices.clone(), id.clone());
+        // shortcut: one task per mouse ever seen, kept for the daemon's life; fine for a few mice
+        tokio::spawn(async move {
+            while rx.changed().await.is_ok() {
+                let dpi = *rx.borrow_and_update();
+                let set = |d: Arc<ManagedDevice>| async move { d.device.set_dpi(dpi).await };
+                if let Err(e) = devices.call(&mouse, set).await {
+                    warn!(id = %mouse.0, dpi, error = %e.message(), "DPI button: write failed");
+                }
+            }
+        });
+        mice.push((id.clone(), tx));
+    }
 }

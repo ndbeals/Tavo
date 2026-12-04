@@ -13,9 +13,6 @@ use tavo_ipc::{
 };
 use std::collections::BTreeSet;
 
-/// The warning printed after a change that leaves the mouse in host mode.
-pub const HOST_MODE_WARNING: &str = "Mouse is in host mode: buttons G6 and up won't work until `tavo mode onboard` or the daemon stops.";
-
 pub const GHUB_RUNNING: &str =
     "G HUB is running: quit it fully (tray icon and lghub_agent.exe) and try again";
 

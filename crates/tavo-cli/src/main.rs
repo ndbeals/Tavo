@@ -88,7 +88,6 @@ async fn run(cli: Cli) -> Result<()> {
                     "report rate: {} Hz",
                     rpc(client.device_set_report_rate(id, hz).await)?
                 );
-                println!("{}", render::HOST_MODE_WARNING);
             }
             None => println!(
                 "report rate: {} Hz",
@@ -323,7 +322,7 @@ async fn led(client: &Client, id: DeviceId, args: &[String]) -> Result<()> {
     Ok(())
 }
 
-/// Holds the connection open; the daemon stops the spy and restores onboard mode when it closes.
+/// Prints the button events for `seconds`; the daemon reports buttons whenever it has the mouse.
 async fn spy(client: &Client, id: DeviceId, seconds: u64) -> Result<()> {
     let mut sub = rpc(client.subscribe_events(vec![Topic::Buttons]).await)?;
     rpc(client.device_spy(id.clone(), true).await)?;
