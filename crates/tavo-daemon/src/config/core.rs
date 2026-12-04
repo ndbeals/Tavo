@@ -332,20 +332,11 @@ fn profile_from_file_name(file: &str) -> Option<ProfileId> {
 /// A profile's file, and what goes with it.
 pub(super) struct ProfileEntry {
     pub(super) file: Tracked<ProfileFile>,
-    /// The last file the daemon made itself, with its exact text. It's kept when the file changes:
-    /// the file counts as the daemon's again if it ever holds exactly that text (see
-    /// [`Core::auto_created`]), and never otherwise.
-    pub(super) created: Option<Created>,
     /// Why the file couldn't be created.
     pub(super) create_error: Option<String>,
     /// The file couldn't be used when the core started (or its folder couldn't be listed). It
     /// hasn't been seen to be good or missing since. Its first good load isn't a hand edit.
     pub(super) late: bool,
-}
-
-pub(super) struct Created {
-    pub(super) text: String,
-    pub(super) value: ProfileFile,
 }
 
 impl ProfileEntry {
@@ -354,7 +345,6 @@ impl ProfileEntry {
     pub(super) fn new(late: bool) -> Self {
         ProfileEntry {
             file: Tracked::new(),
-            created: None,
             create_error: None,
             late,
         }
@@ -593,14 +583,6 @@ impl<F: Fs> Core<F> {
                 None
             }
         }
-    }
-
-    /// The value of the file the daemon made for `id` itself, while the file still holds exactly
-    /// what it wrote. It isn't an undo step, so undo and redo treat such a file as missing.
-    pub(crate) fn auto_created(&self, id: &ProfileId) -> Option<&ProfileFile> {
-        let profile = self.profiles.get(id)?;
-        let created = profile.created.as_ref()?;
-        (profile.file.text.as_deref() == Some(created.text.as_str())).then_some(&created.value)
     }
 
     // ---- Paths ----
@@ -978,9 +960,8 @@ impl<F: Fs> Core<F> {
         };
         match result {
             Ok((text, Replaced::Done)) => {
-                entry.file.observe(Read::Bytes(text.clone().into_bytes()));
+                entry.file.observe(Read::Bytes(text.into_bytes()));
                 entry.file.apply();
-                entry.created = Some(Created { text, value });
                 info!(file = %path.display(), "created a profile's file");
             }
             Ok((_, Replaced::Changed)) => {
@@ -1498,7 +1479,6 @@ pub(super) mod tests {
         assert!(text == made.patch("").unwrap());
         assert!(!text.contains('\r'));
         assert!(core.snapshot().profiles[&profile("default")] == default_profile());
-        assert!(core.auto_created(&profile("default")) == Some(&made));
         assert!(!env.settings().exists());
         assert_eq!(core.history.status(), (false, false));
         assert!(core.status().problems.is_empty());

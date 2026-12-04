@@ -52,6 +52,8 @@ const SHUTDOWN_BUDGET: Duration = Duration::from_secs(4);
 const IPC_SHUTDOWN: Duration = Duration::from_millis(1500);
 /// How long leftover runtime tasks (e.g. a blocking HID call) may delay the exit.
 const RUNTIME_SHUTDOWN: Duration = Duration::from_secs(1);
+/// The part of the devices' turn the profile engine gets to finish its write in flight.
+const ENGINE_STOP: Duration = Duration::from_millis(500);
 /// Events waiting for their slowest subscriber.
 const EVENT_CAPACITY: usize = 256;
 /// How often the app in front is asked for when the focus hook couldn't start.
@@ -207,8 +209,15 @@ async fn run(
     shutdown.cancel();
     let rest = async {
         // The engine stops writing before the mice go back to onboard mode.
+        // Bounded: a write stuck on a wedged mouse must not take the onboard restore's time. Past
+        // the limit no new write starts anyway; only the one in flight may still finish.
         let devices = async {
-            engine.stop().await;
+            if tokio::time::timeout(ENGINE_STOP, engine.stop())
+                .await
+                .is_err()
+            {
+                warn!("the profile engine's last write didn't finish in {ENGINE_STOP:?}; going on");
+            }
             devices.shutdown().await;
         };
         tokio::join!(devices, store.shutdown());

@@ -873,14 +873,12 @@ impl<F: Fs> Core<F> {
                 continue;
             };
             let name = self.display_name(key);
-            // The file as it is now. One the daemon made itself and nobody changed counts as
-            // missing.
+            // The file as it is now.
             let file_now = self
                 .profiles
                 .get(id)
                 .and_then(|slot| slot.file.good.as_ref())
-                .map(|good| &good.value)
-                .filter(|_| self.auto_created(id).is_none());
+                .map(|good| &good.value);
             match (from.profiles.get(id), to.profiles.get(id)) {
                 (Some(was), Some(wanted)) => {
                     let (was, wanted) = (ProfileFile(was.clone()), ProfileFile(wanted.clone()));
