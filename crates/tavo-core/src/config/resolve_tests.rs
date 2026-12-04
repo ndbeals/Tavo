@@ -362,6 +362,24 @@ fn gshift_inside_gshift_reported() {
 }
 
 #[test]
+fn duplicate_loser_and_default_have_no_slot() {
+    let mut ps = base();
+    ps.get_mut(&ProfileId::default_id()).unwrap().onboard = Some(4);
+    for (name, slot) in [("aim", 2), ("game", 2)] {
+        let mut p = prof(Some("default"));
+        p.onboard = Some(slot);
+        set(&mut ps, name, p);
+    }
+    assert_eq!(resolve(&ps, &id("aim"), None).onboard, Some(2));
+    assert_eq!(
+        resolve(&ps, &id("game"), None).onboard,
+        None,
+        "aim has slot 2 first"
+    );
+    assert_eq!(resolve(&ps, &ProfileId::default_id(), None).onboard, None);
+}
+
+#[test]
 fn slot_problems_find_duplicates_and_default() {
     let mut ps = base();
     ps.get_mut(&ProfileId::default_id()).unwrap().onboard = Some(1);

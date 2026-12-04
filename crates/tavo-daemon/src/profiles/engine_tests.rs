@@ -651,6 +651,27 @@ async fn onboard_profile_switches_slot_and_mode() {
     assert!(!moved());
 }
 
+/// A profile whose slot another has first runs in host mode: no slot switch.
+#[tokio::test(start_paused = true)]
+async fn duplicate_slot_loser_stays_in_host_mode() {
+    let mut script = host_script();
+    // slot 3, read for aim's on-board status
+    script.extend(sector_reads(3, &hex(SECTOR1)));
+    script.extend(set_dpi(800));
+    let (opener, ctl) = g502_opener(script);
+    let mut aim = profile(&[], 1, 400);
+    aim.onboard = Some(3);
+    let mut game = profile(&["game.exe"], 2, 800);
+    game.onboard = Some(3);
+    let mut rig = rig(opener, config(vec![("aim", aim), ("game", game)]));
+    dpi_writes_reach(&ctl, 1).await;
+
+    rig.focus.send(Some(r"C:\x\game.exe".into())).unwrap();
+    next(&mut rig.events, became(active("game", ActiveReason::App))).await;
+    assert_eq!(dpi_writes_reach(&ctl, 2).await, [ONBOARD_DPI, 800]);
+    assert_eq!(sent(&ctl, frame::request(1, 0x09, 3, &[0, 3])), 0);
+}
+
 /// A mouse asleep or power-cycled forgets host mode, the remap table and the spy: a failed write
 /// sends them all again before the DPI.
 #[tokio::test(start_paused = true)]
