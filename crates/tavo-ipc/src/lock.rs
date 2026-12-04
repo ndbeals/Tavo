@@ -3,7 +3,7 @@
 
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use crate::Paths;
@@ -37,21 +37,21 @@ pub enum LockState {
     Held { pid: Option<u32> },
 }
 
-fn open_lock(paths: &Paths) -> io::Result<File> {
+fn open_lock(lock_file: &Path) -> io::Result<File> {
     OpenOptions::new()
         .read(true)
         .write(true)
         .create(true)
         .truncate(false)
-        .open(&paths.lock_file)
+        .open(lock_file)
 }
 
 pub(crate) fn read_pid(paths: &Paths) -> Option<u32> {
-    std::fs::read_to_string(&paths.pid_file)
-        .ok()?
-        .trim()
-        .parse()
-        .ok()
+    read_pid_at(&paths.pid_file)
+}
+
+fn read_pid_at(pid_file: &Path) -> Option<u32> {
+    std::fs::read_to_string(pid_file).ok()?.trim().parse().ok()
 }
 
 /// How long [`acquire`] keeps retrying a lock that only [`probe`]s hold.
@@ -63,7 +63,16 @@ const ACQUIRE_RETRY: Duration = Duration::from_millis(250);
 /// an instant) is retried for up to [`ACQUIRE_RETRY`]. Retrying a daemon's lock instead would
 /// let a losing daemon of a start race take over as soon as the winner is stopped.
 pub fn acquire(paths: &Paths) -> Result<InstanceLock, LockError> {
-    let file = open_lock(paths)?;
+    acquire_at(&paths.lock_file, &paths.pid_file)
+}
+
+/// Takes the tray's lock ([`Paths::tray_lock_file`]), the same way [`acquire`] takes the daemon's.
+pub fn acquire_tray(paths: &Paths) -> Result<InstanceLock, LockError> {
+    acquire_at(&paths.tray_lock_file, &paths.tray_pid_file)
+}
+
+fn acquire_at(lock_file: &Path, pid_file: &Path) -> Result<InstanceLock, LockError> {
+    let file = open_lock(lock_file)?;
     let deadline = Instant::now() + ACQUIRE_RETRY;
     loop {
         match file.try_lock() {
@@ -82,15 +91,15 @@ pub fn acquire(paths: &Paths) -> Result<InstanceLock, LockError> {
         };
         if !only_probes || Instant::now() >= deadline {
             return Err(LockError::AlreadyRunning {
-                pid: read_pid(paths),
+                pid: read_pid_at(pid_file),
             });
         }
         std::thread::sleep(Duration::from_millis(5));
     }
-    std::fs::write(&paths.pid_file, std::process::id().to_string())?;
+    std::fs::write(pid_file, std::process::id().to_string())?;
     Ok(InstanceLock {
         _file: file,
-        pid_file: paths.pid_file.clone(),
+        pid_file: pid_file.to_path_buf(),
     })
 }
 
@@ -99,14 +108,23 @@ pub fn acquire(paths: &Paths) -> Result<InstanceLock, LockError> {
 /// Takes a *shared* lock for an instant: concurrent probes never see each other as a holder,
 /// only a daemon's exclusive lock counts.
 pub fn probe(paths: &Paths) -> io::Result<LockState> {
-    let file = open_lock(paths)?;
+    probe_at(&paths.lock_file, &paths.pid_file)
+}
+
+/// Checks the tray's lock the way [`probe`] checks the daemon's.
+pub fn probe_tray(paths: &Paths) -> io::Result<LockState> {
+    probe_at(&paths.tray_lock_file, &paths.tray_pid_file)
+}
+
+fn probe_at(lock_file: &Path, pid_file: &Path) -> io::Result<LockState> {
+    let file = open_lock(lock_file)?;
     match file.try_lock_shared() {
         Ok(()) => {
             file.unlock()?;
             Ok(LockState::Free)
         }
         Err(TryLockError::WouldBlock) => Ok(LockState::Held {
-            pid: read_pid(paths),
+            pid: read_pid_at(pid_file),
         }),
         Err(TryLockError::Error(e)) => Err(e),
     }
@@ -144,6 +162,20 @@ mod tests {
     }
 
     #[test]
+    fn tray_lock_is_separate_from_daemon_lock() {
+        let (_t, paths) = temp_dir("lock-tray");
+        let _daemon = acquire(&paths).unwrap();
+        let tray = acquire_tray(&paths).unwrap();
+        assert!(matches!(
+            acquire_tray(&paths),
+            Err(LockError::AlreadyRunning { pid: Some(_) })
+        ));
+        drop(tray);
+        assert_eq!(probe_tray(&paths).unwrap(), LockState::Free);
+        assert!(matches!(probe(&paths).unwrap(), LockState::Held { .. }));
+    }
+
+    #[test]
     fn dropping_the_lock_frees_it() {
         let (_t, paths) = temp_dir("lock-drop");
         drop(acquire(&paths).unwrap());
@@ -166,7 +198,7 @@ mod tests {
         let (_t, paths) = temp_dir("lock-probes");
         std::fs::write(&paths.pid_file, "4242").unwrap();
         // The other probe, mid-flight: it holds the shared lock probe() takes.
-        let other = open_lock(&paths).unwrap();
+        let other = open_lock(&paths.lock_file).unwrap();
         other.try_lock_shared().unwrap();
         assert_eq!(probe(&paths).unwrap(), LockState::Free);
         other.unlock().unwrap();
@@ -177,7 +209,7 @@ mod tests {
     #[test]
     fn acquire_does_not_wait_out_a_daemon() {
         let (_t, paths) = temp_dir("lock-daemon-acquire");
-        let daemon = open_lock(&paths).unwrap();
+        let daemon = open_lock(&paths.lock_file).unwrap();
         daemon.try_lock().unwrap();
         let release = std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(50));
@@ -198,7 +230,7 @@ mod tests {
     #[test]
     fn acquire_waits_out_a_probe() {
         let (_t, paths) = temp_dir("lock-probe-acquire");
-        let probe_file = open_lock(&paths).unwrap();
+        let probe_file = open_lock(&paths.lock_file).unwrap();
         probe_file.try_lock_shared().unwrap();
         let release = std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(50));
