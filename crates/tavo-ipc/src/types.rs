@@ -116,6 +116,67 @@ pub struct DaemonInfo {
     pub uptime_secs: u64,
 }
 
+/// What the config files look like right now.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ConfigStatus {
+    /// The config folder: `settings.toml` and the profiles' files in `profiles`.
+    pub config_dir: String,
+    /// Problems that aren't about one file's contents: a missing folder, a file in `profiles` that
+    /// isn't a profile's, a profile file that couldn't be created.
+    pub problems: Vec<String>,
+    /// Each config file, in the order: settings, then the profiles' by id.
+    pub files: Vec<ConfigFileStatus>,
+}
+
+/// The state of one config file.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ConfigFileStatus {
+    /// The file's full path.
+    pub path: String,
+    /// Everything wrong with it, by position. Empty if it's fine.
+    pub diagnostics: Vec<ConfigDiagnostic>,
+    /// Whether changes to this file are refused for now: it has an error, can't be read, or the
+    /// folder it's in isn't there.
+    pub edits_refused: bool,
+    /// Whether a change made in the app hasn't been saved to the file yet.
+    pub unsaved_changes: bool,
+}
+
+/// One problem in a config file. A message never includes anything from the file's contents.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ConfigDiagnostic {
+    /// Whether the file can still be used.
+    pub severity: ConfigSeverity,
+    /// The line, starting at 1.
+    pub line: u32,
+    /// The column in characters, starting at 1.
+    pub column: u32,
+    /// The setting it's about, such as `lighting.logo`. Empty for the whole file or for text that
+    /// isn't valid TOML.
+    pub path: String,
+    /// What's wrong, in plain words.
+    pub message: String,
+}
+
+/// How serious a [`ConfigDiagnostic`] is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ConfigSeverity {
+    /// The file can't be used.
+    Error,
+    /// The file is used, but something is probably not as intended.
+    Warning,
+}
+
+/// Whether there is something to undo or redo.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct HistoryStatus {
+    /// There is a change to undo.
+    pub can_undo: bool,
+    /// There is an undone change to redo.
+    pub can_redo: bool,
+}
+
 /// Identifies a subscription: a JSON integer from 0 to 2^53 - 1 (so it is exact in JavaScript),
 /// chosen at random by the daemon. `subscribe` returns it, every `event` notification carries it
 /// in `params.subscription`, and `unsubscribe` takes it back.
