@@ -23,7 +23,7 @@ fn id(s: &str) -> ProfileId {
     ProfileId::new(s).unwrap()
 }
 
-/// A config folder under a temporary directory, and the path of profile `id`'s file in it.
+/// A temporary directory, and the store's paths inside it.
 fn folder() -> (tempfile::TempDir, StorePaths) {
     let tmp = tempfile::tempdir().unwrap();
     let paths = StorePaths::under(tmp.path());

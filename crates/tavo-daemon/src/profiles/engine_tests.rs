@@ -282,3 +282,19 @@ async fn config_problems_listed() {
     }
     assert_eq!(problems.len(), 4, "{problems:?}");
 }
+
+/// Once stopped, the engine still picks profiles but writes nothing more.
+#[tokio::test(start_paused = true)]
+async fn stop_ends_writes() {
+    let mut script = onboard_read();
+    script.extend(set_dpi(ONBOARD_DPI));
+    let (opener, ctl) = g502_opener(1, script);
+    let rig = rig(opener, config(vec![("cs2", profile(&["cs2.exe"], 2, 800))]));
+    assert_eq!(dpi_writes_reach(&ctl, 1).await, [ONBOARD_DPI]);
+
+    rig.engine.stop().await;
+    rig.focus.send(Some(r"C:\x\cs2.exe".into())).unwrap();
+    rig.engine.pick(id("cs2")).unwrap();
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    assert_eq!(dpi_writes(&ctl), [ONBOARD_DPI]);
+}

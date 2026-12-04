@@ -54,12 +54,7 @@ use tracing::error;
 
 pub use self::core::{BackupInfo, Config, EditError, FileKey, StorePaths};
 use self::core::{Core, Now};
-#[allow(
-    unused_imports,
-    reason = "the pace of an `EditMeta`, for whoever makes edits"
-)]
-pub use self::edit::Pace;
-pub use self::edit::{Change, EditMeta};
+pub use self::edit::{Change, EditMeta, Pace};
 use self::fs::RealFs;
 use self::watch::{Hints, Places, Quiet, RESCAN_EVERY, Watching};
 
@@ -93,6 +88,7 @@ pub struct ConfigStore {
     commands: mpsc::UnboundedSender<Command>,
     config: watch_channel::Receiver<Arc<Config>>,
     status: watch_channel::Receiver<ConfigStatus>,
+    #[allow(dead_code, reason = "no IPC method reads it yet")]
     history: watch_channel::Receiver<HistoryStatus>,
 }
 
@@ -111,7 +107,7 @@ impl ConfigStore {
         let hints = watching.hints();
         let watching = refresh_watching(watching, true, false, Instant::now()).await;
         let opened = tokio::task::spawn_blocking(move || {
-            let core = Core::open(RealFs, paths, clock());
+            let core = Core::open(RealFs, paths);
             let view = View::of(&core);
             (core, view)
         })
@@ -206,6 +202,7 @@ impl ConfigStore {
 
     /// Returns once every call sent before it has run and what it changed has been published (a
     /// call's reply comes before that). At once if the store has stopped.
+    #[cfg(test)]
     pub async fn published(&self) {
         let _ = self.call(|_, _| ()).await;
     }
@@ -216,6 +213,7 @@ impl ConfigStore {
     }
 
     /// Whether there's something to undo or redo.
+    #[allow(dead_code, reason = "no IPC method reads it yet")]
     pub fn history(&self) -> watch_channel::Receiver<HistoryStatus> {
         self.history.clone()
     }
@@ -250,16 +248,19 @@ impl ConfigStore {
     }
 
     /// See [`Core::skip`].
+    #[allow(dead_code, reason = "no IPC method makes this call yet")]
     pub async fn skip(&self) -> Result<Option<String>, StoreError> {
         self.call(|core, _| core.skip()).await
     }
 
     /// See [`Core::list_backups`].
+    #[allow(dead_code, reason = "no IPC method makes this call yet")]
     pub async fn backups(&self) -> Result<Vec<BackupInfo>, StoreError> {
         self.call(|core, _| core.list_backups()).await
     }
 
     /// See [`Core::restore_backup`].
+    #[allow(dead_code, reason = "no IPC method makes this call yet")]
     pub async fn restore_backup(&self, name: String) -> Result<Option<String>, StoreError> {
         self.call(move |core, now| core.restore_backup(&name, now))
             .await?
@@ -267,20 +268,11 @@ impl ConfigStore {
     }
 
     /// See [`Core::checkpoint`].
+    #[allow(dead_code, reason = "no IPC method makes this call yet")]
     pub async fn checkpoint(&self) -> Result<(), StoreError> {
         self.call(|core, now| core.checkpoint(now))
             .await?
             .map_err(Into::into)
-    }
-
-    /// A store that isn't running, whose config comes from the test.
-    #[cfg(test)]
-    pub fn fixed(config: watch_channel::Receiver<Arc<Config>>) -> ConfigStore {
-        let paths = StorePaths::under(std::path::Path::new("unused"));
-        ConfigStore {
-            config,
-            ..ConfigStore::stopped(&paths, "not running in this test")
-        }
     }
 }
 

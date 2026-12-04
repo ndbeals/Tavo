@@ -3,16 +3,20 @@
 
 use std::collections::BTreeMap;
 
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
 use super::{Profile, ProfileId};
 use crate::Lighting;
 
-#[derive(Debug, Clone, PartialEq)]
+/// A value and the profile it came from.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Sourced<T> {
     pub value: T,
     pub from: ProfileId,
 }
 
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ResolvedMouse {
     pub stages: BTreeMap<u8, Sourced<u16>>,
     pub default_stage: Option<Sourced<u8>>,
@@ -31,7 +35,8 @@ impl ResolvedMouse {
 }
 
 /// Something wrong with the profiles. The resolver finds the first three; the daemon the rest.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "type", rename_all = "snake_case")]
 pub enum ProfileProblem {
     MissingParent {
         profile: ProfileId,
@@ -78,7 +83,8 @@ impl ProfileProblem {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+/// A profile's settings merged over its parents, each with the profile it came from.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Resolved {
     pub profile: ProfileId,
     /// The profile first, `default` last.

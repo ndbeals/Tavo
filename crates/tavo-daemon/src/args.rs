@@ -13,6 +13,10 @@ pub struct DaemonArgs {
     /// Don't open any device
     #[usage(long)]
     pub no_hid: bool,
+    /// Config folder (default: $TAVO_CONFIG_DIR, else %APPDATA%\tavo\config; a non-default
+    /// instance has its own and refuses the real one)
+    #[usage(long)]
+    pub config_dir: Option<String>,
     /// Log filter, e.g. "debug" or "tavod=trace" (default: $RUST_LOG, else "info")
     #[usage(long)]
     pub log_level: Option<String>,
@@ -38,5 +42,13 @@ mod tests {
         let args = DaemonArgs::parse_from_argv(&[OsStr::new("tavod")]).unwrap();
         assert_eq!(args.instance, None);
         assert!(!args.no_hid);
+        assert_eq!(args.config_dir, None);
+    }
+
+    #[test]
+    fn parses_config_dir() {
+        let argv = ["tavod", "--config-dir", r"C:cfg"].map(OsStr::new);
+        let args = DaemonArgs::parse_from_argv(&argv).unwrap();
+        assert_eq!(args.config_dir.as_deref(), Some(r"C:cfg"));
     }
 }

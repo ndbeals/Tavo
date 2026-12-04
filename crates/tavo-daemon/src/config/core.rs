@@ -86,6 +86,16 @@ pub enum FileKey {
     Profile(ProfileId),
 }
 
+impl FileKey {
+    /// Where the file is in the config folder `config_dir`.
+    pub fn path_in(&self, config_dir: &Path) -> PathBuf {
+        match self {
+            FileKey::Settings => config_dir.join(SETTINGS_FILE),
+            FileKey::Profile(id) => config_dir.join(PROFILES_DIR).join(profile_file_name(id)),
+        }
+    }
+}
+
 /// The time, from the caller: `mono` for waiting, `wall` for names and dates.
 #[derive(Clone, Copy, Debug)]
 pub struct Now {
@@ -448,8 +458,7 @@ impl<F: Fs> Core<F> {
     /// created unless the user chose it (`ConfigDir::custom`), leftover temporary files are
     /// deleted, and `profiles\default.toml` is made from the built-in default profile when it's
     /// missing and the folder can be used.
-    pub fn open(fs: F, paths: StorePaths, now: Now) -> Self {
-        let _ = now;
+    pub fn open(fs: F, paths: StorePaths) -> Self {
         let mut core = Core {
             fs,
             backups: Backups::new(paths.backups.clone()),
@@ -481,8 +490,8 @@ impl<F: Fs> Core<F> {
 
     /// Looks at every file again and takes in what changed by hand. The hand edits to all the
     /// files are one undo step, if they change the config's values. A file's late load after a
-    /// start in which it couldn't be used, and a model mismatch coming or going, update the config
-    /// without a step (see the module docs).
+    /// start in which it couldn't be used, and a letter-case rename, update the config without a
+    /// step (see the module docs).
     ///
     /// Changes that aren't saved yet stay: if a hand edit touched the same file, they're put on top
     /// of it and saved at once, and the result is the hand edit's step. A file deleted by hand
@@ -601,10 +610,7 @@ impl<F: Fs> Core<F> {
     }
 
     pub(super) fn path_of(&self, key: &FileKey) -> PathBuf {
-        match key {
-            FileKey::Settings => self.paths.config.path.join(SETTINGS_FILE),
-            FileKey::Profile(id) => self.profiles_dir().join(profile_file_name(id)),
-        }
+        key.path_in(&self.paths.config.path)
     }
 
     /// The file's name as people see it: its path inside the config folder.
@@ -663,8 +669,6 @@ impl<F: Fs> Core<F> {
             }
         }
     }
-
-    // ---- Looking at the files ----
 
     // ---- Looking at the files ----
 
@@ -1393,7 +1397,7 @@ pub(super) mod tests {
         }
 
         pub(in super::super) fn open(&self) -> Core<TestFs> {
-            Core::open(self.fs.clone(), self.paths(), at(0))
+            Core::open(self.fs.clone(), self.paths())
         }
     }
 
@@ -1789,7 +1793,7 @@ pub(super) mod tests {
             path: missing.clone(),
             custom: true,
         };
-        let mut core = Core::open(env.fs.clone(), paths.clone(), at(0));
+        let mut core = Core::open(env.fs.clone(), paths.clone());
         core.rescan(at(2));
         assert!(!missing.exists());
         assert!(core.status().files.iter().all(|file| file.edits_refused));
@@ -1831,7 +1835,7 @@ pub(super) mod tests {
             path: env.tmp.path().join("made"),
             custom: false,
         };
-        let core = Core::open(env.fs.clone(), paths.clone(), at(0));
+        let core = Core::open(env.fs.clone(), paths.clone());
         assert!(paths.config.path.is_dir());
         assert!(core.status().problems.is_empty());
         assert_eq!(names(&paths.config.path.join("profiles")), ["default.toml"]);

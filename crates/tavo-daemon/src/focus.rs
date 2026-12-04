@@ -61,11 +61,11 @@ impl Focus for FocusService {
     }
 }
 
-/// Always the same app, for tests.
-#[cfg(test)]
+/// Always the same app: for tests, and where there's no focus to follow.
+#[cfg(any(test, not(windows)))]
 pub struct FixedFocus(pub Option<String>);
 
-#[cfg(test)]
+#[cfg(any(test, not(windows)))]
 impl Focus for FixedFocus {
     fn focused_app(&self) -> Option<String> {
         self.0.clone()

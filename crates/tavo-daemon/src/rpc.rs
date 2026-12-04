@@ -7,28 +7,41 @@ use jsonrpsee::core::server::TrySendError;
 use jsonrpsee::core::{RpcResult, SubscriptionError, SubscriptionResult};
 use jsonrpsee::types::ErrorObjectOwned;
 use jsonrpsee::{Extensions, PendingSubscriptionSink, RpcModule};
+use tavo_core::config::{ActiveProfile, Edit, ProfileId, Resolved, resolve};
 use tavo_core::{Battery, DeviceId, Lighting, Mode};
 use tavo_hidpp::HidppError;
 use tavo_ipc::{
-    DaemonInfo, DevicesReply, ErrorCode, TavoApiServer, OnboardReply, PROTOCOL_VERSION, Peer,
-    Topic, openrpc_document,
+    ConfigStatus, DaemonInfo, DevicesReply, ErrorCode, Event, TavoApiServer, OnboardReply,
+    PROTOCOL_VERSION, Peer, ProfileSummary, ProfilesReply, Topic, openrpc_document,
 };
 use tokio::sync::broadcast::error::RecvError;
 use tokio_util::sync::CancellationToken;
 
+use crate::config::{ConfigStore, EditError, StoreError};
+use crate::config_edit::apply_edit;
 use crate::devices::{DeviceManager, ManagedDevice};
+use crate::profiles::{ProfileEngine, config_problems};
 
 /// Serves the IPC API; `shutdown` is cancelled by `daemon.shutdown`.
 pub struct DaemonRpc {
     devices: DeviceManager,
+    store: ConfigStore,
+    engine: Arc<ProfileEngine>,
     started: Instant,
     shutdown: CancellationToken,
 }
 
 impl DaemonRpc {
-    pub fn new(devices: DeviceManager, shutdown: CancellationToken) -> DaemonRpc {
+    pub fn new(
+        devices: DeviceManager,
+        store: ConfigStore,
+        engine: Arc<ProfileEngine>,
+        shutdown: CancellationToken,
+    ) -> DaemonRpc {
         DaemonRpc {
             devices,
+            store,
+            engine,
             started: Instant::now(),
             shutdown,
         }
@@ -169,6 +182,55 @@ impl TavoApiServer for DaemonRpc {
             .await
     }
 
+    async fn profiles_list(&self) -> RpcResult<ProfilesReply> {
+        let config = self.store.config().borrow().clone();
+        let profiles = (config.profiles.iter())
+            .map(|(id, p)| ProfileSummary {
+                id: id.clone(),
+                name: p.name.clone(),
+                parent: p.parent.clone(),
+                apps: p.apps.clone(),
+                auto_switch: p.auto_switch,
+            })
+            .collect();
+        Ok(ProfilesReply {
+            profiles,
+            active: self.engine.active(),
+            settings: config.settings.clone(),
+        })
+    }
+
+    async fn profile_get(&self, id: ProfileId) -> RpcResult<Resolved> {
+        let config = self.store.config().borrow().clone();
+        if !config.profiles.contains_key(&id) {
+            return Err(ErrorCode::Refused.error(format!("no profile {id}")));
+        }
+        let lock = config.settings.lighting_lock.as_ref();
+        Ok(resolve(&config.profiles, &id, lock))
+    }
+
+    async fn profile_use(&self, id: ProfileId) -> RpcResult<ActiveProfile> {
+        self.engine
+            .pick(id)
+            .map_err(|e| ErrorCode::Refused.error(e))
+    }
+
+    async fn config_edit(&self, edit: Edit) -> RpcResult<()> {
+        apply_edit(&self.store, edit).await.map_err(store_error)
+    }
+
+    async fn config_undo(&self) -> RpcResult<Option<String>> {
+        self.store.undo().await.map_err(store_error)
+    }
+
+    async fn config_redo(&self) -> RpcResult<Option<String>> {
+        self.store.redo().await.map_err(store_error)
+    }
+
+    async fn config_problems(&self) -> RpcResult<ConfigStatus> {
+        Ok(config_problems(&self.store, &self.engine).await)
+    }
+
     async fn discover(&self) -> RpcResult<serde_json::Value> {
         Ok(openrpc_document())
     }
@@ -181,8 +243,16 @@ impl TavoApiServer for DaemonRpc {
         let mut sink = pending.accept().await?;
         // subscribed before the snapshot, so nothing falls between the two
         let mut rx = self.devices.subscribe();
+        let mut snapshot = self.devices.snapshot(&topics);
+        if topics.contains(&Topic::Profiles) {
+            snapshot.push(Event::ActiveProfile {
+                active: self.engine.active(),
+            });
+            let status = config_problems(&self.store, &self.engine).await;
+            snapshot.push(Event::ConfigProblems { status });
+        }
         // The snapshot may wait for room (a fresh subscriber is reading), but never past shutdown.
-        for event in self.devices.snapshot(&topics) {
+        for event in snapshot {
             let message = jsonrpsee::core::to_json_raw_value(&event)?;
             tokio::select! {
                 sent = sink.send(message) => if sent.is_err() {
@@ -237,6 +307,16 @@ async fn stop_spy_when_closed(d: Weak<ManagedDevice>, peer: Peer) {
     }
 }
 
+/// A change that doesn't make sense, or a file that can't be changed now, is refused; anything
+/// else is the daemon's failure.
+fn store_error(e: StoreError) -> ErrorObjectOwned {
+    let code = match e {
+        StoreError::Edit(EditError::Invalid(_) | EditError::Refused { .. }) => ErrorCode::Refused,
+        StoreError::Edit(EditError::Save { .. }) | StoreError::Stopped => ErrorCode::Internal,
+    };
+    code.error(e.to_string())
+}
+
 fn lagged() -> SubscriptionError {
     close_error(ErrorCode::Lagged.error("subscriber fell behind; resubscribe for a fresh snapshot"))
 }
@@ -266,10 +346,15 @@ mod tests {
 
     use tavo_hidpp::fixtures::reply;
     use tavo_hidpp::frame;
-    use tavo_ipc::{Instance, TavoApiClient, transport};
+    use tavo_ipc::{
+        ConfigSeverity, ConfigStatus, Event, Instance, TavoApiClient, Paths, transport,
+    };
     use serde_json::{Value, json};
+    use tokio::sync::{broadcast, watch};
 
     use super::*;
+    use crate::config::StorePaths;
+    use crate::devices::NoDevices;
     use crate::devices::testing::*;
 
     async fn request(module: &RpcModule<()>, method: &str, params: Value) -> Value {
@@ -291,7 +376,7 @@ mod tests {
         );
         let (manager, mut rx, _dir) = start(opener);
         next(&mut rx, added).await;
-        let module = module(DaemonRpc::new(manager, CancellationToken::new()));
+        let module = module(device_rpc(manager, CancellationToken::new()).await);
 
         let response = request(&module, "device.set_report_rate", json!([id(), 500])).await;
         assert_eq!(response["result"], 500, "{response}");
@@ -303,6 +388,176 @@ mod tests {
             matches!((host, rate), (Some(h), Some(r)) if h < r),
             "{host:?} {rate:?}"
         );
+    }
+
+    /// The device methods alone: a store that isn't running and an engine stopped before it could
+    /// send anything to the mouse.
+    async fn device_rpc(manager: DeviceManager, shutdown: CancellationToken) -> DaemonRpc {
+        let paths = StorePaths::under(std::path::Path::new("unused"));
+        let store = ConfigStore::stopped(&paths, "not running in this test");
+        let (_, focus) = watch::channel(None);
+        let events = broadcast::channel(1).0;
+        let engine = ProfileEngine::start(store.config(), focus, manager.clone(), events);
+        engine.stop().await;
+        DaemonRpc::new(manager, store, Arc::new(engine), shutdown)
+    }
+
+    /// An RPC module over a store in a fresh folder, no devices and nothing in focus.
+    struct ProfilesRig {
+        module: RpcModule<()>,
+        store: ConfigStore,
+        _focus: watch::Sender<Option<String>>,
+        _dir: tempfile::TempDir,
+    }
+
+    async fn profiles_rig() -> ProfilesRig {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ConfigStore::start(StorePaths::under(dir.path())).await;
+        let events = broadcast::channel(64).0;
+        let paths = Paths::for_dir(dir.path().join("data"));
+        let devices = DeviceManager::start(Arc::new(NoDevices), events.clone(), &paths, |_| None);
+        let (focus, app) = watch::channel(None);
+        let engine = ProfileEngine::start(store.config(), app, devices.clone(), events);
+        let rpc = DaemonRpc::new(
+            devices,
+            store.clone(),
+            Arc::new(engine),
+            CancellationToken::new(),
+        );
+        ProfilesRig {
+            module: module(rpc),
+            store,
+            _focus: focus,
+            _dir: dir,
+        }
+    }
+
+    fn link_game() -> Value {
+        json!([{"type": "link_app", "profile": "default", "app": "game.exe"}])
+    }
+
+    #[tokio::test]
+    async fn profiles_list_has_default() {
+        let rig = profiles_rig().await;
+        let response = request(&rig.module, "profiles.list", json!([])).await;
+        let reply = &response["result"];
+        assert_eq!(reply["profiles"][0]["id"], "default", "{response}");
+        assert_eq!(reply["profiles"].as_array().unwrap().len(), 1, "{response}");
+        assert_eq!(
+            reply["active"],
+            json!({"id": "default", "reason": "default"})
+        );
+        assert_eq!(reply["settings"]["auto_switch"], true, "{response}");
+        rig.store.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn profile_use_unknown_is_refused() {
+        let rig = profiles_rig().await;
+        for method in ["profile.use", "profile.get"] {
+            let response = request(&rig.module, method, json!(["nope"])).await;
+            assert_eq!(response["error"]["code"], -32005, "{method}: {response}");
+            assert_eq!(response["error"]["message"], "no profile nope", "{method}");
+        }
+        let response = request(&rig.module, "profile.use", json!(["default"])).await;
+        assert_eq!(
+            response["result"],
+            json!({"id": "default", "reason": "manual"})
+        );
+        rig.store.shutdown().await;
+    }
+
+    /// `profile.get` gives the resolved settings, which have no apps: `profiles.list` shows them.
+    #[tokio::test]
+    async fn edit_link_then_list_shows_app() {
+        let rig = profiles_rig().await;
+        let response = request(&rig.module, "config.edit", link_game()).await;
+        assert_eq!(response["result"], Value::Null, "{response}");
+        rig.store.published().await;
+        let response = request(&rig.module, "profiles.list", json!([])).await;
+        assert_eq!(
+            response["result"]["profiles"][0]["apps"],
+            json!(["game.exe"])
+        );
+        let response = request(&rig.module, "profile.get", json!(["default"])).await;
+        assert_eq!(
+            response["result"]["chain"],
+            json!(["default"]),
+            "{response}"
+        );
+        // linking it again is refused
+        let response = request(&rig.module, "config.edit", link_game()).await;
+        assert_eq!(response["error"]["code"], -32005, "{response}");
+        rig.store.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn undo_after_edit_returns_a_description() {
+        let rig = profiles_rig().await;
+        request(&rig.module, "config.edit", link_game()).await;
+        let response = request(&rig.module, "config.undo", json!([])).await;
+        assert_eq!(
+            response["result"], "Linked game.exe to default",
+            "{response}"
+        );
+        let response = request(&rig.module, "config.undo", json!([])).await;
+        assert_eq!(response["result"], Value::Null, "{response}");
+        let response = request(&rig.module, "config.redo", json!([])).await;
+        assert_eq!(
+            response["result"], "Linked game.exe to default",
+            "{response}"
+        );
+        rig.store.shutdown().await;
+    }
+
+    /// The `profiles` snapshot is the active profile, then the problems, located in their file.
+    #[tokio::test]
+    async fn profiles_snapshot_sends_active_and_located_problems() {
+        let rig = profiles_rig().await;
+        // a pin by hand to a profile that isn't there
+        let settings = rig._dir.path().join("config").join("settings.toml");
+        std::fs::write(&settings, "version = 1\n\npinned = \"gone\"\n").unwrap();
+        let mut config = rig.store.config();
+        let pinned = config.wait_for(|c| {
+            c.settings
+                .pinned
+                .as_ref()
+                .is_some_and(|p| p.as_str() == "gone")
+        });
+        tokio::time::timeout(Duration::from_secs(10), pinned)
+            .await
+            .unwrap()
+            .unwrap();
+
+        let mut sub = rig
+            .module
+            .subscribe_unbounded("subscribe", [vec![Topic::Profiles]])
+            .await
+            .unwrap();
+        let (active, _) = sub.next::<Event>().await.unwrap().unwrap();
+        assert!(matches!(active, Event::ActiveProfile { .. }), "{active:?}");
+        let (problems, _) = sub.next::<Event>().await.unwrap().unwrap();
+        let Event::ConfigProblems { status } = problems else {
+            panic!("{problems:?}");
+        };
+        let file = status
+            .files
+            .iter()
+            .find(|f| f.path == settings.display().to_string())
+            .unwrap();
+        let d = &file.diagnostics[0];
+        assert_eq!(
+            (d.line, d.column, d.path.as_str()),
+            (3, 10, "pinned"),
+            "{d:?}"
+        );
+        assert_eq!(d.severity, ConfigSeverity::Error);
+        let response = request(&rig.module, "config.problems", json!([])).await;
+        assert_eq!(
+            serde_json::from_value::<ConfigStatus>(response["result"].clone()).unwrap(),
+            status
+        );
+        rig.store.shutdown().await;
     }
 
     /// Over the real pipe transport, so closing the client's connection is what stops the spy.
@@ -323,7 +578,7 @@ mod tests {
         let instance = Instance::new(&format!("t-{}-spy", std::process::id())).unwrap();
         let shutdown = CancellationToken::new();
         let listener = transport::bind(&instance).unwrap();
-        let module = module(DaemonRpc::new(manager, shutdown.clone()));
+        let module = module(device_rpc(manager, shutdown.clone()).await);
         tokio::spawn(transport::serve(listener, module, shutdown.clone()));
 
         let client = tavo_ipc::connect(&instance).await.unwrap();

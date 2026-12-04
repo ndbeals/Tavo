@@ -1,29 +1,23 @@
 //! `tavod`: the headless daemon that owns the mouse.
 //!
-//! `tavod [--instance <name>] [--no-hid] [--log-level <filter>]`. Exits 0 after a clean shutdown,
-//! `EXIT_ALREADY_RUNNING` (3) when the instance lock is held, 1 on startup errors.
+//! `tavod [--instance <name>] [--no-hid] [--config-dir <path>] [--log-level <filter>]`. Exits 0
+//! after a clean shutdown, `EXIT_ALREADY_RUNNING` (3) when the instance lock is held, 1 on startup
+//! errors.
 
 // No console window when started detached; a terminal's console is attached in main instead.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod args;
 mod battery_log;
-// Unused until Task 7 starts the config store from main and serves its edits.
-#[allow(dead_code)]
 mod config;
-#[allow(dead_code)]
 mod config_edit;
 #[cfg(windows)]
 mod console_win;
 mod devices;
-// Unused until Task 7 starts the focus service and its hook from main.
-#[allow(dead_code)]
 mod focus;
 #[cfg(windows)]
-#[allow(dead_code)]
 mod focus_hook_win;
 #[cfg(windows)]
-#[allow(dead_code)]
 mod focus_win;
 mod ghub;
 mod local_time;
@@ -46,7 +40,10 @@ use tokio_util::sync::CancellationToken;
 use tracing::{error, info, warn};
 
 use crate::args::DaemonArgs;
+use crate::config::{ConfigStore, StorePaths};
 use crate::devices::{DeviceManager, HidOpener, NoDevices, Opener};
+use crate::focus::FocusService;
+use crate::profiles::ProfileEngine;
 use crate::rpc::DaemonRpc;
 
 /// How long stopping may take in all: IPC connections, then the devices.
@@ -57,6 +54,9 @@ const IPC_SHUTDOWN: Duration = Duration::from_millis(1500);
 const RUNTIME_SHUTDOWN: Duration = Duration::from_secs(1);
 /// Events waiting for their slowest subscriber.
 const EVENT_CAPACITY: usize = 256;
+/// How often the app in front is asked for when the focus hook couldn't start.
+#[cfg(windows)]
+const FOCUS_POLL: Duration = Duration::from_secs(1);
 
 // The daemon must be gone before `tavo daemon stop` gives up waiting.
 const _: () =
@@ -90,9 +90,24 @@ fn main() -> ExitCode {
         }
         Err(e) => return startup_error(format!("could not take the instance lock: {e}")),
     };
+    // Chosen, not created: the config store decides what a missing folder means.
+    let flag = args.config_dir.as_deref().map(std::path::Path::new);
+    let config_dir = match tavo_ipc::config_dir(&instance, &paths, flag) {
+        Ok(dir) => dir,
+        Err(e) => return startup_error(format!("could not choose the config folder: {e}")),
+    };
     if let Err(e) = logging::init(&paths.log_dir, args.log_level.as_deref()) {
         return startup_error(e);
     }
+    info!(
+        config_dir = %config_dir.path.display(),
+        custom = config_dir.custom,
+        "config folder"
+    );
+    let store_paths = StorePaths {
+        config: config_dir,
+        backups: paths.backup_dir.clone(),
+    };
 
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -109,6 +124,7 @@ fn main() -> ExitCode {
         args.no_hid,
         CancellationToken::new(),
         &paths,
+        store_paths,
     )) {
         Ok(()) => {
             info!("tavod stopped");
@@ -140,9 +156,13 @@ async fn run(
     no_hid: bool,
     shutdown: CancellationToken,
     paths: &Paths,
+    store_paths: StorePaths,
 ) -> Result<(), String> {
     let listener =
         transport::bind(instance).map_err(|e| format!("could not bind the IPC endpoint: {e}"))?;
+    // A config with errors never stops the daemon: a file with an error just means defaults.
+    let store = ConfigStore::start(store_paths).await;
+    let focus = start_focus();
     // Only the default instance opens devices: others are for development and tests.
     let hid = !no_hid && instance.is_default();
     let opener: Arc<dyn Opener> = if hid {
@@ -151,8 +171,26 @@ async fn run(
         Arc::new(NoDevices)
     };
     let events = broadcast::channel(EVENT_CAPACITY).0;
-    let devices = DeviceManager::start(opener, events, paths, find_ghub_curve);
-    let module = rpc::module(DaemonRpc::new(devices.clone(), shutdown.clone()));
+    let devices = DeviceManager::start(opener, events.clone(), paths, find_ghub_curve);
+    let engine = Arc::new(ProfileEngine::start(
+        store.config(),
+        focus.watch(),
+        devices.clone(),
+        events.clone(),
+    ));
+    tokio::spawn(profiles::announce(
+        store.clone(),
+        engine.clone(),
+        devices.clone(),
+        events,
+    ));
+    let rpc = DaemonRpc::new(
+        devices.clone(),
+        store.clone(),
+        engine.clone(),
+        shutdown.clone(),
+    );
+    let module = rpc::module(rpc);
     let server = tokio::spawn(transport::serve(listener, module, shutdown.clone()));
     info!(
         instance = instance.name(),
@@ -167,8 +205,51 @@ async fn run(
     }
 
     shutdown.cancel();
-    stop_in_order(server, devices.shutdown(), STOP_LIMITS).await;
+    let rest = async {
+        // The engine stops writing before the mice go back to onboard mode.
+        let devices = async {
+            engine.stop().await;
+            devices.shutdown().await;
+        };
+        tokio::join!(devices, store.shutdown());
+    };
+    stop_in_order(server, rest, STOP_LIMITS).await;
     Ok(())
+}
+
+/// The app in front, from the focus hook. If the hook can't start, Windows is asked every
+/// [`FOCUS_POLL`] instead, so switching by app still works.
+fn start_focus() -> Arc<FocusService> {
+    #[cfg(windows)]
+    {
+        use crate::focus::Focus;
+
+        let focus = FocusService::new(focus_win::WindowsFocus);
+        let service = focus.clone();
+        match focus_hook_win::start() {
+            Ok(mut apps) => {
+                focus.hooked(true);
+                tokio::spawn(async move {
+                    while let Some(app) = apps.recv().await {
+                        service.set(app);
+                    }
+                });
+            }
+            Err(e) => {
+                warn!(error = %e, "cannot follow focus changes; asking for the app in front every second");
+                tokio::spawn(async move {
+                    let mut tick = tokio::time::interval(FOCUS_POLL);
+                    loop {
+                        tick.tick().await;
+                        service.set(service.focused_app());
+                    }
+                });
+            }
+        }
+        focus
+    }
+    #[cfg(not(windows))]
+    FocusService::new(focus::FixedFocus(None))
 }
 
 /// Resolves on Ctrl+C or, on Windows, when the attached console window is closed (Windows
@@ -218,9 +299,10 @@ const STOP_LIMITS: StopLimits = StopLimits {
     total: SHUTDOWN_BUDGET,
 };
 
-/// Stops the IPC server, then the devices (spy off, onboard mode). Each is bounded so the whole stop
-/// stays within [`SHUTDOWN_BUDGET`]: a wedged connection or device is logged and abandoned, never
-/// waited on forever (the daemon would keep its lock with the pipe already gone).
+/// Stops the IPC server, then the rest: the profile engine, the devices (spy off, onboard mode) and
+/// the config store's last save. Each is bounded so the whole stop stays within
+/// [`SHUTDOWN_BUDGET`]: a wedged connection or device is logged and abandoned, never waited on
+/// forever (the daemon would keep its lock with the pipe already gone).
 async fn stop_in_order<S, D>(server: S, devices: D, limits: StopLimits)
 where
     S: Future<Output = Result<(), tokio::task::JoinError>>,

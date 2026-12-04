@@ -1,9 +1,10 @@
 //! Generated OpenRPC document and JSON Schema bundle for the IPC API.
 
 use crate::types::{
-    DaemonInfo, DevicesReply, ErrorCode, Event, OnboardReply, PROTOCOL_VERSION, SubscriptionId,
-    Topic,
+    ConfigStatus, DaemonInfo, DevicesReply, ErrorCode, Event, OnboardReply, PROTOCOL_VERSION,
+    ProfilesReply, SubscriptionId, Topic,
 };
+use tavo_core::config::{ActiveProfile, Edit, ProfileId, Resolved};
 use tavo_core::{Battery, DeviceId, Lighting, Mode};
 use schemars::generate::SchemaSettings;
 use schemars::{Schema, SchemaGenerator};
@@ -181,6 +182,48 @@ fn methods() -> Vec<MethodDoc> {
                 param("binding", |g| g.subschema_for::<[u8; 4]>()),
             ],
             |g| g.subschema_for::<String>(),
+        ),
+        edit_method(
+            "profiles.list",
+            "Every profile, the active one and the app-wide settings.",
+            vec![],
+            |g| g.subschema_for::<ProfilesReply>(),
+        ),
+        edit_method(
+            "profile.get",
+            "A profile's settings merged over its parents, each with the profile it came from. Refused for an unknown id.",
+            vec![param("id", |g| g.subschema_for::<ProfileId>())],
+            |g| g.subschema_for::<Resolved>(),
+        ),
+        edit_method(
+            "profile.use",
+            "Makes a profile active until focus moves to an app linked to another profile. Refused for an unknown id.",
+            vec![param("id", |g| g.subschema_for::<ProfileId>())],
+            |g| g.subschema_for::<ActiveProfile>(),
+        ),
+        edit_method(
+            "config.edit",
+            "Changes the config files; one undo step. Refused when the change doesn't make sense or a file it touches has an error.",
+            vec![param("edit", |g| g.subschema_for::<Edit>())],
+            |_| Schema::try_from(json!({"type": "null"})).expect("object schema"),
+        ),
+        edit_method(
+            "config.undo",
+            "Undoes the newest step; replies with its description, or null when there's nothing to undo.",
+            vec![],
+            |g| g.subschema_for::<Option<String>>(),
+        ),
+        edit_method(
+            "config.redo",
+            "Redoes the newest undone step; replies with its description, or null when there's nothing to redo.",
+            vec![],
+            |g| g.subschema_for::<Option<String>>(),
+        ),
+        edit_method(
+            "config.problems",
+            "Everything wrong with the config files and the profiles in them, by file and position.",
+            vec![],
+            |g| g.subschema_for::<ConfigStatus>(),
         ),
         MethodDoc {
             name: "rpc.discover",

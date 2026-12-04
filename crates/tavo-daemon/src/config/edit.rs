@@ -2,7 +2,7 @@
 //!
 //! # One-off edits
 //!
-//! [`Core::edit`] and the other one-off edits (`save_settings`, `create_profile`) work like this:
+//! A one-off edit ([`Core::edit`] with [`Pace::Discrete`]) works like this:
 //!
 //! 1. Save what's unsaved (except a file that failed: that waits for its turn, and an edit that
 //!    touches it is refused), then look at the files again, so a hand edit made just before is
@@ -56,7 +56,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use tavo_config::{ConfigFile, ProfileFile, SettingsFile, rebase};
-use tavo_core::config::{AppSettings, ProfileId, default_profile};
+use tavo_core::config::AppSettings;
 use tracing::warn;
 
 use super::core::{Config, Core, EditError, FileKey, Now, ProfileEntry};
@@ -339,79 +339,6 @@ impl<F: Fs> Core<F> {
             Ok(after)
         };
         self.run_edit(&meta, Some(files), now, &mut build)
-    }
-
-    /// Saves the settings. `base` is what the editor started from and `draft` what it wants: only
-    /// the difference is applied, so a hand edit made since `base` stays. Gives the settings that
-    /// were saved.
-    pub fn save_settings(
-        &mut self,
-        base: &AppSettings,
-        draft: AppSettings,
-        now: Now,
-    ) -> Result<AppSettings, EditError> {
-        let meta = EditMeta {
-            label: "Settings".to_owned(),
-            target: "settings".to_owned(),
-            pace: Pace::Discrete,
-        };
-        let file = |settings: &AppSettings| SettingsFile(settings.clone());
-        let mut build = |_: &Core<F>, current: &Config| -> Result<Config, EditError> {
-            let Some(merged) = rebase(&file(base), &file(&draft), &file(&current.settings)) else {
-                return Err(match file(&draft).check() {
-                    Err(diagnostics) => invalid("settings.toml", &diagnostics),
-                    Ok(()) => EditError::Invalid(merge_failed("the settings")),
-                });
-            };
-            let mut after = current.clone();
-            after.settings = merged.0;
-            Ok(after)
-        };
-        self.run_edit(&meta, None, now, &mut build)?;
-        Ok(self.current.settings.clone())
-    }
-
-    /// Adds the profile `id`, named `name` (its id if none is given, or the name is empty), whose
-    /// parent is `parent`, if any. The id must not be taken, and the parent must exist.
-    pub fn create_profile(
-        &mut self,
-        id: ProfileId,
-        name: Option<String>,
-        parent: Option<ProfileId>,
-        now: Now,
-    ) -> Result<(), EditError> {
-        let name = name
-            .map(|name| name.trim().to_owned())
-            .filter(|name| !name.is_empty())
-            .unwrap_or_else(|| id.as_str().to_owned());
-        let meta = EditMeta {
-            label: format!("Created profile {name}"),
-            target: "profiles".to_owned(),
-            pace: Pace::Discrete,
-        };
-        let mut build = |_: &Core<F>, current: &Config| -> Result<Config, EditError> {
-            if current.profiles.contains_key(&id) {
-                return Err(EditError::Invalid(format!(
-                    "there's already a profile {}",
-                    id.as_str()
-                )));
-            }
-            if let Some(parent) = &parent
-                && !current.profiles.contains_key(parent)
-            {
-                return Err(EditError::Invalid(format!(
-                    "there's no profile {}",
-                    parent.as_str()
-                )));
-            }
-            let mut after = current.clone();
-            let mut profile = default_profile();
-            profile.name.clone_from(&name);
-            profile.parent.clone_from(&parent);
-            after.profiles.insert(id.clone(), profile);
-            Ok(after)
-        };
-        self.run_edit(&meta, None, now, &mut build)
     }
 
     /// Undoes the newest step and says what it was called, or `None` if there's nothing to undo.
@@ -946,12 +873,14 @@ impl<F: Fs> Core<F> {
                 continue;
             };
             let name = self.display_name(key);
-            // The file as it is now.
+            // The file as it is now. One the daemon made itself and nobody changed counts as
+            // missing.
             let file_now = self
                 .profiles
                 .get(id)
                 .and_then(|slot| slot.file.good.as_ref())
-                .map(|good| &good.value);
+                .map(|good| &good.value)
+                .filter(|_| self.auto_created(id).is_none());
             match (from.profiles.get(id), to.profiles.get(id)) {
                 (Some(was), Some(wanted)) => {
                     let (was, wanted) = (ProfileFile(was.clone()), ProfileFile(wanted.clone()));
@@ -994,11 +923,9 @@ impl<F: Fs> Core<F> {
 mod tests {
     use std::io;
 
-    use tavo_core::config::Profile;
+    use tavo_core::config::{Profile, ProfileId};
 
-    use super::super::core::tests::{
-        Env, SETTINGS_OFF, SETTINGS_ON, at, at_ms, file_status, names, steps,
-    };
+    use super::super::core::tests::{Env, SETTINGS_OFF, at, at_ms, file_status, names, steps};
     use super::super::test_fs::{Op, TestFs};
     use super::*;
 
@@ -1544,46 +1471,6 @@ mod tests {
         assert!(kept[0].0.starts_with("profiles-main-"));
         let kept = ProfileFile::read(&kept[0].1).unwrap().value;
         assert_eq!(kept.0.name, "v5");
-    }
-
-    #[test]
-    fn settings_save_keeps_hand_edits_and_create_profile_refuses_a_taken_id_or_missing_parent() {
-        let env = Env::new();
-        env.write(&env.settings(), SETTINGS_ON);
-        env.write(&env.profile_path("main"), &profile_text("First"));
-        let mut core = env.open();
-        let base = core.snapshot().settings.clone();
-
-        // A hand edit to the settings is kept by a save of the editor's own change.
-        env.write(&env.settings(), "version = 1\npinned = \"main\"\n");
-        let mut draft = base.clone();
-        draft.auto_switch = false;
-        let saved_settings = core.save_settings(&base, draft, at(1)).unwrap();
-        assert!(!saved_settings.auto_switch);
-        assert_eq!(saved_settings.pinned, Some(id("main")));
-        let file = env.read(&env.settings());
-        assert!(file.contains("auto_switch = false") && file.contains("pinned = \"main\""));
-        // The hand edit is a step of its own, and so is the save.
-        assert_eq!(steps(&core), 2);
-
-        // A new profile is written as a file of its own, with its parent.
-        core.create_profile(id("work"), None, Some(id("main")), at(2))
-            .unwrap();
-        let file = saved(&env, "work");
-        assert_eq!(
-            (file.name.as_str(), file.parent.clone()),
-            ("work", Some(id("main")))
-        );
-        assert_eq!(core.history.last().unwrap().label, "Created profile work");
-        assert!(matches!(
-            core.create_profile(id("main"), None, None, at(3)),
-            Err(EditError::Invalid(_))
-        ));
-        assert!(matches!(
-            core.create_profile(id("x"), None, Some(id("nope")), at(4)),
-            Err(EditError::Invalid(_))
-        ));
-        assert_eq!(steps(&core), 3);
     }
 
     #[test]

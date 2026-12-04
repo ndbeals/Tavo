@@ -45,14 +45,20 @@ line. Requests, responses and notifications all use the same framing.
 | `device.onboard_profile` | the profile directory and one profile |
 | `device.spy` | button reporting on or off |
 | `debug.macro_write`, `debug.bind` | raw flash writes (wear the device's flash; use sparingly) |
+| `profiles.list` | every profile, the active one and the app-wide settings |
+| `profile.get` | one profile's settings merged over its parents, each with its source |
+| `profile.use` | make a profile active until focus moves to another profile's app |
+| `config.edit` / `config.undo` / `config.redo` | change the config files; undo and redo the changes |
+| `config.problems` | what's wrong with the config files and profiles, by file and line |
 | `subscribe` / `unsubscribe` | event subscription (below) |
 
 ## Subscriptions
 
-`subscribe` with `{"topics": ["devices", "battery", "buttons"]}` returns a subscription id: a JSON
+`subscribe` with `{"topics": ["devices", "battery", "buttons", "profiles"]}` returns a subscription id: a JSON
 **integer** between 0 and 2^53 - 1 (`SubscriptionId` in the schema). Events then arrive as
 notifications with method `event`, carrying the same id. The first notifications are the current
-state (a `device_added` per known device for `devices`), followed by live events. To cancel, call
+state (a `device_added` per known device for `devices`; `active_profile` and `config_problems`
+for `profiles`), followed by live events. To cancel, call
 `unsubscribe` with the id as a number, **positionally**: `{"method":"unsubscribe","params":[id]}`.
 
 If a notification carries an `error` instead of a `result`, the subscription has ended. Error code

@@ -1,7 +1,7 @@
 //! Wire types for the daemon IPC.
 
 use jsonrpsee::types::ErrorObjectOwned;
-use tavo_core::config::ActiveProfile;
+use tavo_core::config::{ActiveProfile, AppSettings, ProfileId};
 use tavo_core::{Battery, DeviceId, DeviceInfo, OnboardProfile, ProfileSlot};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -44,6 +44,32 @@ pub struct OnboardReply {
     pub profile: OnboardProfile,
 }
 
+/// One profile, as `profiles.list` shows it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ProfileSummary {
+    /// The profile's id, which is also its file name.
+    pub id: ProfileId,
+    /// The name it's shown with.
+    pub name: String,
+    /// The profile it inherits from; `default` when none is set.
+    pub parent: Option<ProfileId>,
+    /// The apps that switch to it.
+    pub apps: Vec<String>,
+    /// Whether its apps switch to it.
+    pub auto_switch: bool,
+}
+
+/// The reply to `profiles.list`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ProfilesReply {
+    /// Every profile, by id.
+    pub profiles: Vec<ProfileSummary>,
+    /// The profile active now, and why.
+    pub active: ActiveProfile,
+    /// The app-wide settings.
+    pub settings: AppSettings,
+}
+
 /// A subscribable group of events.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -54,7 +80,7 @@ pub enum Topic {
     Battery,
     /// Button presses (needs `device.spy` on).
     Buttons,
-    /// The active profile.
+    /// The active profile and the config's problems.
     Profiles,
 }
 
@@ -96,6 +122,11 @@ pub enum Event {
         /// The profile active now, and why.
         active: ActiveProfile,
     },
+    /// The config's problems changed (also sent as the `profiles` snapshot).
+    ConfigProblems {
+        /// What `config.problems` returns now.
+        status: ConfigStatus,
+    },
 }
 
 impl Event {
@@ -107,7 +138,7 @@ impl Event {
             }
             Event::Battery { .. } => Topic::Battery,
             Event::Buttons { .. } => Topic::Buttons,
-            Event::ActiveProfile { .. } => Topic::Profiles,
+            Event::ActiveProfile { .. } | Event::ConfigProblems { .. } => Topic::Profiles,
         }
     }
 }

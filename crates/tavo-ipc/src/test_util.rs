@@ -1,12 +1,13 @@
 //! Test-only helpers shared by the crate's tests.
 
 use crate::{
-    DaemonInfo, DevicesReply, ErrorCode, Event, Instance, TavoApiServer, OnboardReply, Topic,
-    openrpc_document, transport,
+    ConfigStatus, DaemonInfo, DevicesReply, ErrorCode, Event, Instance, TavoApiServer,
+    OnboardReply, ProfilesReply, Topic, openrpc_document, transport,
 };
 use interprocess::local_socket::tokio::{Stream, prelude::*};
 use jsonrpsee::core::{RpcResult, SubscriptionResult};
 use jsonrpsee::{PendingSubscriptionSink, RpcModule};
+use tavo_core::config::{ActiveProfile, Edit, ProfileId, Resolved};
 use tavo_core::{Battery, DeviceId, Lighting, Mode};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -131,6 +132,34 @@ impl TavoApiServer for StubServer {
     }
 
     async fn debug_bind(&self, _id: DeviceId, _button: u8, _binding: [u8; 4]) -> RpcResult<String> {
+        Err(ErrorCode::NotAvailable.error("stub"))
+    }
+
+    async fn profiles_list(&self) -> RpcResult<ProfilesReply> {
+        Err(ErrorCode::NotAvailable.error("stub"))
+    }
+
+    async fn profile_get(&self, _id: ProfileId) -> RpcResult<Resolved> {
+        Err(ErrorCode::NotAvailable.error("stub"))
+    }
+
+    async fn profile_use(&self, _id: ProfileId) -> RpcResult<ActiveProfile> {
+        Err(ErrorCode::NotAvailable.error("stub"))
+    }
+
+    async fn config_edit(&self, _edit: Edit) -> RpcResult<()> {
+        Err(ErrorCode::NotAvailable.error("stub"))
+    }
+
+    async fn config_undo(&self) -> RpcResult<Option<String>> {
+        Err(ErrorCode::NotAvailable.error("stub"))
+    }
+
+    async fn config_redo(&self) -> RpcResult<Option<String>> {
+        Err(ErrorCode::NotAvailable.error("stub"))
+    }
+
+    async fn config_problems(&self) -> RpcResult<ConfigStatus> {
         Err(ErrorCode::NotAvailable.error("stub"))
     }
 
