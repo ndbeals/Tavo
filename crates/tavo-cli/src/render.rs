@@ -1,7 +1,7 @@
 //! Pure output formatting and input parsing for the CLI.
 
 use tavo_core::Lighting;
-use tavo_core::config::{ActiveReason, ProfileId, ProfileProblem, Resolved};
+use tavo_core::config::{ActiveProfile, ActiveReason, ProfileId, ProfileProblem, Resolved};
 use tavo_core::{
     Battery, Binding, Capabilities, ChargeStatus, DeviceId, DeviceInfo, LightingEffect, Link,
     OnboardProfile, ProfileSlot, ZoneLocation,
@@ -210,6 +210,41 @@ fn reason_text(r: ActiveReason) -> &'static str {
     }
 }
 
+/// What `tavo profile use` prints: the profile now active and why, so a pin that wins shows.
+pub fn render_active(a: &ActiveProfile) -> String {
+    let hint = match a.reason {
+        ActiveReason::Pinned => "; `tavo profile unpin` to switch",
+        _ => "",
+    };
+    format!("active profile: {} ({}{hint})", a.id, reason_text(a.reason))
+}
+
+/// The app link `tavo profile link` and `unlink` send for `path`. A trailing `"` is what Windows
+/// PowerShell 5.1 and cmd make of a quoted folder's `\"`, so it goes back to `\`; an existing
+/// folder (by `is_dir`) gets its `\`; a relative path is refused, as links match an exe name or a
+/// full path.
+pub fn app_link(path: &str, is_dir: impl Fn(&str) -> bool) -> Result<String, String> {
+    let mut link = match path.strip_suffix('"') {
+        Some(p) => format!("{p}\\"),
+        None => path.to_owned(),
+    };
+    if !link.contains(['\\', '/']) {
+        return Ok(link);
+    }
+    let b = link.as_bytes();
+    let drive =
+        b.len() > 2 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'\\' | b'/');
+    if !drive && !link.starts_with(r"\\") {
+        return Err(format!(
+            "{path} is a relative path: give the full path (C:\\...) or just the exe name"
+        ));
+    }
+    if !link.ends_with(['\\', '/']) && is_dir(&link) {
+        link.push('\\');
+    }
+    Ok(link)
+}
+
 /// A profile's parent as the tree sees it: `default` when none is set or the parent doesn't exist.
 fn tree_parent<'a>(reply: &'a ProfilesReply, p: &'a ProfileSummary) -> Option<&'a ProfileId> {
     let default = ProfileId::default_id();
@@ -300,7 +335,8 @@ fn write_subtree<'a>(
 }
 
 /// A profile's settings per mouse model. Inherited values end in `(from ID)` (dimmed when `color`);
-/// the ones the daemon doesn't apply yet end in `(not applied yet)`.
+/// the ones the daemon doesn't apply yet (every DPI stage but the default one, shift, report rate,
+/// buttons) end in `(not applied yet)`.
 pub fn render_resolved(r: &Resolved, color: bool) -> String {
     let inherits: Vec<&str> = r.chain.iter().skip(1).map(ProfileId::as_str).collect();
     let mut out = format!(
@@ -325,12 +361,13 @@ pub fn render_resolved(r: &Resolved, color: bool) -> String {
     };
     for (model, m) in &r.mice {
         out.push_str(&format!("{model}:\n"));
+        let default_stage = m.default_stage.as_ref().map(|s| s.value);
         for (n, s) in &m.stages {
             line(
                 &mut out,
                 format!("  stage {n}: {}", s.value),
                 &s.from,
-                false,
+                default_stage == Some(*n),
             );
         }
         if let Some(s) = &m.default_stage {
@@ -379,7 +416,9 @@ fn problem_text(p: &ProfileProblem) -> String {
         ProfileProblem::MissingParent { profile, parent } => {
             format!("parent '{parent}' of {profile} is missing")
         }
-        ProfileProblem::Cycle { profile } => format!("{profile} is in a parent cycle"),
+        ProfileProblem::Cycle { profile } => {
+            format!("the parent of {profile} closes a parent cycle")
+        }
         ProfileProblem::MissingDefault => "the default profile is missing".to_owned(),
         ProfileProblem::DuplicateLink { profile, app } => {
             format!("{profile} repeats the app link {app}, which another profile has first")
@@ -657,6 +696,8 @@ mod tests {
     fn resolved_marks_inherited_and_unapplied() {
         let mut m = tavo_core::config::ResolvedMouse::default();
         m.stages.insert(1, sourced(400, "default"));
+        m.stages.insert(2, sourced(800, "default"));
+        m.default_stage = Some(sourced(2, "fps"));
         m.report_rate = Some(sourced(1000, "fps"));
         let r = Resolved {
             profile: ProfileId::new("fps").unwrap(),
@@ -668,6 +709,10 @@ mod tests {
         assert!(
             plain.contains("stage 1: 400 (from default) (not applied yet)"),
             "{plain}"
+        );
+        assert!(
+            plain.contains("stage 2: 800 (from default)\n"),
+            "the default stage is applied: {plain}"
         );
         assert!(
             plain.contains("report rate: 1000 (not applied yet)"),
@@ -683,6 +728,45 @@ mod tests {
         assert!(
             render_resolved(&bad, false).ends_with("problem: parent 'gone' of cs2 is missing\n")
         );
+    }
+
+    #[test]
+    fn active_text_shows_the_reason() {
+        let a = |id: &str, reason| ActiveProfile {
+            id: ProfileId::new(id).unwrap(),
+            reason,
+        };
+        assert_eq!(
+            render_active(&a("cs2", ActiveReason::Manual)),
+            "active profile: cs2 (manual)"
+        );
+        let pinned = render_active(&a("chill", ActiveReason::Pinned));
+        assert!(
+            pinned.starts_with("active profile: chill (pinned"),
+            "{pinned}"
+        );
+        assert!(pinned.contains("unpin"), "{pinned}");
+    }
+
+    #[test]
+    fn app_links() {
+        let no_dir = |_: &str| false;
+        let ok = |path: &str, is_dir: bool| app_link(path, |_| is_dir).unwrap();
+        // PowerShell 5.1 turns "C:\Games\Offensive\" into C:\Games\Offensive"
+        assert_eq!(ok(r#"C:\Games\Offensive""#, false), r"C:\Games\Offensive\");
+        assert_eq!(ok(r"C:\Games\Steam", true), r"C:\Games\Steam\");
+        assert_eq!(ok(r"C:\Games\Steam\", true), r"C:\Games\Steam\");
+        assert_eq!(ok(r"C:\Games\cs2.exe", false), r"C:\Games\cs2.exe");
+        assert_eq!(ok(r"\\nas\games\x.exe", false), r"\\nas\games\x.exe");
+        assert_eq!(ok("cs2.exe", false), "cs2.exe");
+        for relative in [
+            r"games\cs2.exe",
+            r"\games\cs2.exe",
+            "./cs2.exe",
+            r"C:games\x.exe",
+        ] {
+            assert!(app_link(relative, no_dir).is_err(), "{relative}");
+        }
     }
 
     #[test]
