@@ -1531,7 +1531,7 @@
                 "$ref": "#/components/schemas/Route"
               }
             },
-            "description": "How each set button runs, by mouse model key, then button name (`g4`)."
+            "description": "How each set button runs, by mouse model key, then button name (`g4`; G-Shift ones `gshift.g4`)."
           },
           "onboard": {
             "anyOf": [
@@ -1584,7 +1584,7 @@
             "format": "uint8",
             "minimum": 0,
             "maximum": 255,
-            "description": "The profile's own slot, never inherited."
+            "description": "The profile's own slot, never inherited; none for `default` and for a profile that loses\nits slot to another (see [`onboard_slot`])."
           },
           "problems": {
             "type": "array",
