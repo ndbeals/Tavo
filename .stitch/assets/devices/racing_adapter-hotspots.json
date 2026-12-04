@@ -1,0 +1,26 @@
+{
+ "model": "racing_adapter",
+ "note": "Coordinates are in each SVG's own space.",
+ "views": {
+  "top": {
+   "svg": "racing_adapter-top.svg",
+   "buttons": {},
+   "zones": [
+    {
+     "id": "ZONE_BRANDING",
+     "renderings": [
+      {
+       "type": "rect",
+       "rect": {
+        "x": 560,
+        "y": 448,
+        "width": 145,
+        "height": 138
+       }
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

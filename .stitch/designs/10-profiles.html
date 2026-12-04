@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>tavo — G502 LIGHTSPEED</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "surface-tint": "#aec6ff",
+            "surface-container": "#1e1f25",
+            "surface-dim": "#111318",
+            "twilight-edge": "#3d4462",
+            "background": "#111318",
+            "surface-container-lowest": "#0c0e13",
+            "surface-bright": "#37393f",
+            "on-secondary-fixed-variant": "#41465b",
+            "tertiary-container": "#ca9d1c",
+            "on-primary-container": "#00367d",
+            "neon-rose": "#f7768e",
+            "on-secondary": "#2b3044",
+            "on-surface": "#e2e2e9",
+            "faded-comet": "#565f89",
+            "tertiary-fixed": "#ffdf98",
+            "surface": "#111318",
+            "inverse-on-surface": "#2f3036",
+            "on-secondary-container": "#b3b7d1",
+            "on-tertiary-fixed": "#251a00",
+            "on-tertiary": "#3f2e00",
+            "dusk-highlight": "#2C3045",
+            "on-error-container": "#ffdad6",
+            "surface-container-highest": "#33353a",
+            "amber-lantern": "#e0af68",
+            "on-surface-variant": "#c3c6d3",
+            "inverse-surface": "#e2e2e9",
+            "error-container": "#93000a",
+            "glacier-cyan": "#7dcfff",
+            "storm-slate": "#292e42",
+            "outline-variant": "#434751",
+            "moonlit-lavender": "#c0caf5",
+            "error": "#ffb4ab",
+            "on-tertiary-container": "#4a3700",
+            "secondary-fixed": "#dde1fc",
+            "surface-container-low": "#1a1b21",
+            "midnight-ink": "#1a1b26",
+            "primary-fixed-dim": "#aec6ff",
+            "surface-variant": "#33353a",
+            "secondary-container": "#43485d",
+            "on-error": "#690005",
+            "on-background": "#e2e2e9",
+            "lifted-slate": "#2d3349",
+            "on-secondary-fixed": "#161b2e",
+            "surface-container-high": "#282a2f",
+            "deeper-night": "#161720",
+            "secondary-fixed-dim": "#c1c5df",
+            "on-primary-fixed-variant": "#0c4393",
+            "primary-fixed": "#d8e2ff",
+            "on-tertiary-fixed-variant": "#5a4300",
+            "on-primary": "#002e6b",
+            "inverse-primary": "#305cac",
+            "scroll-thumb": "#414868",
+            "outline": "#8d909d",
+            "periwinkle-signal": "#7aa2f7",
+            "primary-container": "#7aa2f7",
+            "primary": "#aec6ff",
+            "spring-leaf": "#9ece6a",
+            "tertiary-fixed-dim": "#f1c040",
+            "on-primary-fixed": "#001a43",
+            "tertiary": "#f1c040",
+            "secondary": "#c1c5df"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-lg": "20px",
+            "margin": "1rem",
+            "space-sm": "8px",
+            "gutter": "1rem",
+            "space-md": "16px",
+            "space-xl": "24px",
+            "space-xs": "4px"
+          },
+          "fontFamily": {
+            "headline-sm": ["Inter"],
+            "button": ["Inter"],
+            "numeric-display": ["JetBrains Mono"],
+            "section-label": ["Inter"],
+            "numeric-data": ["JetBrains Mono"],
+            "body": ["Inter"]
+          },
+          "fontSize": {
+            "headline-sm": ["15px", { "lineHeight": "20px", "fontWeight": "600" }],
+            "button": ["13px", { "lineHeight": "18px", "fontWeight": "500" }],
+            "numeric-display": ["20px", { "lineHeight": "24px", "fontWeight": "500" }],
+            "section-label": ["11px", { "lineHeight": "14px", "letterSpacing": "0.05em", "fontWeight": "600" }],
+            "numeric-data": ["12px", { "lineHeight": "16px", "fontWeight": "400" }],
+            "body": ["13px", { "lineHeight": "18px", "fontWeight": "400" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+      user-select: none;
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #161720;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #414868;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #565f89;
+    }
+  </style>
+</head>
+<body class="bg-surface-container-lowest text-moonlit-lavender font-body text-body min-h-screen flex items-center justify-center p-space-md select-none">
+<!-- Native Windows Desktop App Window (1280 x 760) -->
+<div class="w-[1280px] h-[760px] bg-midnight-ink border border-storm-slate flex flex-col overflow-hidden rounded-lg">
+<!-- TopNavBar (34px, Deeper Night) -->
+<header class="bg-deeper-night dark:bg-deeper-night h-[34px] border-b border-storm-slate dark:border-storm-slate flex justify-between items-center w-full px-space-md shrink-0">
+<div class="flex items-center gap-space-sm">
+<span class="text-headline-sm font-headline-sm text-moonlit-lavender dark:text-moonlit-lavender tracking-tight">tavo</span>
+</div>
+<div class="flex items-center h-full -mr-space-md">
+<button aria-label="Minimize" class="h-full w-[42px] flex items-center justify-center text-on-surface-variant hover:bg-dusk-highlight hover:text-moonlit-lavender transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[16px]">minimize</span>
+</button>
+<button aria-label="Maximize" class="h-full w-[42px] flex items-center justify-center text-on-surface-variant hover:bg-dusk-highlight hover:text-moonlit-lavender transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[14px]">crop_square</span>
+</button>
+<button aria-label="Close" class="h-full w-[42px] flex items-center justify-center text-on-surface-variant hover:bg-neon-rose hover:text-on-error transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[16px]">close</span>
+</button>
+</div>
+</header>
+<!-- App Body -->
+<div class="flex flex-1 min-h-0">
+<!-- SideNavBar (200px, Deeper Night) -->
+<aside class="bg-deeper-night dark:bg-deeper-night w-[200px] h-full border-r border-storm-slate dark:border-storm-slate flex flex-col p-space-sm shrink-0">
+<!-- Device Block -->
+<div class="px-space-sm py-space-sm mb-space-md border-b border-storm-slate pb-space-md">
+<div class="text-headline-sm font-headline-sm text-moonlit-lavender tracking-tight">G502 LIGHTSPEED</div>
+<div class="flex items-center gap-1.5 mt-1.5 text-numeric-data font-numeric-data">
+<span class="material-symbols-outlined text-[15px] text-spring-leaf">battery_5_bar</span>
+<span class="text-spring-leaf font-medium">78%</span>
+<span class="text-faded-comet">•</span>
+<span class="text-faded-comet">Connected</span>
+</div>
+</div>
+<!-- Navigation List -->
+<nav aria-label="Device Settings" class="flex flex-col gap-0.5">
+<a class="flex items-center gap-2.5 h-[32px] px-space-sm rounded text-body font-body text-on-surface-variant dark:text-on-surface-variant hover:bg-dusk-highlight dark:hover:bg-dusk-highlight hover:text-moonlit-lavender dark:hover:text-moonlit-lavender transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[18px]">mouse</span>
+<span>Buttons</span>
+</a>
+<a class="flex items-center gap-2.5 h-[32px] px-space-sm rounded text-body font-body text-on-surface-variant dark:text-on-surface-variant hover:bg-dusk-highlight dark:hover:bg-dusk-highlight hover:text-moonlit-lavender dark:hover:text-moonlit-lavender transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[18px]">speed</span>
+<span>DPI &amp; Report rate</span>
+</a>
+<a class="flex items-center gap-2.5 h-[32px] px-space-sm rounded text-body font-body text-on-surface-variant dark:text-on-surface-variant hover:bg-dusk-highlight dark:hover:bg-dusk-highlight hover:text-moonlit-lavender dark:hover:text-moonlit-lavender transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[18px]">light_mode</span>
+<span>Lighting</span>
+</a>
+<a class="flex items-center gap-2.5 h-[32px] px-space-sm rounded text-body font-body text-on-surface-variant dark:text-on-surface-variant hover:bg-dusk-highlight dark:hover:bg-dusk-highlight hover:text-moonlit-lavender dark:hover:text-moonlit-lavender transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[18px]">keyboard_command_key</span>
+<span>Macros</span>
+</a>
+<a aria-current="page" class="flex items-center gap-2.5 h-[32px] px-space-sm rounded-r text-body font-body text-periwinkle-signal dark:text-periwinkle-signal border-l-2 border-periwinkle-signal dark:border-periwinkle-signal bg-dusk-highlight dark:bg-dusk-highlight transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[18px]">layers</span>
+<span>Profiles</span>
+</a>
+</nav>
+</aside>
+<!-- Main Content Area (Midnight Ink) -->
+<main class="flex-1 bg-midnight-ink flex flex-col min-w-0">
+<!-- Page Header -->
+<div class="px-space-lg py-space-md border-b border-storm-slate flex items-center justify-between shrink-0">
+<div>
+<h1 class="text-headline-sm font-headline-sm text-moonlit-lavender">Profiles</h1>
+<div class="flex items-center gap-2 mt-1 text-body font-body text-faded-comet">
+<span class="w-2 h-2 rounded-full bg-spring-leaf inline-block shrink-0"></span>
+<span>Active now: <span class="text-moonlit-lavender">Shooter</span> (<span class="font-numeric-data text-numeric-data">ExampleShooter.exe</span> in focus)</span>
+</div>
+</div>
+<div class="flex items-center gap-space-sm">
+<button class="h-[28px] px-3 rounded-[6px] bg-storm-slate text-moonlit-lavender text-button font-button hover:bg-lifted-slate transition-colors duration-150 flex items-center gap-1.5" type="button">
+<span>Scan for games</span>
+</button>
+<button class="h-[28px] px-3 rounded-[6px] bg-periwinkle-signal text-on-primary text-button font-button hover:bg-primary transition-colors duration-150 flex items-center gap-1" type="button">
+<span>+ New profile</span>
+</button>
+</div>
+</div>
+<!-- Two-Column Split -->
+<div class="flex flex-1 min-h-0">
+<!-- Left Column: Profile Tree (280px) -->
+<section class="w-[280px] border-r border-storm-slate flex flex-col shrink-0 bg-midnight-ink">
+<!-- Search Input -->
+<div class="p-space-sm border-b border-storm-slate">
+<div class="relative flex items-center">
+<span class="material-symbols-outlined text-[15px] text-faded-comet absolute left-2.5 pointer-events-none">search</span>
+<input class="w-full h-[28px] pl-8 pr-2.5 bg-deeper-night border border-storm-slate rounded text-body font-body text-moonlit-lavender placeholder-faded-comet focus:outline-none focus:border-periwinkle-signal transition-colors duration-150" id="profile-search" placeholder="Search profiles or apps" type="text"/>
+</div>
+</div>
+<!-- Tree List -->
+<div class="flex-1 overflow-y-auto py-space-sm px-space-xs space-y-0.5" id="profile-tree">
+<!-- Default (Root) -->
+<button class="tree-row w-full h-[28px] px-2 flex items-center justify-between rounded text-body font-body text-moonlit-lavender hover:bg-dusk-highlight transition-colors duration-150" type="button">
+<span class="flex items-center gap-1.5 truncate">
+<span class="material-symbols-outlined text-[14px] text-faded-comet">expand_more</span>
+<span class="truncate">Default</span>
+<span class="px-1.5 py-0.5 text-[10px] leading-none rounded bg-storm-slate text-faded-comet font-numeric-data">fallback</span>
+</span>
+<span class="font-numeric-data text-numeric-data text-faded-comet shrink-0">12 set</span>
+</button>
+<!-- Desktop (Child of Default) -->
+<div class="pl-4 border-l border-storm-slate ml-3.5 space-y-0.5">
+<button class="tree-row w-full h-[28px] px-2 flex items-center justify-between rounded text-body font-body text-on-surface-variant hover:bg-dusk-highlight hover:text-moonlit-lavender transition-colors duration-150" type="button">
+<span class="flex items-center gap-1.5 truncate">
+<span class="material-symbols-outlined text-[14px] text-faded-comet">expand_more</span>
+<span class="truncate">Desktop</span>
+</span>
+<span class="font-numeric-data text-numeric-data text-faded-comet shrink-0">4 set</span>
+</button>
+<!-- Browser (Child of Desktop) -->
+<div class="pl-4 border-l border-storm-slate ml-3.5 space-y-0.5">
+<button class="tree-row w-full h-[28px] px-2 flex items-center justify-between rounded text-body font-body text-on-surface-variant hover:bg-dusk-highlight hover:text-moonlit-lavender transition-colors duration-150" type="button">
+<span class="truncate pl-4">Browser</span>
+<span class="font-numeric-data text-numeric-data text-faded-comet shrink-0">2 set</span>
+</button>
+</div>
+<!-- Games (Child of Default) -->
+<button class="tree-row w-full h-[28px] px-2 flex items-center justify-between rounded text-body font-body text-on-surface-variant hover:bg-dusk-highlight hover:text-moonlit-lavender transition-colors duration-150" type="button">
+<span class="flex items-center gap-1.5 truncate">
+<span class="material-symbols-outlined text-[14px] text-faded-comet">expand_more</span>
+<span class="truncate">Games</span>
+</span>
+<span class="font-numeric-data text-numeric-data text-faded-comet shrink-0">3 set</span>
+</button>
+<!-- Children of Games -->
+<div class="pl-4 border-l border-storm-slate ml-3.5 space-y-0.5">
+<!-- Shooter (Selected) -->
+<button class="tree-row w-full h-[28px] px-2 flex items-center justify-between rounded-r text-body font-body text-periwinkle-signal bg-dusk-highlight border-l-2 border-periwinkle-signal transition-colors duration-150" type="button">
+<span class="flex items-center gap-1.5 truncate pl-3">
+<span class="truncate font-medium">Shooter</span>
+<span class="w-1.5 h-1.5 rounded-full bg-spring-leaf shrink-0" title="Active"></span>
+</span>
+<span class="font-numeric-data text-numeric-data text-faded-comet shrink-0">6 set</span>
+</button>
+<button class="tree-row w-full h-[28px] px-2 flex items-center justify-between rounded text-body font-body text-on-surface-variant hover:bg-dusk-highlight hover:text-moonlit-lavender transition-colors duration-150" type="button">
+<span class="truncate pl-4">Strategy</span>
+<span class="font-numeric-data text-numeric-data text-faded-comet shrink-0">5 set</span>
+</button>
+<button class="tree-row w-full h-[28px] px-2 flex items-center justify-between rounded text-body font-body text-on-surface-variant hover:bg-dusk-highlight hover:text-moonlit-lavender transition-colors duration-150" type="button">
+<span class="truncate pl-4">Racing</span>
+<span class="font-numeric-data text-numeric-data text-faded-comet shrink-0">4 set</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Bottom Mono Note -->
+<div class="px-space-sm py-2.5 border-t border-storm-slate text-numeric-data font-numeric-data text-faded-comet leading-tight">
+              G-Shift layers are shown inside each profile
+            </div>
+</section>
+<!-- Right Column: Profile Detail ("Shooter") -->
+<section class="flex-1 overflow-y-auto p-space-lg space-y-space-lg min-w-0">
+<!-- Top Row: Name Input, Inherits From, Delete -->
+<div class="flex items-center justify-between gap-space-md pb-space-md border-b border-storm-slate">
+<div class="flex items-center gap-space-md">
+<div class="flex items-center gap-space-sm">
+<label class="text-body font-body text-faded-comet" for="profile-name">Name</label>
+<input class="w-[180px] h-[28px] px-2.5 bg-deeper-night border border-storm-slate rounded text-body font-body text-moonlit-lavender focus:outline-none focus:border-periwinkle-signal" id="profile-name" type="text" value="Shooter"/>
+</div>
+<div class="flex items-center gap-space-sm">
+<label class="text-body font-body text-faded-comet" for="inherits-from">Inherits from</label>
+<select class="h-[28px] pl-2.5 pr-7 bg-deeper-night border border-storm-slate rounded text-body font-body text-moonlit-lavender focus:outline-none focus:border-periwinkle-signal" id="inherits-from">
+<option value="Default">Default</option>
+<option selected="" value="Games">Games</option>
+<option value="Desktop">Desktop</option>
+</select>
+</div>
+</div>
+<button class="h-[28px] px-2.5 rounded-[6px] text-button font-button text-neon-rose hover:bg-dusk-highlight transition-colors duration-150" type="button">
+                Delete
+              </button>
+</div>
+<!-- Section: SWITCH TO THIS PROFILE WHEN -->
+<div class="space-y-space-sm">
+<h2 class="text-section-label font-section-label text-faded-comet uppercase">SWITCH TO THIS PROFILE WHEN</h2>
+<!-- App Links Table -->
+<div class="border border-storm-slate rounded bg-deeper-night divide-y divide-storm-slate">
+<div class="h-[30px] px-2.5 flex items-center justify-between gap-space-sm">
+<span class="font-numeric-data text-numeric-data text-moonlit-lavender truncate">D:\Games\ExampleShooter\ExampleShooter.exe</span>
+<select aria-label="Trigger condition" class="h-[22px] pl-2 pr-6 py-0 bg-midnight-ink border border-storm-slate rounded text-numeric-data font-numeric-data text-on-surface-variant focus:outline-none focus:border-periwinkle-signal">
+<option selected="">in focus</option>
+<option>while running</option>
+</select>
+</div>
+<div class="h-[30px] px-2.5 flex items-center justify-between gap-space-sm">
+<span class="font-numeric-data text-numeric-data text-moonlit-lavender truncate">D:\Games\Arena\</span>
+<select aria-label="Trigger condition" class="h-[22px] pl-2 pr-6 py-0 bg-midnight-ink border border-storm-slate rounded text-numeric-data font-numeric-data text-on-surface-variant focus:outline-none focus:border-periwinkle-signal">
+<option>in focus</option>
+<option selected="">while running</option>
+</select>
+</div>
+</div>
+<div>
+<button class="h-[28px] px-2 rounded-[6px] text-button font-button text-periwinkle-signal hover:bg-dusk-highlight transition-colors duration-150" type="button">
+                  + Add app or folder
+                </button>
+</div>
+<!-- Switches -->
+<div class="space-y-2 pt-1">
+<label class="flex items-center gap-2.5 cursor-pointer w-fit">
+<button aria-checked="false" class="toggle-switch w-8 h-4 rounded-full bg-storm-slate relative transition-colors duration-150 focus:outline-none" role="switch" type="button">
+<span class="toggle-knob block w-3 h-3 rounded-full bg-moonlit-lavender absolute top-0.5 left-0.5 transition-transform duration-150"></span>
+</button>
+<span class="text-body font-body text-moonlit-lavender">Never switch to this profile automatically</span>
+</label>
+<label class="flex items-center gap-2.5 cursor-pointer w-fit">
+<button aria-checked="false" class="toggle-switch w-8 h-4 rounded-full bg-storm-slate relative transition-colors duration-150 focus:outline-none" role="switch" type="button">
+<span class="toggle-knob block w-3 h-3 rounded-full bg-moonlit-lavender absolute top-0.5 left-0.5 transition-transform duration-150"></span>
+</button>
+<span class="text-body font-body text-moonlit-lavender">Pin this profile (turn off automatic switching)</span>
+</label>
+</div>
+</div>
+<!-- Section: WHAT SHOOTER CHANGES -->
+<div class="space-y-space-sm pt-space-xs border-t border-storm-slate">
+<div class="flex items-center gap-2 pt-space-sm">
+<h2 class="text-section-label font-section-label text-faded-comet uppercase">WHAT SHOOTER CHANGES</h2>
+<span class="px-1.5 py-0.5 rounded bg-storm-slate text-faded-comet font-numeric-data text-numeric-data">6 of 41 settings</span>
+</div>
+<!-- Dense Two-Column Settings List -->
+<div class="grid grid-cols-2 gap-x-space-lg gap-y-1.5">
+<div class="h-[28px] px-2.5 bg-deeper-night border border-storm-slate rounded flex items-center justify-between gap-2">
+<span class="text-body font-body text-moonlit-lavender truncate">G6 · <span class="font-numeric-data text-numeric-data text-on-surface-variant">DPI shift 400</span></span>
+<button class="text-numeric-data font-numeric-data text-faded-comet hover:text-periwinkle-signal transition-colors duration-150 shrink-0" type="button">reset</button>
+</div>
+<div class="h-[28px] px-2.5 bg-deeper-night border border-storm-slate rounded flex items-center justify-between gap-2">
+<span class="text-body font-body text-moonlit-lavender truncate">G9 · <span class="font-numeric-data text-numeric-data text-on-surface-variant">Macro Reload burst</span></span>
+<button class="text-numeric-data font-numeric-data text-faded-comet hover:text-periwinkle-signal transition-colors duration-150 shrink-0" type="button">reset</button>
+</div>
+<div class="h-[28px] px-2.5 bg-deeper-night border border-storm-slate rounded flex items-center justify-between gap-2">
+<span class="text-body font-body text-moonlit-lavender truncate">DPI stages · <span class="font-numeric-data text-numeric-data text-on-surface-variant">800 / 1600 / 3200 / 6400 / 12000</span></span>
+<button class="text-numeric-data font-numeric-data text-faded-comet hover:text-periwinkle-signal transition-colors duration-150 shrink-0" type="button">reset</button>
+</div>
+<div class="h-[28px] px-2.5 bg-deeper-night border border-storm-slate rounded flex items-center justify-between gap-2">
+<span class="text-body font-body text-moonlit-lavender truncate">Default DPI · <span class="font-numeric-data text-numeric-data text-on-surface-variant">stage 2</span></span>
+<button class="text-numeric-data font-numeric-data text-faded-comet hover:text-periwinkle-signal transition-colors duration-150 shrink-0" type="button">reset</button>
+</div>
+<div class="h-[28px] px-2.5 bg-deeper-night border border-storm-slate rounded flex items-center justify-between gap-2">
+<span class="text-body font-body text-moonlit-lavender truncate">Logo lighting · <span class="font-numeric-data text-numeric-data text-on-surface-variant">Breathing #FF6B6B</span></span>
+<button class="text-numeric-data font-numeric-data text-faded-comet hover:text-periwinkle-signal transition-colors duration-150 shrink-0" type="button">reset</button>
+</div>
+<div class="h-[28px] px-2.5 bg-deeper-night border border-storm-slate rounded flex items-center justify-between gap-2">
+<span class="text-body font-body text-moonlit-lavender truncate">Lighting lock · <span class="font-numeric-data text-numeric-data text-on-surface-variant">off</span></span>
+<button class="text-numeric-data font-numeric-data text-faded-comet hover:text-periwinkle-signal transition-colors duration-150 shrink-0" type="button">reset</button>
+</div>
+</div>
+<!-- Checkbox & Hint -->
+<div class="pt-1 flex items-center gap-3">
+<label class="flex items-center gap-2 cursor-pointer">
+<input class="w-3.5 h-3.5 rounded bg-deeper-night border-storm-slate text-periwinkle-signal focus:ring-0 focus:ring-offset-0" type="checkbox"/>
+<span class="text-body font-body text-moonlit-lavender">Show inherited settings too</span>
+</label>
+<span class="text-numeric-data font-numeric-data text-faded-comet">Inherited settings appear dimmed with the profile they come from.</span>
+</div>
+</div>
+<!-- Section: ON THE MOUSE -->
+<div class="space-y-space-sm pt-space-xs border-t border-storm-slate">
+<h2 class="text-section-label font-section-label text-faded-comet uppercase pt-space-sm">ON THE MOUSE</h2>
+<div class="flex items-center justify-between">
+<div class="font-numeric-data text-numeric-data text-on-surface-variant">
+                  Onboard slot 1 · saved 3 days ago
+                </div>
+<div class="flex items-center gap-3">
+<span class="text-numeric-data font-numeric-data text-faded-comet">Writes to the mouse's flash memory</span>
+<button class="h-[28px] px-3 rounded-[6px] bg-storm-slate text-moonlit-lavender text-button font-button hover:bg-lifted-slate transition-colors duration-150 flex items-center gap-1.5" type="button">
+<span class="material-symbols-outlined text-[15px] text-amber-lantern">memory</span>
+<span>Save to mouse</span>
+</button>
+</div>
+</div>
+</div>
+</section>
+</div>
+</main>
+</div>
+</div>
+<script>
+    // Toggle switches micro-interaction
+    document.querySelectorAll('.toggle-switch').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const isChecked = btn.getAttribute('aria-checked') === 'true';
+        const nextState = !isChecked;
+        btn.setAttribute('aria-checked', String(nextState));
+        const knob = btn.querySelector('.toggle-knob');
+        if (nextState) {
+          btn.classList.remove('bg-storm-slate');
+          btn.classList.add('bg-periwinkle-signal');
+          knob.classList.add('translate-x-4');
+        } else {
+          btn.classList.remove('bg-periwinkle-signal');
+          btn.classList.add('bg-storm-slate');
+          knob.classList.remove('translate-x-4');
+        }
+      });
+    });
+
+    // Profile tree search filter
+    const searchInput = document.getElementById('profile-search');
+    const treeRows = document.querySelectorAll('#profile-tree .tree-row');
+    searchInput.addEventListener('input', (e) => {
+      const q = e.target.value.trim().toLowerCase();
+      treeRows.forEach(row => {
+        const text = row.textContent.toLowerCase();
+        row.style.display = text.includes(q) ? 'flex' : 'none';
+      });
+    });
+  </script>
+</body></html>

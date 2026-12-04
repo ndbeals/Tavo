@@ -1,0 +1,11 @@
+{
+ "model": "rs_pedals",
+ "note": "Coordinates are in each SVG's own space.",
+ "views": {
+  "top": {
+   "svg": "rs_pedals-top.svg",
+   "buttons": {},
+   "zones": []
+  }
+ }
+}

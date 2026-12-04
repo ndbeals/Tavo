@@ -1,0 +1,26 @@
+{
+ "model": "powerplay",
+ "note": "Coordinates are in each SVG's own space.",
+ "views": {
+  "top": {
+   "svg": "powerplay-top.svg",
+   "buttons": {},
+   "zones": [
+    {
+     "id": "ZONE_BRANDING",
+     "renderings": [
+      {
+       "type": "rect",
+       "rect": {
+        "x": 325,
+        "y": 295,
+        "width": 110,
+        "height": 90
+       }
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

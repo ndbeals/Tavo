@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-20.5 -20.5 2266 942">
+<g fill="none" stroke="currentColor" stroke-width="6" stroke-linejoin="round" stroke-linecap="round">
+  <path id="outline" d="M 2220,901.5 L 1,899.5 L -0.5,5 L 12,1.5 L 862,-0.5 L 2223,1.5 L 2225.5,898 L 2220,901.5 Z"/>
+  <path id="outer-case" d="M 2220 901 L 1 900 L 0 5 L 12 2 L 862 0 L 2223 2 L 2225 898 Z"/>
+  <path id="keycap-area" d="M 46 160 L 2180 160 L 2180 890 L 46 890 Z"/>
+  <path id="button-g1" d="M 242 166 L 348 166 L 348 274 L 242 274 Z"/>
+  <path id="button-g2" d="M 357 166 L 463 166 L 463 274 L 357 274 Z"/>
+  <path id="button-g3" d="M 472 166 L 580 166 L 580 274 L 472 274 Z"/>
+  <path id="button-g4" d="M 590 166 L 698 166 L 698 274 L 590 274 Z"/>
+  <path id="button-g5" d="M 785 166 L 891 166 L 891 274 L 785 274 Z"/>
+  <path id="button-g6" d="M 902 166 L 1001 166 L 1001 274 L 902 274 Z"/>
+  <path id="button-g7" d="M 1017 166 L 1123 166 L 1123 274 L 1017 274 Z"/>
+  <path id="button-g8" d="M 1135 166 L 1241 166 L 1241 274 L 1135 274 Z"/>
+  <path id="button-g9" d="M 1332 166 L 1438 166 L 1438 274 L 1332 274 Z"/>
+  <path id="button-g10" d="M 1447 166 L 1553 166 L 1553 274 L 1447 274 Z"/>
+  <path id="button-g11" d="M 1564 166 L 1670 166 L 1670 274 L 1564 274 Z"/>
+  <path id="button-g12" d="M 1682 166 L 1788 166 L 1788 274 L 1682 274 Z"/>
+  <path id="row-number" d="M 48 312 L 1790 312 L 1790 420 L 48 420 Z"/>
+  <path id="row-tab" d="M 48 430 L 1790 430 L 1790 538 L 48 538 Z"/>
+  <path id="row-caps" d="M 48 546 L 1790 546 L 1790 654 L 48 654 Z"/>
+  <path id="row-shift" d="M 48 662 L 1790 662 L 1790 770 L 48 770 Z"/>
+  <path id="row-bottom" d="M 48 778 L 1790 778 L 1790 888 L 48 888 Z"/>
+  <path id="volume-roller" d="M 1848 0 L 2158 0 L 2158 100 Q 2158 130 2128 130 L 1878 130 Q 1848 130 1848 100 Z"/>
+  <path id="lightspeed-receiver" d="M 785 0 L 1010 0 L 1010 110 Q 1010 130 990 130 L 805 130 Q 785 130 785 110 Z"/>
+</g>
+</svg>

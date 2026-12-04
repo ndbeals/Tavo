@@ -1,0 +1,74 @@
+{
+ "model": "g502_spectrum",
+ "note": "Same drawing as the hand-drawn G502 LIGHTSPEED plus a cable; buttons G1-G11 are identical, coordinates in the SVG space.",
+ "views": {
+  "top": {
+   "svg": "g502_spectrum-top.svg",
+   "buttons": {
+    "G1": {
+     "x": 538,
+     "y": 614
+    },
+    "G2": {
+     "x": 1110,
+     "y": 614
+    },
+    "G3": {
+     "x": 800,
+     "y": 869
+    },
+    "G7": {
+     "x": 295,
+     "y": 989
+    },
+    "G8": {
+     "x": 300,
+     "y": 760
+    },
+    "G9": {
+     "x": 815,
+     "y": 1411
+    },
+    "G10": {
+     "x": 900,
+     "y": 869
+    },
+    "G11": {
+     "x": 700,
+     "y": 869
+    }
+   },
+   "zones": {
+    "ZONE_BRANDING": {
+     "x": 405,
+     "y": 1785,
+     "width": 300,
+     "height": 300
+    },
+    "ZONE_PRIMARY": {
+     "x": 190,
+     "y": 1346,
+     "width": 140,
+     "height": 300
+    }
+   }
+  },
+  "side": {
+   "svg": "g502_spectrum-side.svg",
+   "buttons": {
+    "G4": {
+     "x": 580,
+     "y": 1800
+    },
+    "G5": {
+     "x": 500,
+     "y": 1400
+    },
+    "G6": {
+     "x": 270,
+     "y": 1250
+    }
+   }
+  }
+ }
+}

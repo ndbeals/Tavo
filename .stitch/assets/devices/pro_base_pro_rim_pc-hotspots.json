@@ -1,0 +1,207 @@
+{
+ "model": "pro_base_pro_rim_pc",
+ "note": "Coordinates are in each SVG's own space.",
+ "views": {
+  "top": {
+   "svg": "pro_base_pro_rim_pc-top.svg",
+   "buttons": {},
+   "zones": []
+  },
+  "wheel_image_front": {
+   "svg": "pro_base_pro_rim_pc-wheel_image_front.svg",
+   "buttons": {
+    "pro-racing-wheel-pc_g1_m1": {
+     "x": 2327,
+     "y": 1068
+    },
+    "pro-racing-wheel-pc_g2_m1": {
+     "x": 2479,
+     "y": 1100
+    },
+    "pro-racing-wheel-pc_g3_m1": {
+     "x": 823,
+     "y": 1100
+    },
+    "pro-racing-wheel-pc_g4_m1": {
+     "x": 975,
+     "y": 1068
+    },
+    "pro-racing-wheel-pc_g5_m1": {
+     "x": 2671,
+     "y": 1192
+    },
+    "pro-racing-wheel-pc_g6_m1": {
+     "x": 631,
+     "y": 1192
+    },
+    "pro-racing-wheel-pc_g7_m1": {
+     "x": 755,
+     "y": 1420
+    },
+    "pro-racing-wheel-pc_g8_m1": {
+     "x": 2543,
+     "y": 1420
+    },
+    "pro-racing-wheel-pc_g9_m1": {
+     "x": 2307,
+     "y": 1988
+    },
+    "pro-racing-wheel-pc_g10_m1": {
+     "x": 1005,
+     "y": 1988
+    },
+    "pro-racing-wheel-pc_g11_m1": {
+     "x": 2091,
+     "y": 2260
+    },
+    "pro-racing-wheel-pc_g12_m1": {
+     "x": 1215,
+     "y": 2260
+    },
+    "pro-racing-wheel-pc_g20_m1": {
+     "x": 953,
+     "y": 1514
+    },
+    "pro-racing-wheel-pc_g36_m1": {
+     "x": 1003,
+     "y": 1536
+    },
+    "pro-racing-wheel-pc_g22_m1": {
+     "x": 1019,
+     "y": 1584
+    },
+    "pro-racing-wheel-pc_g23_m1": {
+     "x": 995,
+     "y": 1626
+    },
+    "pro-racing-wheel-pc_g24_m1": {
+     "x": 953,
+     "y": 1658
+    },
+    "pro-racing-wheel-pc_g25_m1": {
+     "x": 903,
+     "y": 1626
+    },
+    "pro-racing-wheel-pc_g26_m1": {
+     "x": 883,
+     "y": 1584
+    },
+    "pro-racing-wheel-pc_g27_m1": {
+     "x": 903,
+     "y": 1536
+    },
+    "pro-racing-wheel-pc_g28_m1": {
+     "x": 1638,
+     "y": 2260
+    },
+    "pro-racing-wheel-pc_g30_m1": {
+     "x": 828,
+     "y": 2201
+    },
+    "pro-racing-wheel-pc_g31_m1": {
+     "x": 1024,
+     "y": 2430
+    },
+    "pro-racing-wheel-pc_g32_m1": {
+     "x": 839,
+     "y": 2389
+    },
+    "pro-racing-wheel-pc_g33_m1": {
+     "x": 2454,
+     "y": 2225
+    },
+    "pro-racing-wheel-pc_g34_m1": {
+     "x": 2134,
+     "y": 2225
+    },
+    "pro-racing-wheel-pc_g35_m1": {
+     "x": 2310,
+     "y": 2225
+    }
+   },
+   "zones": []
+  },
+  "wheel_image_base": {
+   "svg": "pro_base_pro_rim_pc-wheel_image_base.svg",
+   "buttons": {},
+   "zones": []
+  },
+  "pedals_image": {
+   "svg": "pro_base_pro_rim_pc-pedals_image.svg",
+   "buttons": {},
+   "zones": []
+  },
+  "driving_force_shifter_image": {
+   "svg": "pro_base_pro_rim_pc-driving_force_shifter_image.svg",
+   "buttons": {
+    "pro-racing-wheel-pc_g13_m1": {
+     "x": 1090,
+     "y": 888
+    },
+    "pro-racing-wheel-pc_g14_m1": {
+     "x": 820,
+     "y": 666
+    },
+    "pro-racing-wheel-pc_g15_m1": {
+     "x": 820,
+     "y": 888
+    },
+    "pro-racing-wheel-pc_g16_m1": {
+     "x": 910,
+     "y": 666
+    },
+    "pro-racing-wheel-pc_g17_m1": {
+     "x": 910,
+     "y": 888
+    },
+    "pro-racing-wheel-pc_g18_m1": {
+     "x": 1000,
+     "y": 666
+    },
+    "pro-racing-wheel-pc_g19_m1": {
+     "x": 1000,
+     "y": 888
+    }
+   },
+   "zones": []
+  },
+  "rs-h-shifter-top": {
+   "svg": "pro_base_pro_rim_pc-rs-h-shifter-top.svg",
+   "buttons": {
+    "pro-racing-wheel-pc_g14_m1": {
+     "x": 440,
+     "y": 490
+    },
+    "pro-racing-wheel-pc_g15_m1": {
+     "x": 440,
+     "y": 710
+    },
+    "pro-racing-wheel-pc_g16_m1": {
+     "x": 560,
+     "y": 490
+    },
+    "pro-racing-wheel-pc_g17_m1": {
+     "x": 560,
+     "y": 710
+    },
+    "pro-racing-wheel-pc_g18_m1": {
+     "x": 675,
+     "y": 490
+    },
+    "pro-racing-wheel-pc_g19_m1": {
+     "x": 675,
+     "y": 710
+    },
+    "pro-racing-wheel-pc_g21_m1": {
+     "x": 790,
+     "y": 490
+    },
+    "pro-racing-wheel-pc_g13_m1": {
+     "x": 790,
+     "y": 710
+    }
+   },
+   "zones": []
+  }
+ }
+}
