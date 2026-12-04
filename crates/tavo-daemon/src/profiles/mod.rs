@@ -4,11 +4,13 @@ mod apply;
 mod choose;
 mod engine;
 mod problems;
+mod routes;
 
 pub use apply::*;
 pub use choose::*;
 pub use engine::*;
 pub use problems::*;
+pub use routes::*;
 
 #[cfg(test)]
 mod apply_tests;
@@ -16,3 +18,5 @@ mod apply_tests;
 mod choose_tests;
 #[cfg(test)]
 mod engine_tests;
+#[cfg(test)]
+mod routes_tests;
