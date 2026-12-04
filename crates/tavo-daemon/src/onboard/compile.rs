@@ -7,7 +7,7 @@ use tavo_core::config::{
     Step, Tilt, us_char,
 };
 use tavo_core::{Binding, SpecialAction};
-use tavo_hidpp::decode::sector_with_crc;
+use tavo_hidpp::decode::{binding, sector_with_crc};
 use tavo_hidpp::encode::{MacroOp, binding_bytes, macro_bytes};
 
 /// How long a tapped key, click or media key stays down.
@@ -99,9 +99,19 @@ pub fn compile(
         .collect();
     for (area, set) in [(32, &normal), (96, &shifted)] {
         for (i, action) in set.iter().enumerate() {
+            let (button, at) = (format!("g{}", i + 1), area + 4 * i);
             if let Some(a) = action {
-                let b = c.binding(&format!("g{}", i + 1), a, set)?;
-                p[area + 4 * i..area + 4 * i + 4].copy_from_slice(&binding_bytes(&b));
+                let b = c.binding(&button, a, set)?;
+                p[at..at + 4].copy_from_slice(&binding_bytes(&b));
+            } else if let Binding::Macro { .. } | Binding::StopMacro { .. } =
+                binding(&p[at..at + 4])
+            {
+                // Base's macro sectors may be rewritten by any save: the button would run stale bytes.
+                p[at..at + 4].fill(0xFF);
+                c.problem(ProfileProblem::FirmwareMacroButton {
+                    mouse: mouse.to_owned(),
+                    button,
+                });
             }
         }
     }
