@@ -58,6 +58,24 @@ pub fn match_app(profiles: &BTreeMap<ProfileId, Profile>, path: &str) -> Option<
     best.map(|(_, id)| id.clone())
 }
 
+/// Every profile with `auto_switch` and any link fitting `path`, by id.
+fn match_app_link(link: &str, path: &str) -> bool {
+    let (path, l) = (norm(path), norm(link));
+    match link_kind(link) {
+        LinkKind::Exe => path == l,
+        LinkKind::Folder => path.starts_with(&l),
+        LinkKind::Name => stem(&l) == stem(file_name(&path)),
+    }
+}
+
+pub fn linked(profiles: &BTreeMap<ProfileId, Profile>, path: &str) -> Vec<ProfileId> {
+    profiles
+        .iter()
+        .filter(|(_, p)| p.auto_switch && p.apps.iter().any(|l| match_app_link(l, path)))
+        .map(|(id, _)| id.clone())
+        .collect()
+}
+
 /// Our own programs, which focusing must not end a manual pick.
 pub fn is_own_app(path: &str) -> bool {
     let path = norm(path);

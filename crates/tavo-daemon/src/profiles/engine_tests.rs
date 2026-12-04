@@ -744,3 +744,66 @@ async fn ghub_running_stops_macros() {
     .await;
     assert_eq!(typed_reach(&rig.typer, 2).await, [a(true), a(false)]);
 }
+
+fn two_linked() -> Arc<Config> {
+    config(vec![
+        ("a", profile(&["x.exe"], 2, 800)),
+        ("b", profile(&["x.exe"], 1, 1600)),
+        ("c", profile(&["y.exe"], 1, 1600)),
+    ])
+}
+
+#[tokio::test(start_paused = true)]
+async fn cycle_walks_linked_then_default() {
+    let mut rig = rig(Arc::new(FakeOpener::default()), two_linked());
+    rig.focus.send(Some(r"C:\p\x.exe".into())).unwrap();
+    next(&mut rig.events, became(active("a", ActiveReason::App))).await;
+    for want in ["b", "default", "a"] {
+        rig.engine.profile_action(ProfileAction::Cycle);
+        assert_eq!(rig.engine.active().id, id(want));
+    }
+    // nothing linked: default only
+    rig.focus.send(Some(r"C:\p\z.exe".into())).unwrap();
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    rig.engine.profile_action(ProfileAction::Cycle);
+    assert_eq!(rig.engine.active().id, id("default"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn previous_goes_back() {
+    let rig = rig(Arc::new(FakeOpener::default()), two_linked());
+    rig.engine.profile_action(ProfileAction::Previous);
+    assert_eq!(rig.engine.active().id, id("default"), "no history yet");
+    rig.engine.profile_action(ProfileAction::Select(id("a")));
+    rig.engine.profile_action(ProfileAction::Select(id("b")));
+    rig.engine.profile_action(ProfileAction::Previous);
+    assert_eq!(rig.engine.active(), active("a", ActiveReason::Manual));
+    rig.engine.profile_action(ProfileAction::Previous);
+    assert_eq!(rig.engine.active().id, id("b"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn select_unknown_is_ignored() {
+    let rig = rig(Arc::new(FakeOpener::default()), two_linked());
+    rig.engine.profile_action(ProfileAction::Select(id("nope")));
+    assert_eq!(rig.engine.active().id, id("default"));
+    rig.engine.profile_action(ProfileAction::Previous);
+    assert_eq!(rig.engine.active().id, id("default"), "no history made");
+}
+
+#[tokio::test(start_paused = true)]
+async fn pin_beats_profile_buttons() {
+    let cfg = two_linked();
+    let pinned = Arc::new(Config {
+        profiles: cfg.profiles.clone(),
+        settings: AppSettings {
+            pinned: Some(id("c")),
+            ..AppSettings::default()
+        },
+    });
+    let rig = rig(Arc::new(FakeOpener::default()), pinned);
+    rig.engine.profile_action(ProfileAction::Select(id("a")));
+    assert_eq!(rig.engine.active(), active("c", ActiveReason::Pinned));
+    rig.engine.profile_action(ProfileAction::Cycle);
+    assert_eq!(rig.engine.active(), active("c", ActiveReason::Pinned));
+}
