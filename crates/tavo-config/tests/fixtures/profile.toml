@@ -1,0 +1,29 @@
+# Counter-Strike, with the old sensitivity
+
+# Don't rename this file
+version = 1
+name = "Counter-Strike 2" # as the app shows it
+parent = "default" # inherits the rest
+from_the_future = { a.b = 1, c = [ 1,2 ] } # unknown, so it stays
+# the games
+apps = [
+  # the folder
+  'C:\Games\CS2\', # trailing \
+  # the file
+  'cs2.exe', # file name only
+]
+
+# My main mouse
+[mice.g502-lightspeed] # the wireless one
+dpi = { stages = { 1 = 400, 2 = 800 }, default_stage = 2 } # low
+report_rate = 1000 # fastest
+lighting = {
+  # the main zone
+  primary = { effect = "fixed", rgb = "#ff4000" }, # orange
+  logo = { effect = "off" }, # dark
+}
+# buttons = later
+
+# The spare
+[mice.g903]
+report_rate = 500
