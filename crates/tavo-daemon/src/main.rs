@@ -20,6 +20,7 @@ mod focus_hook_win;
 #[cfg(windows)]
 mod focus_win;
 mod ghub;
+mod input;
 mod local_time;
 mod logging;
 #[allow(
