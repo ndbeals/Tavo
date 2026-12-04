@@ -235,6 +235,39 @@ async fn toggle_stops_on_stop_button() {
     assert_eq!(h.typed(), []);
 }
 
+/// A pass with no waits repeats at most every 10 ms, and a stop still lets go at once.
+#[tokio::test(start_paused = true)]
+async fn repeating_without_waits_is_bounded() {
+    let h = Harness::new(macro_on_g4(
+        "clicker",
+        MacroDef::Toggle {
+            steps: vec![Step::Down(combo("w")), Step::Click(MouseButton::Left)],
+        },
+    ));
+    h.click(4);
+    // Stepped by hand: a busy macro would keep the paused clock from moving on by itself.
+    for _ in 0..105 {
+        tokio::time::advance(Duration::from_millis(1)).await;
+    }
+    let clicks = (h.typed().iter())
+        .filter(|i| {
+            **i == Input::Mouse {
+                button: MouseButton::Left,
+                down: true,
+            }
+        })
+        .count();
+    // At most one pass per 10 ms; timers may fire a tick late, so a few fewer is fine.
+    assert!((8..=11).contains(&clicks), "{clicks} passes in 105 ms");
+    h.click(4);
+    tokio::time::advance(Duration::from_millis(1)).await;
+    assert_eq!(h.typed(), [key(W, false)]);
+    for _ in 0..100 {
+        tokio::time::advance(Duration::from_millis(1)).await;
+    }
+    assert_eq!(h.typed(), []);
+}
+
 #[tokio::test(start_paused = true)]
 async fn sequence_press_hold_release() {
     let h = Harness::new(macro_on_g4(
