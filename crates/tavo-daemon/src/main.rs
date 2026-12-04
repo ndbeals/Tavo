@@ -15,6 +15,7 @@ mod ghub;
 mod logging;
 #[cfg(windows)]
 mod procs_win;
+mod profiles;
 mod rpc;
 
 use std::process::ExitCode;
