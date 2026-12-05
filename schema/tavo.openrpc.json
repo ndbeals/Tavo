@@ -697,9 +697,9 @@
           "devices": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/DeviceInfo"
+              "$ref": "#/components/schemas/DeviceEntry"
             },
-            "description": "Devices known right now."
+            "description": "Devices seen since the daemon started: the mice it has open, then the rest."
           }
         },
         "required": [
@@ -708,7 +708,7 @@
         ],
         "description": "The reply to `devices.list`."
       },
-      "DeviceInfo": {
+      "DeviceEntry": {
         "type": "object",
         "properties": {
           "id": {
@@ -741,6 +741,22 @@
           },
           "capabilities": {
             "$ref": "#/components/schemas/Capabilities"
+          },
+          "kind": {
+            "description": "What kind of device it is.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DeviceKind"
+              }
+            ]
+          },
+          "presence": {
+            "description": "Whether it can be reached.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Presence"
+              }
+            ]
           }
         },
         "required": [
@@ -748,8 +764,11 @@
           "name",
           "link",
           "protocol",
-          "capabilities"
-        ]
+          "capabilities",
+          "kind",
+          "presence"
+        ],
+        "description": "One device, as `devices.list` shows it."
       },
       "DeviceId": {
         "type": "string"
@@ -943,6 +962,80 @@
             "additionalProperties": false
           }
         ]
+      },
+      "DeviceKind": {
+        "oneOf": [
+          {
+            "type": "string",
+            "enum": [
+              "keyboard",
+              "headset",
+              "other"
+            ]
+          },
+          {
+            "type": "string",
+            "const": "mouse",
+            "description": "A mouse, trackpad or trackball: the only kind the daemon writes to."
+          }
+        ],
+        "description": "What a device is, as far as it says."
+      },
+      "Presence": {
+        "oneOf": [
+          {
+            "type": "string",
+            "enum": [
+              "connected"
+            ]
+          },
+          {
+            "type": "string",
+            "const": "asleep",
+            "description": "Its radio link is down: asleep or switched off."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "offline": {
+                "type": "object",
+                "properties": {
+                  "last_seen": {
+                    "$ref": "#/components/schemas/SystemTime"
+                  }
+                },
+                "required": [
+                  "last_seen"
+                ]
+              }
+            },
+            "required": [
+              "offline"
+            ],
+            "additionalProperties": false,
+            "description": "Its receiver or cable is gone, or G HUB took it; listed until the daemon restarts."
+          }
+        ],
+        "description": "Whether a device can be reached."
+      },
+      "SystemTime": {
+        "type": "object",
+        "required": [
+          "secs_since_epoch",
+          "nanos_since_epoch"
+        ],
+        "properties": {
+          "secs_since_epoch": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          },
+          "nanos_since_epoch": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          }
+        }
       },
       "Mode": {
         "type": "string",
@@ -3635,25 +3728,6 @@
         ],
         "description": "One config backup: the copy of one file."
       },
-      "SystemTime": {
-        "type": "object",
-        "required": [
-          "secs_since_epoch",
-          "nanos_since_epoch"
-        ],
-        "properties": {
-          "secs_since_epoch": {
-            "type": "integer",
-            "format": "uint64",
-            "minimum": 0
-          },
-          "nanos_since_epoch": {
-            "type": "integer",
-            "format": "uint32",
-            "minimum": 0
-          }
-        }
-      },
       "Topic": {
         "oneOf": [
           {
@@ -3772,14 +3846,111 @@
                     "$ref": "#/components/schemas/Battery"
                   }
                 ]
+              },
+              "read_at": {
+                "description": "When it was read.",
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SystemTime"
+                  }
+                ]
               }
             },
             "required": [
               "type",
               "id",
-              "battery"
+              "battery",
+              "read_at"
             ],
             "description": "A new battery reading."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "presence"
+              },
+              "id": {
+                "description": "The device it is about.",
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/DeviceId"
+                  }
+                ]
+              },
+              "presence": {
+                "description": "What holds now.",
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Presence"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "type",
+              "id",
+              "presence"
+            ],
+            "description": "A device fell asleep, woke or went offline; also sent when a device that isn't a mouse\nappears (a mouse that appears has `device_added`)."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "dpi"
+              },
+              "id": {
+                "description": "The device it is about.",
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/DeviceId"
+                  }
+                ]
+              },
+              "dpi": {
+                "type": "integer",
+                "format": "uint16",
+                "minimum": 0,
+                "maximum": 65535,
+                "description": "The DPI now in effect."
+              }
+            },
+            "required": [
+              "type",
+              "id",
+              "dpi"
+            ],
+            "description": "The daemon changed a mouse's DPI."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "write_failed"
+              },
+              "id": {
+                "description": "The device it is about.",
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/DeviceId"
+                  }
+                ]
+              },
+              "what": {
+                "type": "string",
+                "description": "What was being set, in plain words."
+              }
+            },
+            "required": [
+              "type",
+              "id",
+              "what"
+            ],
+            "description": "A setting couldn't be written to a mouse and won't be tried again, or has failed three\nretries."
           },
           {
             "type": "object",
@@ -3860,6 +4031,13 @@
                     "$ref": "#/components/schemas/ActiveProfile"
                   }
                 ]
+              },
+              "app": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The file name of the app behind it, when `active`'s reason is that app."
               }
             },
             "required": [
@@ -3927,6 +4105,49 @@
           }
         ],
         "description": "An event pushed to subscribers."
+      },
+      "DeviceInfo": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/DeviceId"
+          },
+          "name": {
+            "type": "string"
+          },
+          "link": {
+            "$ref": "#/components/schemas/Link"
+          },
+          "protocol": {
+            "type": "array",
+            "maxItems": 2,
+            "minItems": 2,
+            "items": [
+              {
+                "type": "integer",
+                "format": "uint8",
+                "minimum": 0,
+                "maximum": 255
+              },
+              {
+                "type": "integer",
+                "format": "uint8",
+                "minimum": 0,
+                "maximum": 255
+              }
+            ]
+          },
+          "capabilities": {
+            "$ref": "#/components/schemas/Capabilities"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "link",
+          "protocol",
+          "capabilities"
+        ]
       }
     },
     "errors": {

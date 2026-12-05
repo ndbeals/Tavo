@@ -55,3 +55,26 @@ Decisions:
 
 Unverified:
 - Nothing run by hand.
+
+## D4: What the sidebar and notices need
+
+Built:
+- `devices.list` entries are `DeviceEntry` (the `DeviceInfo` fields, `kind`, `presence`); `DeviceKind` and `Presence` moved to `tavo-core`.
+- Events `presence`, `dpi`, `write_failed`; `battery` has `read_at`; `active_profile` has `app` (file name only). Protocol stays 0.3.0.
+- `tavo-hidpp`: `Device::open` reads capabilities only of a mouse, trackpad or trackball. Safety gates unchanged.
+- The daemon keeps only name and kind of anything else and drops its handle, so no RPC, profile pass or shutdown can reach it.
+- CLI: `devices` marks asleep and offline devices and lists others as "left alone"; commands pick among reachable mice.
+- The window's connector takes kind and presence from the daemon, follows the new events, and reads DPI only from connected mice.
+
+Decisions:
+- A mouse that appears still gets only `device_added`; `presence` also announces a keyboard or other device appearing.
+- A device that doesn't say its kind, or has no name, isn't listed.
+- G HUB taking the mice lists them as offline.
+- `write_failed` for retries is sent when the first try and 3 retries have all failed with the link up; any pass counts, not only the timed retry. A refusal by the mouse is sent once until that setting succeeds. A failed DPI button press is sent each time.
+- `dpi` covers the daemon's own changes (engine, DPI buttons, `device.set_dpi`), not ones the mouse makes by itself on an on-board profile.
+
+Unverified (no hardware used):
+- Keyboards and headsets: only the fake. Headset as device type 8 is from the HID++ spec, not seen.
+- A non-mouse appearing behind a receiver whose mouse is already open isn't seen until that receiver is opened again; its presence is followed only while the receiver is open.
+- The receiver's link-down report is still unconfirmed on the G502 (as before), so "asleep" is too.
+- Nothing run by hand.

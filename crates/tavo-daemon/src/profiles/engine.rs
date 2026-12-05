@@ -8,8 +8,9 @@ use std::time::Duration;
 
 use jsonrpsee::core::RpcResult;
 use tavo_core::config::{
-    ActiveProfile, ButtonAction, DpiOnSwitch, MacroDef, ProfileAction, ProfileId, ProfileProblem,
-    Resolved, ResolvedMouse, Route, button_number, model_key, resolve, slot_problems, zone_key,
+    ActiveProfile, ActiveReason, ButtonAction, DpiOnSwitch, MacroDef, ProfileAction, ProfileId,
+    ProfileProblem, Resolved, ResolvedMouse, Route, button_number, model_key, resolve,
+    slot_problems, zone_key,
 };
 use tavo_core::{DeviceId, DeviceInfo, OnboardProfile, ProfileSlot};
 use tavo_hidpp::decode;
@@ -55,6 +56,8 @@ struct Flash {
 struct Shared {
     switcher: Switcher,
     active: ActiveProfile,
+    /// The file name of the app behind `active`, when an app chose it.
+    app: Option<String>,
     /// The profile active before `active`, for the Previous button; runtime only.
     previous: Option<ProfileId>,
     /// What was read from each connected mouse's flash, for [`ProfileEngine::problems`].
@@ -67,6 +70,9 @@ struct Shared {
 
 impl Shared {
     fn set_active(&mut self, a: ActiveProfile) {
+        let path = (a.reason == ActiveReason::App).then(|| self.switcher.app());
+        let name = |p: &str| p.rsplit(['\\', '/']).next().unwrap_or(p).to_owned();
+        self.app = path.flatten().map(name);
         if a.id != self.active.id {
             self.previous = Some(self.active.id.clone());
         }
@@ -105,6 +111,7 @@ impl ProfileEngine {
         let shared = Arc::new(Mutex::new(Shared {
             switcher,
             active,
+            app: None,
             previous: None,
             flash: Vec::new(),
             onboard: BTreeMap::new(),
@@ -266,6 +273,11 @@ impl ProfileEngine {
         self.shared.lock().unwrap().active.clone()
     }
 
+    /// The file name of the app behind the active profile.
+    pub fn active_app(&self) -> Option<String> {
+        self.shared.lock().unwrap().app.clone()
+    }
+
     /// Broken references and duplicate links in the config, and, as warnings, settings a
     /// connected mouse can't do and buttons left to a firmware macro. Every profile is checked, not
     /// only the active one.
@@ -406,6 +418,12 @@ struct Mouse {
     bound: Option<(ProfileId, Bindings)>,
     /// A write failed as if it were asleep: the active profile goes again after [`RETRY`].
     retry: bool,
+    /// Its radio link is down: failures then are expected, and not counted.
+    asleep: bool,
+    /// Passes in a row that ended in a write to try again.
+    failures: u32,
+    /// What it has refused that clients were told about, until it takes it.
+    told: Vec<&'static str>,
 }
 
 /// The engine's task.
@@ -418,7 +436,7 @@ struct Runner {
     picked: Arc<Notify>,
     mice: Vec<Mouse>,
     /// The active profile last announced.
-    announced: Option<ActiveProfile>,
+    announced: Option<(ActiveProfile, Option<String>)>,
     stop: CancellationToken,
     buttons: Arc<ButtonEngine>,
     saved: mpsc::UnboundedReceiver<DeviceId>,
@@ -521,6 +539,9 @@ impl Runner {
                     applied: Applied::default(),
                     bound: None,
                     retry: false,
+                    asleep: false,
+                    failures: 0,
+                    told: Vec::new(),
                 });
                 true
             }
@@ -553,6 +574,9 @@ impl Runner {
     /// cycled, losing host mode, the remap table, the spy and the DPI, so it gets everything again
     /// as on a fresh add. True when that calls for a pass.
     async fn link(&mut self, id: &DeviceId, up: bool) -> bool {
+        if let Some(mouse) = self.mice.iter_mut().find(|m| m.info.id == *id) {
+            (mouse.asleep, mouse.failures) = (!up, 0);
+        }
         if up {
             self.reread(id).await;
             return true;
@@ -627,19 +651,21 @@ impl Runner {
     async fn apply(&mut self) {
         let config = self.config.borrow_and_update().clone();
         let focus = self.focus.borrow_and_update().clone();
-        let active = {
+        let (active, app) = {
             let mut s = self.shared.lock().unwrap();
             let chosen = (s.switcher).choose(&config.settings, &config.profiles, focus.as_deref());
             s.set_active(chosen);
-            s.active.clone()
+            (s.active.clone(), s.app.clone())
         };
-        let became = self.announced.as_ref().map(|a| &a.id) != Some(&active.id);
-        if self.announced.as_ref() != Some(&active) {
+        let became = self.announced.as_ref().map(|a| &a.0.id) != Some(&active.id);
+        let now = (active.clone(), app.clone());
+        if self.announced.as_ref() != Some(&now) {
             info!(profile = %active.id, reason = ?active.reason, "active profile");
             let _ = self.events.send(Event::ActiveProfile {
                 active: active.clone(),
+                app,
             });
-            self.announced = Some(active.clone());
+            self.announced = Some(now);
         }
         let resolved = resolve(
             &config.profiles,
@@ -722,6 +748,7 @@ impl Runner {
                 }
                 match write(&self.devices, &mouse.info, w.clone()).await {
                     Ok(w) => {
+                        mouse.told.retain(|what| *what != w.what());
                         if let Write::Remap(table) = &w {
                             mouse.remap_len = Some(table.len());
                             let key = model_key(&mouse.info.name);
@@ -750,17 +777,29 @@ impl Runner {
                         mouse.bound = None;
                         mouse.retry = true;
                         done = false;
+                        // once, when the third retry fails too
+                        if !mouse.asleep {
+                            mouse.failures += 1;
+                            if mouse.failures == 4 {
+                                self.devices.write_failed(&mouse.info.id, w.what());
+                            }
+                        }
                         break;
                     }
                     // the mouse answered, so trying again wouldn't help
                     Err(e) => {
-                        warn!(id = %mouse.info.id.0, write = ?w, error = %e.message(), "write failed")
+                        warn!(id = %mouse.info.id.0, write = ?w, error = %e.message(), "write failed");
+                        if !mouse.told.contains(&w.what()) {
+                            mouse.told.push(w.what());
+                            self.devices.write_failed(&mouse.info.id, w.what());
+                        }
                     }
                 }
             }
             if !done {
                 continue;
             }
+            mouse.failures = 0;
             let id = mouse.info.id.clone();
             if onboard_slot.is_some() {
                 // the mouse runs its own buttons on its slot
@@ -803,12 +842,14 @@ fn dpi_stages(settings: &ResolvedMouse, slot1: Option<&OnboardProfile>) -> DpiSt
 
 /// Sends `w`; returns what was written (a remap table cut to the mouse's length).
 async fn write(devices: &DeviceManager, mouse: &DeviceInfo, w: Write) -> RpcResult<Write> {
+    if let Write::Dpi(dpi) = w {
+        devices.set_dpi(&mouse.id, dpi).await?;
+        return Ok(w);
+    }
     let send = |d: Arc<ManagedDevice>| async move {
         let device = &d.device;
         match &w {
-            Write::Dpi(dpi) => {
-                device.set_dpi(*dpi).await?;
-            }
+            Write::Dpi(_) => unreachable!("sent above, to be announced"),
             Write::Lighting { zone, lighting } => {
                 device.set_lighting(*zone, lighting.clone()).await?
             }
@@ -927,9 +968,9 @@ impl DpiSink for DeviceDpi {
         tokio::spawn(async move {
             while rx.changed().await.is_ok() {
                 let dpi = *rx.borrow_and_update();
-                let set = |d: Arc<ManagedDevice>| async move { d.device.set_dpi(dpi).await };
-                if let Err(e) = devices.call(&mouse, set).await {
+                if let Err(e) = devices.set_dpi(&mouse, dpi).await {
                     warn!(id = %mouse.0, dpi, error = %e.message(), "DPI button: write failed");
+                    devices.write_failed(&mouse, "DPI");
                 }
             }
         });

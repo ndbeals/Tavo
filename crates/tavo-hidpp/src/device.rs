@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use tavo_core::{
-    Battery, Capabilities, DeviceId, DeviceInfo, DpiCaps, Lighting, LightingEffect, LightingZone,
-    Link, Mode, OnboardProfile, ProfileSlot, ZoneLocation,
+    Battery, Capabilities, DeviceId, DeviceInfo, DeviceKind, DpiCaps, Lighting, LightingEffect,
+    LightingZone, Link, Mode, OnboardProfile, ProfileSlot, ZoneLocation,
 };
 use tokio::sync::OnceCell;
 
@@ -29,7 +29,8 @@ pub struct Device {
 }
 
 impl Device {
-    /// Reads the protocol version, feature table, name and capabilities of the device at `index`.
+    /// Reads the protocol version, feature table, name and kind of the device at `index`, and a
+    /// pointing device's capabilities.
     pub async fn open(conn: Arc<Connection>, index: u8) -> Result<Device, HidppError> {
         let v = conn.request(index, 0, 1, &[0, 0, 0x5A]).await?; // IRoot.getProtocolVersion
         let fs = conn
@@ -63,7 +64,10 @@ impl Device {
         };
         dev.name = dev.read_name().await?;
         dev.kind = dev.read_kind().await?;
-        dev.capabilities = dev.read_capabilities().await?;
+        // anything but a mouse is only ever asked its name and kind
+        if dev.is_pointer() {
+            dev.capabilities = dev.read_capabilities().await?;
+        }
         Ok(dev)
     }
 
@@ -164,9 +168,19 @@ impl Device {
         Ok(Some(self.call(DEVICE_NAME, 2, &[]).await?[0]))
     }
 
+    /// What it says it is; `None` when it doesn't say.
+    pub fn device_kind(&self) -> Option<DeviceKind> {
+        Some(match self.kind? {
+            0 | 2 => DeviceKind::Keyboard,
+            3..=5 => DeviceKind::Mouse,
+            8 => DeviceKind::Headset,
+            _ => DeviceKind::Other,
+        })
+    }
+
     /// A mouse, trackpad or trackball. False for keyboards and for devices that don't say.
     pub fn is_pointer(&self) -> bool {
-        matches!(self.kind, Some(3..=5))
+        self.device_kind() == Some(DeviceKind::Mouse)
     }
 
     async fn read_capabilities(&self) -> Result<Capabilities, HidppError> {

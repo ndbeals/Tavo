@@ -59,6 +59,21 @@ pub enum Write {
     ReportRate(u16),
 }
 
+impl Write {
+    /// What it sets, in plain words.
+    pub fn what(&self) -> &'static str {
+        match self {
+            Write::Dpi(_) => "DPI",
+            Write::Lighting { .. } => "lighting",
+            Write::Mode(_) => "the on-board or host mode",
+            Write::Slot(_) => "the on-board slot",
+            Write::Remap(_) => "the button table",
+            Write::Spy(_) => "button reporting",
+            Write::ReportRate(_) => "the report rate",
+        }
+    }
+}
+
 /// What one mouse should have now.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Target {

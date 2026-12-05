@@ -5,7 +5,9 @@ use std::collections::BTreeMap;
 use std::time::SystemTime;
 
 use tavo_core::config::{ActiveProfile, ProfileId, Resolved, Route, Settings};
-use tavo_core::{Battery, DeviceId, DeviceInfo, OnboardProfile, ProfileSlot};
+use tavo_core::{
+    Battery, DeviceId, DeviceInfo, DeviceKind, OnboardProfile, Presence, ProfileSlot,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -34,8 +36,20 @@ pub fn protocol_compatible(daemon: &str) -> bool {
 pub struct DevicesReply {
     /// Whether Logitech G HUB is running (it fights over the device, so the daemon refuses writes).
     pub ghub_running: bool,
-    /// Devices known right now.
-    pub devices: Vec<DeviceInfo>,
+    /// Devices seen since the daemon started: the mice it has open, then the rest.
+    pub devices: Vec<DeviceEntry>,
+}
+
+/// One device, as `devices.list` shows it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct DeviceEntry {
+    /// What it is and can do; a device that isn't a mouse has no capabilities listed.
+    #[serde(flatten)]
+    pub info: DeviceInfo,
+    /// What kind of device it is.
+    pub kind: DeviceKind,
+    /// Whether it can be reached.
+    pub presence: Presence,
 }
 
 /// The reply to `device.onboard_profile`.
@@ -176,6 +190,31 @@ pub enum Event {
         id: DeviceId,
         /// The reading.
         battery: Battery,
+        /// When it was read.
+        read_at: SystemTime,
+    },
+    /// A device fell asleep, woke or went offline; also sent when a device that isn't a mouse
+    /// appears (a mouse that appears has `device_added`).
+    Presence {
+        /// The device it is about.
+        id: DeviceId,
+        /// What holds now.
+        presence: Presence,
+    },
+    /// The daemon changed a mouse's DPI.
+    Dpi {
+        /// The device it is about.
+        id: DeviceId,
+        /// The DPI now in effect.
+        dpi: u16,
+    },
+    /// A setting couldn't be written to a mouse and won't be tried again, or has failed three
+    /// retries.
+    WriteFailed {
+        /// The device it is about.
+        id: DeviceId,
+        /// What was being set, in plain words.
+        what: String,
     },
     /// The set of pressed buttons changed.
     Buttons {
@@ -197,6 +236,8 @@ pub enum Event {
     ActiveProfile {
         /// The profile active now, and why.
         active: ActiveProfile,
+        /// The file name of the app behind it, when `active`'s reason is that app.
+        app: Option<String>,
     },
     /// The config's problems changed (also sent as the `profiles` snapshot).
     ConfigProblems {
@@ -217,9 +258,12 @@ impl Event {
     /// The topic a subscriber must have selected to receive this event.
     pub fn topic(&self) -> Topic {
         match self {
-            Event::DeviceAdded { .. } | Event::DeviceRemoved { .. } | Event::GhubRunning { .. } => {
-                Topic::Devices
-            }
+            Event::DeviceAdded { .. }
+            | Event::DeviceRemoved { .. }
+            | Event::GhubRunning { .. }
+            | Event::Presence { .. }
+            | Event::Dpi { .. }
+            | Event::WriteFailed { .. } => Topic::Devices,
             Event::Battery { .. } => Topic::Battery,
             Event::Buttons { .. } | Event::Macro { .. } => Topic::Buttons,
             Event::ActiveProfile { .. }
@@ -419,6 +463,23 @@ mod tests {
             .unwrap(),
             json!({"type":"buttons","id":"046d:c539/1","pressed":[4,5]})
         );
+        let entry = DeviceEntry {
+            info: DeviceInfo {
+                id: DeviceId::new(0x046d, 0xc539, 2),
+                name: "Keyboard".into(),
+                link: tavo_core::Link::Wired,
+                protocol: (4, 2),
+                capabilities: Default::default(),
+            },
+            kind: DeviceKind::Keyboard,
+            presence: Presence::Connected,
+        };
+        let json = serde_json::to_value(&entry).unwrap();
+        assert_eq!(
+            (&json["name"], &json["kind"]),
+            (&json!("Keyboard"), &json!("keyboard"))
+        );
+        assert_eq!(serde_json::from_value::<DeviceEntry>(json).unwrap(), entry);
         assert_eq!(
             serde_json::to_value(Event::GhubRunning { running: true }).unwrap(),
             json!({"type":"ghub_running","running":true})

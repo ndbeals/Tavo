@@ -3,12 +3,12 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use tavo_core::Lighting;
 use tavo_core::config::{
-    ActiveProfile, ActiveReason, AppSettings, ButtonAction, Dpi, DpiOnSwitch, MacroDef,
+    ActiveProfile, ActiveReason, AppSettings, ButtonAction, Dpi, DpiAction, DpiOnSwitch, MacroDef,
     MouseButton, MouseSettings, Profile, ProfileAction, ProfileId, ProfileProblem, Settings, Step,
     default_profile, parse_combo,
 };
+use tavo_core::{Lighting, Presence};
 use tavo_hidpp::fake::{Collection, FakeControl, scripted};
 use tavo_hidpp::fixtures::{
     Exchange, MOUSE, SECTOR1, directory, g502_script, hex, profiles_descr, reply, sector_reads,
@@ -18,7 +18,7 @@ use tavo_ipc::{Event, OnboardState, Paths};
 use tokio::sync::{broadcast, mpsc, watch};
 
 use super::*;
-use crate::buttons::ButtonEngine;
+use crate::buttons::{Bindings, ButtonEngine, DpiStages};
 use crate::config::Config;
 use crate::devices::DeviceManager;
 use crate::devices::testing::{FakeOpener, added, g502_opener, id as mouse_id, next};
@@ -152,7 +152,7 @@ async fn dpi_writes_reach(ctl: &FakeControl, n: usize) -> Vec<u16> {
 }
 
 fn became(want: ActiveProfile) -> impl Fn(&Event) -> bool {
-    move |e| matches!(e, Event::ActiveProfile { active } if *active == want)
+    move |e| matches!(e, Event::ActiveProfile { active, .. } if *active == want)
 }
 
 fn active(profile: &str, reason: ActiveReason) -> ActiveProfile {
@@ -435,8 +435,9 @@ async fn retry_stops_on_removal() {
         assert!(!added(&e), "a retry asked for the removed mouse: {e:?}");
     }
 
-    // the receiver put back is found by the next rescan
-    assert!(rig.manager.list().devices.is_empty(), "asks for a rescan");
+    // the receiver put back is found by the next rescan, which listing the offline mouse asks for
+    let listed = rig.manager.list().devices;
+    assert!(matches!(listed[0].presence, Presence::Offline { .. }));
     next(&mut rig.events, added).await;
 }
 
@@ -1037,4 +1038,64 @@ async fn keep_stage_does_not_jump() {
 
     rig.focus.send(Some(r"C:\x\cs2.exe".into())).unwrap();
     assert_eq!(dpi_writes_reach(&ctl, 2).await, [ONBOARD_DPI, 800]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn dpi_button_emits_dpi() {
+    let mut script = onboard_read();
+    script.extend(host_setup());
+    script.extend(set_dpi(ONBOARD_DPI));
+    script.extend(set_dpi(1600));
+    let (opener, ctl) = g502_opener(script);
+    let mut rig = rig(opener, config(vec![]));
+    dpi_writes_reach(&ctl, 1).await;
+    tokio::time::sleep(Duration::from_millis(10)).await;
+
+    let bindings = Bindings {
+        normal: BTreeMap::from([(4, ButtonAction::Dpi(DpiAction::Next))]),
+        gshift: BTreeMap::new(),
+        macros: BTreeMap::new(),
+        dpi: DpiStages {
+            stages: vec![800, 1600],
+            default_index: 0,
+            shift: None,
+            keep: false,
+        },
+    };
+    rig.buttons.set_bindings(mouse_id(), Some(bindings));
+    rig.buttons.buttons(mouse_id(), vec![4]);
+    next(&mut rig.events, |e| {
+        matches!(e, Event::Dpi { dpi: 1600, .. })
+    })
+    .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn write_failed_is_sent_once() {
+    let mut script = onboard_read();
+    for _ in 0..6 {
+        script.extend(host_setup());
+        script.push(set_dpi_offline(ONBOARD_DPI));
+    }
+    let (opener, ctl) = g502_opener(script);
+    let mut rig = rig(opener, config(vec![]));
+    // the first try and two retries say nothing
+    dpi_writes_reach(&ctl, 3).await;
+    let failed = |e: &Event| matches!(e, Event::WriteFailed { .. });
+    while let Ok(e) = rig.events.try_recv() {
+        assert!(!failed(&e), "{e:?}");
+    }
+    let said = next(&mut rig.events, failed).await;
+    assert_eq!(dpi_writes(&ctl).len(), 4);
+    let want = Event::WriteFailed {
+        id: mouse_id(),
+        what: "DPI".into(),
+    };
+    assert_eq!(said, want);
+
+    dpi_writes_reach(&ctl, 6).await;
+    tokio::time::sleep(Duration::from_secs(30)).await;
+    while let Ok(e) = rig.events.try_recv() {
+        assert!(!failed(&e), "twice: {e:?}");
+    }
 }

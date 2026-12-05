@@ -274,7 +274,7 @@ async fn devices_list(client: &Client) -> Result<DevicesReply> {
     let deadline = tokio::time::Instant::now() + RESCAN_WAIT;
     loop {
         let reply = rpc(client.devices_list().await)?;
-        if !reply.devices.is_empty()
+        if reply.devices.iter().any(render::is_mouse)
             || reply.ghub_running
             || tokio::time::Instant::now() >= deadline
         {
@@ -298,7 +298,9 @@ async fn led(client: &Client, id: DeviceId, args: &[String]) -> Result<()> {
     match args.as_slice() {
         [] => {
             let devices = rpc(client.devices_list().await)?.devices;
-            let caps = devices.iter().find(|d| d.id == id).map(|d| &d.capabilities);
+            let caps = (devices.iter())
+                .find(|d| d.info.id == id)
+                .map(|d| &d.info.capabilities);
             for z in caps.into_iter().flat_map(|c| &c.lighting) {
                 println!("zone {}: {:?}", z.index, z.location);
             }
@@ -307,8 +309,8 @@ async fn led(client: &Client, id: DeviceId, args: &[String]) -> Result<()> {
             let devices = rpc(client.devices_list().await)?.devices;
             let zones: Vec<u8> = devices
                 .iter()
-                .filter(|d| d.id == id)
-                .flat_map(|d| d.capabilities.lighting.iter().map(|z| z.index))
+                .filter(|d| d.info.id == id)
+                .flat_map(|d| d.info.capabilities.lighting.iter().map(|z| z.index))
                 .collect();
             for zone in zones {
                 rpc(client

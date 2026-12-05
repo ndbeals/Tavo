@@ -80,9 +80,7 @@ impl TavoApiServer for DaemonRpc {
     }
 
     async fn device_set_dpi(&self, id: DeviceId, dpi: u16) -> RpcResult<u16> {
-        (self.devices)
-            .call(&id, |d| async move { d.device.set_dpi(dpi).await })
-            .await
+        self.devices.set_dpi(&id, dpi).await
     }
 
     async fn device_report_rate(&self, id: DeviceId) -> RpcResult<u16> {
@@ -297,6 +295,7 @@ impl TavoApiServer for DaemonRpc {
         if profiles {
             snapshot.push(Event::ActiveProfile {
                 active: self.engine.active(),
+                app: self.engine.active_app(),
             });
             let status = config_problems(&self.store, &self.engine).await;
             snapshot.push(Event::ConfigProblems { status });

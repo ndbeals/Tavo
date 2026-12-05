@@ -1,3 +1,5 @@
+use std::time::SystemTime;
+
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -20,6 +22,30 @@ pub struct DeviceInfo {
     pub capabilities: Capabilities,
 }
 
+/// What a device is, as far as it says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DeviceKind {
+    /// A mouse, trackpad or trackball: the only kind the daemon writes to.
+    Mouse,
+    Keyboard,
+    Headset,
+    Other,
+}
+
+/// Whether a device can be reached.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Presence {
+    Connected,
+    /// Its radio link is down: asleep or switched off.
+    Asleep,
+    /// Its receiver or cable is gone, or G HUB took it; listed until the daemon restarts.
+    Offline {
+        last_seen: SystemTime,
+    },
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Link {
@@ -27,7 +53,7 @@ pub enum Link {
     Wired,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Default)]
 pub struct Capabilities {
     pub dpi: Option<DpiCaps>,
     pub report_rates_hz: Vec<u16>,
