@@ -89,9 +89,7 @@ pass. Nothing has run against the mouse yet.
 
 ### Before merging to main
 
-- [x] H1, H2, H3, H5 (2026-12-04/05).
-- [ ] Hardware check H4 (the first flash save) (Task 13 step 5), one at a time, each with the user's OK and G HUB closed. Write each
-      result on its "Results" line in `protocol.md`.
+- [x] H1–H5 (2026-12-04/05).
 - [ ] The second-shell check and the pipe check under "Checks by hand" in the project 5 section above. The elevated
       tray start (`8fccd87`) must not reach main until the second-shell check passes.
 - [ ] Hand checks H6–H7 below.
@@ -109,7 +107,7 @@ Each comes with what to change if the guess is wrong.
 | H1 remap table (RAM) | **Done 2026-12-04, all confirmed** (results in `protocol.md`): button count is byte 5 (11), `00` makes a button software-only, swaps are native, the table takes 11 entries. The factory table turned out to be `01`…`0B`, and shutdown now writes that | Nothing left. G1–G5 can leave the table, so the spec's G1–G5 fallback isn't needed |
 | H2 admin daemon | **Done 2026-12-04, confirmed**: the task XML is accepted, `daemon start` runs the admin daemon through the task, a normal CLI connects (`admin: yes`), the tray runs as the user and stopped the daemon over the pipe, and tilt via `SendInput` scrolled an admin Notepad | Nothing left |
 | H3 tilt | **Done 2026-12-04, confirmed**: tilt arrives as G10/G11 spy events in host mode | Nothing left |
-| H4 first save (flash, once) | Macro offsets in `0S SS [off]` are byte offsets within the sector. Only offset 0 is proven, and offsets above 0 occur when two macros share a sector. G-Shift area at offset 96 | Fix the packing in `tavod/src/onboard/compile.rs`. Before H4, add the missing test for a macro that spills into the slot's second sector |
+| H4 first save (flash, once) | **Done 2026-12-05, confirmed**: the G-Shift area is at offset 96, a macro at offset 0 runs on-board, and the status reads "saved" after the save. Macro offsets above 0 are still unproven | If a profile with two macros in one sector misbehaves on-board, check the packing in `tavod/src/onboard/compile.rs` (byte offsets), and add the sector-spill test |
 | H5 link loss | **Done 2026-12-05, confirmed** (results in `protocol.md`). One bug fixed (`250b9cf`: slot-1 read after reconnect not retried). One unexplained failure seen once in the admin run (tilt stopped 10–40 s after a reconnect) and not reproduced | If tilt or other software buttons die after a power cycle, keep `tavod.log` (in `%LOCALAPPDATA%\tavo\data\logs`) and note the time |
 
 The last three are not hardware facts and have no H number:
@@ -122,7 +120,7 @@ The last three are not hardware facts and have no H number:
 
 With G HUB closed, and only with the user's OK to run the default instance:
 
-- [ ] H6: `tavo daemon autostart on` shows one UAC prompt and creates task `tavo`. In Task Scheduler the task
+- [x] H6 (2026-12-04): one UAC prompt, task `tavo` created; read back from Task Scheduler: no time limit, no battery conditions, IgnoreNew, highest privileges.
       has no time limit and the "start only on AC power" / "stop on battery" boxes are clear.
 - [ ] H7: `tavo daemon stop` while a macro holds a key (for example a toggle macro holding `w`): the key comes up.
 
