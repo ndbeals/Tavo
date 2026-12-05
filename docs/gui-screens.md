@@ -1,0 +1,63 @@
+# GUI screens and sign-off
+
+`--screen <id>` (fake builds) loads that screen's data and opens it. **A screen is done only when the user
+ticks its box**; nobody else ticks one.
+
+| id | Approved PNG | State | Task | Signed off |
+|---|---|---|---|---|
+| `12-buttons` | 12-buttons | one device, no rail | 11 | [ ] |
+| `13-dpi` | 13-dpi | stage 3 active | 12 | [ ] |
+| `14-lighting` | 14-lighting | logo breathing, DPI lights inherited | 13 | [ ] |
+| `15-macros` | 15-macros | "Reload burst" | 14 | [ ] |
+| `16-profiles` | 16-profiles | Shooter selected | 15 | [ ] |
+| `17-rail` | 17-buttons-rail | three devices | 6 (sidebar), 11 | [ ] |
+| `18-settings` | 18-settings, 18b-settings-full (window 1280x1500) | | 16 | [ ] |
+| `19-tester` | 19-button-tester | G4 and G6 held | 17 | [ ] |
+| `sidebar-pinned` | no PNG (R8): approved from the capture | profile pinned | 6 | [ ] |
+| `elevated` | no PNG (R9) | run as administrator | 7, 18 | [ ] |
+| `connecting`, `stopped`, `incompatible` | no PNG (R9) | | 18 | [ ] |
+| `20-ghub` | 20-ghub-running | | 18 | [ ] |
+| `21-problems` | 21-problems | popover open | 19 | [ ] |
+| `22-scan` | 22-scan-games | five games | 21 | [ ] |
+| `23a-dropdown`, `23c-tooltip`, `23d-problems-tag` | 23-sidebar-states | one device with two more in the list | 6 | [ ] |
+| `23b-asleep` | 23-sidebar-states | | 19 | [ ] |
+| `24-daemon`, `24-nodevice`, `24-nopages`, `24-quitfail`, `24-restarted` | 24-empty-states | | 18 | [ ] |
+| `25a-outofdate`, `25b-notonmouse` | 25-profiles-states | | 15 | [ ] |
+| `25c-readonly` | 25-profiles-states | | 19 | [ ] |
+| `25d-notice` | 25-profiles-states | | 22 | [ ] |
+| `26-new`, `26-addapp`, `26-delete`, `26-save`, `26-restore`, `26-quitghub` | 26-dialogs | | 20 | [ ] |
+| `27-switched`, `27-kinds` | 27-notices | | 22 | [ ] |
+| `27-scanning`, `27-nogames` | 27-notices | | 21 | [ ] |
+
+Where screens disagree, each screen's setup follows its own PNG (G9 runs on the mouse on 15 and in software on 17).
+
+## Compare
+
+Every screen task ends with it:
+
+1. `mise run gui:screens -- <id>` writes `target/gui-screens/<id>.png` and `<id>.html`: the approved PNGs
+   (`.stitch/designs/`) beside the capture, both shown 1280 wide. Single-window PNGs are 2x with a margin
+   around the window (30 px on 12–16, 16 on 17–22 and 18b), which the page crops. Composite sheets (23–27) are
+   shown whole. The script reads which PNGs belong to an id from the table above.
+2. Open the HTML; fix every difference that isn't in the list below.
+3. Ask the user to look. Tick the box only after their yes.
+
+The capture is the window's client area from `PrintWindow`, so other windows can cover it. **Watch for the mouse
+pointer:** if it rests over the window, the row or button under it is captured highlighted (seen on a sidebar
+row). Capture again with the pointer elsewhere; the script never moves it.
+
+**Accepted deviations** (approved by the user, 2026-12-04):
+
+- A1 Withdrawn: icons are Material Symbols, as in the PNGs.
+- A2 "On-board: slot N" (N from 2–5; `default` shows 1), never "Onboard slot 1" for other profiles.
+- A3 No letter-spacing on section labels (gpui has none; it can be faked later if the user asks).
+- A4 Slider rail 6, from the kit.
+- A5 Page-list highlight 28 high (screens 30).
+- A6 Square window corners on Windows 10.
+- A7 Screens 12–16 predate the gear, undo/redo, Test buttons and the native/software tags; the build has them.
+- A8 Profile tree children sort by name.
+- A9 Session-note minors fixed: amber battery only below the warning level; 23b's header keeps Base / G-Shift; no stray "P" beside the tooltip; the tree selection and dialog title always agree.
+- A10 "N of M settings": M is what the profile resolves, not the mock's 41.
+- A11 Record and Delays are dimmed (R4).
+- A12 The chip "Lighting lock · off" reads "Lighting · on" or "Lighting · off".
+- A13 Additions no screen shows: the pin button, "In profile" on Macros, two lighting switches on Profiles, the "Lighting lock" row in Settings, the lock banner on Lighting, the "Icons" row in Settings.
