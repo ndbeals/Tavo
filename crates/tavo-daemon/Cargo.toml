@@ -32,6 +32,7 @@ thiserror.workspace = true
 usage-rs.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+windows-registry.workspace = true
 windows = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Security",

@@ -26,9 +26,9 @@ use tokio::time::Instant;
 
 use super::Connection;
 use crate::protocol::{
-    Backup, BatteryReading, DeviceKind, DeviceState, Effect, Envelope, GhubState, Inbound,
-    LinkStatus, Presence, ProfileDetail, Profiles, Reply, Request, RequestError, Update,
-    ZoneLighting,
+    Backup, BatteryReading, DeviceKind, DeviceState, Effect, Envelope, Game, GhubState, Inbound,
+    LinkStatus, Presence, ProfileDetail, Profiles, Reply, Request, RequestError, RunningApp,
+    Update, ZoneLighting,
 };
 
 /// How long after an attempt the next one is made.
@@ -81,6 +81,8 @@ trait Daemon {
     async fn restore(&self, name: String) -> Result<(), RequestError>;
     async fn reset_battery_history(&self, id: DeviceId) -> Result<(), RequestError>;
     async fn diagnostics(&self) -> Result<String, RequestError>;
+    async fn running_apps(&self) -> Result<Vec<RunningApp>, RequestError>;
+    async fn scan_games(&self) -> Result<Vec<Game>, RequestError>;
 }
 
 /// Connects to `instance`'s daemon, starting it if it isn't running, and follows it from a
@@ -493,7 +495,9 @@ impl Mirror {
             Request::Redo => daemon.redo().await.map(Reply::Stepped),
             Request::SaveToMouse(id) => daemon.save(id).await.map(Reply::Saved),
             Request::RestoreBackup(name) => daemon.restore(name).await.map(done),
-            // These three change nothing the window mirrors.
+            // These change nothing the window mirrors.
+            Request::RunningApps => return daemon.running_apps().await.map(Reply::Apps),
+            Request::ScanGames => return daemon.scan_games().await.map(Reply::Games),
             Request::Backups => return daemon.backups().await.map(Reply::Backups),
             Request::Diagnostics => return daemon.diagnostics().await.map(Reply::Report),
             Request::ResetBatteryHistory(id) => {
@@ -775,6 +779,14 @@ impl Daemon for Rpc {
 
     async fn diagnostics(&self) -> Result<String, RequestError> {
         call(self.client.daemon_diagnostics().await)
+    }
+
+    async fn running_apps(&self) -> Result<Vec<RunningApp>, RequestError> {
+        call(self.client.apps_running().await)
+    }
+
+    async fn scan_games(&self) -> Result<Vec<Game>, RequestError> {
+        call(self.client.games_scan().await)
     }
 }
 

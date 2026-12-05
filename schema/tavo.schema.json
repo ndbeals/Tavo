@@ -3241,6 +3241,87 @@
       ],
       "description": "One config backup: the copy of one file."
     },
+    "RunningApp": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Its file name."
+        },
+        "path": {
+          "type": "string",
+          "description": "Its executable."
+        }
+      },
+      "required": [
+        "name",
+        "path"
+      ],
+      "description": "A running app, as `apps.running` lists it."
+    },
+    "Game": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "What the store calls it."
+        },
+        "dir": {
+          "type": "string",
+          "description": "Its install folder."
+        },
+        "store": {
+          "description": "The store that lists it.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Store"
+            }
+          ]
+        },
+        "profile": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/ProfileId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The profile that already links it."
+        }
+      },
+      "required": [
+        "name",
+        "dir",
+        "store"
+      ],
+      "description": "An installed game, as `games.scan` finds it."
+    },
+    "Store": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "steam",
+          "description": "Steam."
+        },
+        {
+          "type": "string",
+          "const": "epic",
+          "description": "The Epic Games Launcher."
+        },
+        {
+          "type": "string",
+          "const": "gog",
+          "description": "GOG Galaxy."
+        },
+        {
+          "type": "string",
+          "const": "xbox",
+          "description": "The Xbox app."
+        }
+      ],
+      "description": "A game store."
+    },
     "Topic": {
       "oneOf": [
         {

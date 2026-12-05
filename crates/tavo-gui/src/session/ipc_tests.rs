@@ -179,6 +179,14 @@ impl Daemon for FakeLink {
     async fn diagnostics(&self) -> Result<String, RequestError> {
         Ok(String::new())
     }
+
+    async fn running_apps(&self) -> Result<Vec<RunningApp>, RequestError> {
+        Ok(Vec::new())
+    }
+
+    async fn scan_games(&self) -> Result<Vec<Game>, RequestError> {
+        Ok(Vec::new())
+    }
 }
 
 struct Window {

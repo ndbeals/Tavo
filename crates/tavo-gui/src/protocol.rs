@@ -13,7 +13,7 @@ pub use tavo_core::config::{
 };
 use tavo_core::{Battery, DeviceId, DeviceInfo};
 pub use tavo_core::{DeviceKind, Presence};
-pub use tavo_ipc::Backup;
+pub use tavo_ipc::{Backup, Game, RunningApp, Store};
 use tavo_ipc::{ConfigStatus, HistoryStatus, ProfileReply, ProfileSummary, SaveReply};
 
 /// A request on its way out; its reply carries the same id.
@@ -107,33 +107,6 @@ pub enum Reply {
     Report(String),
     Apps(Vec<RunningApp>),
     Games(Vec<Game>),
-}
-
-/// An installed game, as a scan finds it.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Game {
-    pub name: String,
-    /// Its install folder.
-    pub dir: PathBuf,
-    pub store: Store,
-    /// The profile that already links it.
-    pub profile: Option<ProfileId>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Store {
-    Steam,
-    Epic,
-    Gog,
-    Xbox,
-}
-
-/// A running app, as the add-app dialog lists it.
-#[derive(Debug, Clone, PartialEq)]
-pub struct RunningApp {
-    /// Its file name.
-    pub name: String,
-    pub path: PathBuf,
 }
 
 #[derive(Debug, Clone, PartialEq)]

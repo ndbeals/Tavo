@@ -21,6 +21,7 @@ mod focus;
 mod focus_hook_win;
 #[cfg(windows)]
 mod focus_win;
+mod games;
 mod ghub;
 mod input;
 mod local_time;

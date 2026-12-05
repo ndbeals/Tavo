@@ -12,9 +12,9 @@ use tavo_core::config::{ActiveProfile, Edit, ProfileId, ResolvedMouse, resolve};
 use tavo_core::{Battery, DeviceId, Lighting, Mode};
 use tavo_hidpp::HidppError;
 use tavo_ipc::{
-    Backup, ConfigStatus, DaemonInfo, DevicesReply, ErrorCode, Event, TavoApiServer,
+    Backup, ConfigStatus, DaemonInfo, DevicesReply, ErrorCode, Event, Game, TavoApiServer,
     MouseLighting, OnboardReply, OnboardState, OnboardStatus, PROTOCOL_VERSION, ProfileReply,
-    ProfileSummary, ProfilesReply, SaveReply, Topic, openrpc_document,
+    ProfileSummary, ProfilesReply, RunningApp, SaveReply, Topic, openrpc_document,
 };
 use tokio::sync::broadcast::error::RecvError;
 use tokio_util::sync::CancellationToken;
@@ -23,6 +23,7 @@ use crate::config::{Config, ConfigStore, EditError, StoreError};
 use crate::config_edit::apply_edit;
 use crate::devices::DeviceManager;
 use crate::diagnostics;
+use crate::games;
 use crate::onboard::{onboard_slots, save};
 use crate::profiles::{ProfileEngine, config_problems};
 
@@ -286,6 +287,18 @@ impl TavoApiServer for DaemonRpc {
         Ok(config_problems(&self.store, &self.engine).await)
     }
 
+    async fn apps_running(&self) -> RpcResult<Vec<RunningApp>> {
+        #[cfg(windows)]
+        return blocking(crate::procs_win::running_apps).await;
+        #[cfg(not(windows))]
+        Ok(Vec::new())
+    }
+
+    async fn games_scan(&self) -> RpcResult<Vec<Game>> {
+        let config = self.store.config().borrow().clone();
+        blocking(move || games::scan(&games::Places::of_this_pc(), &config.profiles)).await
+    }
+
     async fn discover(&self) -> RpcResult<serde_json::Value> {
         Ok(openrpc_document())
     }
@@ -371,6 +384,11 @@ fn store_error(e: StoreError) -> ErrorObjectOwned {
         StoreError::Edit(EditError::Save { .. }) | StoreError::Stopped => ErrorCode::Internal,
     };
     code.error(e.to_string())
+}
+
+/// Runs what reads the disk or the process list off the runtime's threads.
+async fn blocking<T: Send + 'static>(read: impl FnOnce() -> T + Send + 'static) -> RpcResult<T> {
+    (tokio::task::spawn_blocking(read).await).map_err(|e| ErrorCode::Internal.error(e.to_string()))
 }
 
 fn lagged() -> SubscriptionError {

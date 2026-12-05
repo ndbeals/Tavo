@@ -583,6 +583,34 @@
       }
     },
     {
+      "name": "apps.running",
+      "summary": "The apps with a window now, for linking one to a profile; tavo's own are left out.",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/RunningApp"
+          }
+        }
+      }
+    },
+    {
+      "name": "games.scan",
+      "summary": "The games Steam, Epic, GOG and Xbox have installed, each with the profile that already links it. A store that isn't there or can't be read is left out.",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/Game"
+          }
+        }
+      }
+    },
+    {
       "name": "rpc.discover",
       "summary": "This API's OpenRPC document.",
       "params": [],
@@ -3888,6 +3916,87 @@
           "profiles"
         ],
         "description": "One config backup: the copy of one file."
+      },
+      "RunningApp": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Its file name."
+          },
+          "path": {
+            "type": "string",
+            "description": "Its executable."
+          }
+        },
+        "required": [
+          "name",
+          "path"
+        ],
+        "description": "A running app, as `apps.running` lists it."
+      },
+      "Game": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "What the store calls it."
+          },
+          "dir": {
+            "type": "string",
+            "description": "Its install folder."
+          },
+          "store": {
+            "description": "The store that lists it.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Store"
+              }
+            ]
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProfileId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The profile that already links it."
+          }
+        },
+        "required": [
+          "name",
+          "dir",
+          "store"
+        ],
+        "description": "An installed game, as `games.scan` finds it."
+      },
+      "Store": {
+        "oneOf": [
+          {
+            "type": "string",
+            "const": "steam",
+            "description": "Steam."
+          },
+          {
+            "type": "string",
+            "const": "epic",
+            "description": "The Epic Games Launcher."
+          },
+          {
+            "type": "string",
+            "const": "gog",
+            "description": "GOG Galaxy."
+          },
+          {
+            "type": "string",
+            "const": "xbox",
+            "description": "The Xbox app."
+          }
+        ],
+        "description": "A game store."
       },
       "Topic": {
         "oneOf": [
