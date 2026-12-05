@@ -70,7 +70,7 @@ pub fn open(session: &Entity<Session>, id: ProfileId, window: &mut Window, cx: &
         let _ = session.update(cx, |session, cx| {
             if deletable(session.state(), &id) {
                 let change = Change::DeleteProfile { profile: id };
-                // Sent at once. shortcut: a refused one says nothing until notices (Task 22).
+                // Sent at once; a refused one is a notice.
                 drop(session.request(Request::Change(change), cx));
             }
         });

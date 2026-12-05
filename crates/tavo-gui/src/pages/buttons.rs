@@ -349,7 +349,6 @@ impl ButtonsPage {
             session.request(Request::Change(change), cx)
         });
         // A select shows a pick before the daemon has taken it, so fill again after the reply.
-        // shortcut: a refused request says nothing yet, until notices exist (Task 22).
         cx.spawn_in(window, async move |this, cx| {
             let _ = reply.await;
             this.update_in(cx, |this, window, cx| {

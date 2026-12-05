@@ -113,9 +113,10 @@ impl TesterPage {
         // Set before the request, so no press can arrive ahead of it.
         self.testing = Some(id.clone());
         let request = Request::ButtonTest { id, on: true };
+        // The page says why if it is refused.
         let reply = self
             .session
-            .update(cx, |session, cx| session.request(request, cx));
+            .update(cx, |session, cx| session.request_quiet(request, cx));
         cx.spawn(async move |this, cx| {
             if let Err(error) = reply.await {
                 // The window is closing if the page is gone.

@@ -423,7 +423,6 @@ impl ProfilesPage {
             .session
             .update(cx, |session, cx| session.request(request, cx));
         // A refused request leaves the controls showing what was tried, so fill them again.
-        // shortcut: a refused request says nothing yet, until notices exist (Task 22).
         cx.spawn_in(window, async move |this, cx| {
             if reply.await.is_err() {
                 let _ = this.update_in(cx, |this, window, cx| {

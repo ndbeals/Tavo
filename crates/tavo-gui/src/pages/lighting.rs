@@ -360,7 +360,6 @@ impl LightingPage {
             session.request(Request::Change(change), cx)
         });
         // A refused change leaves a card showing what was tried, so fill again after the reply.
-        // shortcut: a refused request says nothing yet, until notices exist (Task 22).
         cx.spawn_in(window, async move |this, cx| {
             let _ = reply.await;
             this.update_in(cx, |this, window, cx| {

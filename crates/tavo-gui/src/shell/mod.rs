@@ -27,10 +27,14 @@ use crate::pages::macros::MacrosPage;
 use crate::pages::profiles::ProfilesPage;
 use crate::pages::settings::SettingsPage;
 use crate::pages::tester::{self, TesterPage};
-use crate::protocol::{DeviceSwitcher, IconStyle, LinkStatus, Request};
+use crate::protocol::{DeviceSwitcher, IconStyle, LinkStatus, Reply, Request};
+use crate::session::notices::Notice;
 use crate::session::{Connection, Session};
 use crate::theme::ActivePalette as _;
-use crate::widgets::{IndexPath, SelectEvent, SelectState, close_dialogs, set_material_icons};
+use crate::widgets::{
+    IconName, IndexPath, NoticeKind, SelectEvent, SelectState, close_dialogs, notice,
+    set_material_icons,
+};
 
 /// Where a test looks to see what Tab reaches inside the page.
 #[cfg(test)]
@@ -74,6 +78,51 @@ pub fn open_root(
     opened.expect("failed to open the window")
 }
 
+/// 27: draws `what` as its notice.
+pub(crate) fn show_notice(what: &Notice, window: &mut Window, cx: &mut App) {
+    use NoticeKind::{Error, Info, Warning};
+    let (kind, icon, title, detail) = match what {
+        Notice::Switched { profile, app } => (
+            Info,
+            IconName::ArrowLeftRight,
+            format!("Switched to {profile}"),
+            app.as_ref().map(|app| format!("{app} in focus")),
+        ),
+        Notice::BatteryLow { device, percent } => (
+            Warning,
+            IconName::BatteryLow,
+            format!("Battery low: {percent}%"),
+            Some(device.clone()),
+        ),
+        Notice::BatteryCritical { device, percent } => (
+            Error,
+            IconName::BatteryWarning,
+            percent.map_or_else(
+                || "Battery critical".into(),
+                |percent| format!("Battery critical: {percent}%"),
+            ),
+            Some(format!("{device} · charge it soon")),
+        ),
+        Notice::WriteFailed(message) => (Error, IconName::CircleAlert, message.clone(), None),
+        Notice::OutOfDate { profile } => (
+            Warning,
+            IconName::RefreshCwOff,
+            format!("{profile} is out of date on the mouse; using what's saved there."),
+            None,
+        ),
+    };
+    notice(window, cx, kind, icon, title, detail.map(Into::into));
+}
+
+/// What undo or redo says with no step to take.
+fn nothing_left(redo: bool, window: &mut Window, cx: &mut App) {
+    let (icon, what) = match redo {
+        true => (IconName::Redo2, "Nothing to redo"),
+        false => (IconName::Undo2, "Nothing to undo"),
+    };
+    notice(window, cx, NoticeKind::Info, icon, what, None);
+}
+
 type PickerState = SelectState<Vec<SharedString>>;
 
 /// What the profile picker shows: its rows in order, and the active one.
@@ -93,7 +142,7 @@ pub struct Shell {
     /// Only a dev screen opens the battery tooltip without a hover.
     tooltip_open: bool,
     problems_open: bool,
-    /// A dev screen's dialog, until there is enough to open it on.
+    /// A dev screen's dialog or notices, until there is enough to open them on.
     #[cfg(any(test, feature = "fake"))]
     dialog: Option<&'static str>,
     /// Taken by the problems popover as it opens, so that Tab goes on into it.
@@ -114,7 +163,7 @@ pub struct Shell {
     /// The `widgets` dev screen's page, when the window opened on it.
     #[cfg(any(test, feature = "fake"))]
     gallery: Option<Entity<crate::fake::Gallery>>,
-    _subscriptions: [Subscription; 6],
+    _subscriptions: [Subscription; 7],
 }
 
 impl Shell {
@@ -142,6 +191,9 @@ impl Shell {
             true
         });
         let subscriptions = [
+            cx.subscribe_in(&session, window, |_, _, what: &Notice, window, cx| {
+                show_notice(what, window, cx)
+            }),
             cx.subscribe_in(&buttons, window, |this, _, _: &OpenTester, window, cx| {
                 this.show(View::Tester, window, cx)
             }),
@@ -194,7 +246,7 @@ impl Shell {
             problems_open: opening.overlay == Overlay::Problems,
             #[cfg(any(test, feature = "fake"))]
             dialog: match opening.overlay {
-                Overlay::Dialog(id) => Some(id),
+                Overlay::Dialog(id) | Overlay::Notices(id) => Some(id),
                 _ => None,
             },
             problems_focus: cx.focus_handle(),
@@ -415,26 +467,39 @@ impl Shell {
     }
 
     fn undo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.history(cx).can_undo {
-            self.send(Request::Undo, window, cx);
+        match self.history(cx).can_undo {
+            true => self.send(Request::Undo, window, cx),
+            false => self.no_step(false, window, cx),
         }
     }
 
     fn redo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.history(cx).can_redo {
-            self.send(Request::Redo, window, cx);
+        match self.history(cx).can_redo {
+            true => self.send(Request::Redo, window, cx),
+            false => self.no_step(true, window, cx),
+        }
+    }
+
+    /// The shortcut with nothing to do. Without a daemon nobody knows whether there is.
+    fn no_step(&self, redo: bool, window: &mut Window, cx: &mut App) {
+        if *self.session.read(cx).link() == LinkStatus::Connected {
+            nothing_left(redo, window, cx);
         }
     }
 
     fn send(&mut self, request: Request, window: &mut Window, cx: &mut Context<Self>) {
+        let redo = request == Request::Redo;
         let reply = self
             .session
             .update(cx, |session, cx| session.request(request, cx));
         // The select shows a pick before the daemon has taken it, so set it again after the reply.
-        // shortcut: a refused request says nothing yet, until notices exist (Task 22).
         cx.spawn_in(window, async move |this, cx| {
-            let _ = reply.await;
+            // The daemon had no step after all.
+            let nothing = reply.await == Ok(Reply::Stepped(None));
             this.update_in(cx, |this, window, cx| {
+                if nothing {
+                    nothing_left(redo, window, cx);
+                }
                 this.shown = None;
                 this.sync_picker(window, cx);
             })

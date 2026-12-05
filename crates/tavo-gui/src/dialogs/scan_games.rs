@@ -151,7 +151,7 @@ pub fn open(
     let answer = open_dialog(window, cx, spec);
 
     // Its own error shows in the dialog.
-    let reply = session.update(cx, |s, cx| s.request(Request::ScanGames, cx));
+    let reply = session.update(cx, |s, cx| s.request_quiet(Request::ScanGames, cx));
     let waiting = scan.downgrade();
     window
         .spawn(cx, async move |cx| {

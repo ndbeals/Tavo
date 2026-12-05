@@ -30,9 +30,9 @@ compared against the design by Claude only; the user has not seen them.
 | `24-daemon`, `24-nodevice`, `24-nopages`, `24-quitfail`, `24-restarted` | 24-empty-states | | 18 | [ ] |
 | `25a-outofdate`, `25b-notonmouse` | 25-profiles-states | | 15 | [x] |
 | `25c-readonly` | 25-profiles-states | | 19 | [ ] checked by Claude, review waived |
-| `25d-notice` | 25-profiles-states | | 22 | [ ] |
+| `25d-notice` | 25-profiles-states | | 22 | [ ] checked by Claude, review waived |
 | `26-new`, `26-addapp`, `26-delete`, `26-save`, `26-restore`, `26-quitghub` | 26-dialogs | each dialog over its page; 26 is one sheet of all of them | 20 | [ ] checked by Claude, review waived |
-| `27-switched`, `27-kinds` | 27-notices | | 22 | [ ] |
+| `27-switched`, `27-kinds` | 27-notices | | 22 | [ ] checked by Claude, review waived |
 | `27-scanning`, `27-nogames` | 27-notices | | 21 | [ ] checked by Claude, review waived |
 
 Where screens disagree, each screen's setup follows its own PNG (G9 runs on the mouse on 15 and in software on 17).

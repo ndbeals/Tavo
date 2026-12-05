@@ -534,7 +534,6 @@ impl MacrosPage {
         });
         // A refused change leaves the editor showing what was tried, so fill again after the
         // reply.
-        // shortcut: a refused request says nothing yet, until notices exist (Task 22).
         cx.spawn_in(window, async move |this, cx| {
             let refused = reply.await.is_err();
             this.update_in(cx, |this, window, cx| {

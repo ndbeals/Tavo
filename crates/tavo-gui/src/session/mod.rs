@@ -2,6 +2,7 @@
 //! are sent, never applied ahead of the daemon.
 
 mod client;
+pub mod notices;
 
 use std::time::SystemTime;
 
@@ -9,6 +10,8 @@ use gpui_kit::{Context, EventEmitter, Task};
 
 use client::Client;
 pub use client::Connection;
+use notices::{Notice, notices};
+use tokio::sync::oneshot;
 
 use crate::protocol::{
     DeviceState, GhubState, Inbound, LinkStatus, Profiles, Reply, Request, RequestError, Update,
@@ -30,9 +33,6 @@ pub struct State {
     pub autostart: bool,
 }
 
-/// A write to a device failed. Not state: the session emits it once.
-pub struct WriteFailed(#[allow(dead_code)] pub String); // read by the notices, Task 22
-
 /// The buttons held down on a device changed. Not state: only the button tester wants them, and
 /// each change with its time.
 pub struct Pressed {
@@ -51,7 +51,7 @@ pub struct Session {
     _pump: Task<()>,
 }
 
-impl EventEmitter<WriteFailed> for Session {}
+impl EventEmitter<Notice> for Session {}
 impl EventEmitter<Pressed> for Session {}
 
 impl Session {
@@ -124,8 +124,42 @@ impl Session {
         cx.notify();
     }
 
-    /// Sends `request` at once, even if the task is dropped, and resolves with the reply.
+    /// Sends `request` at once, even if the task is dropped, and resolves with the reply. A
+    /// refused or lost one is also a notice, whether or not anyone still waits for it.
     pub fn request(
+        &mut self,
+        request: Request,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<Reply, RequestError>> {
+        let what = match request {
+            Request::SetAutostart(_) => "Couldn't change Start with Windows: ",
+            _ => "",
+        };
+        let reply = self.request_quiet(request, cx);
+        let (sender, receiver) = oneshot::channel();
+        cx.spawn(async move |this, cx| {
+            let result = reply.await;
+            if let Err(error) = &result {
+                let text = format!("{what}{}", error.message);
+                // Fails only once the window is gone.
+                let _ = this.update(cx, |_, cx| cx.emit(Notice::WriteFailed(text)));
+            }
+            let _ = sender.send(result);
+        })
+        .detach();
+        cx.spawn(async move |_, _| {
+            // Unanswered only if the app is shutting down, with the task above gone.
+            receiver.await.unwrap_or_else(|_| {
+                Err(RequestError {
+                    message: "The window is closing".into(),
+                    code: None,
+                })
+            })
+        })
+    }
+
+    /// [`Session::request`] for a caller that shows the failure itself.
+    pub fn request_quiet(
         &mut self,
         request: Request,
         cx: &mut Context<Self>,
@@ -139,19 +173,33 @@ impl Session {
             Inbound::Link(link) => self.link = link,
             Inbound::Reply { id, result } => return self.client.resolve(id, result),
             Inbound::Update(update) => match update {
-                Update::Devices(devices) => self.state.devices = devices,
-                Update::Ghub(ghub) => self.state.ghub = ghub,
-                Update::Profiles(profiles) => self.state.profiles = Some(*profiles),
-                Update::Config(config) => self.state.config = Some(config),
-                Update::History(history) => self.state.history = history,
-                Update::Autostart(on) => self.state.autostart = on,
                 Update::Buttons { id, pressed, at } => {
                     return cx.emit(Pressed { id, pressed, at });
                 }
-                Update::WriteFailed(message) => return cx.emit(WriteFailed(message)),
+                Update::WriteFailed(message) => return cx.emit(Notice::WriteFailed(message)),
+                update => {
+                    let before = self.state.clone();
+                    self.mirror(update);
+                    for notice in notices(&before, &self.state) {
+                        cx.emit(notice);
+                    }
+                }
             },
         }
         cx.notify();
+    }
+
+    fn mirror(&mut self, update: Update) {
+        match update {
+            Update::Devices(devices) => self.state.devices = devices,
+            Update::Ghub(ghub) => self.state.ghub = ghub,
+            Update::Profiles(profiles) => self.state.profiles = Some(*profiles),
+            Update::Config(config) => self.state.config = Some(config),
+            Update::History(history) => self.state.history = history,
+            Update::Autostart(on) => self.state.autostart = on,
+            // Events, not state.
+            Update::Buttons { .. } | Update::WriteFailed(_) => {}
+        }
     }
 
     /// The connection's other end is gone.
