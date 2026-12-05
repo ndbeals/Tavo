@@ -1,0 +1,96 @@
+//! The segmented control, also used for tabs.
+//!
+//! Not the kit's `TabBar::segmented`: its heights are fixed at 24 or 32 and its sliding pill always
+//! paints the page background, so it can't be 28 high with an `accent` label on `selected`.
+
+use std::rc::Rc;
+use std::sync::Arc;
+
+use gpui_kit::component::Disableable as _;
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+
+use super::button::bare;
+use crate::theme::ActivePalette as _;
+
+type ChangeHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
+
+/// A segmented control: 28 high, track `panel` (radius 6), 24 segments (radius 4, 13/500), the
+/// active one `selected` with `accent` text, the others `muted_text`. Segment ids are
+/// `(id, label)`, so labels must differ. `on_change` gets the clicked index, also the active one's.
+#[derive(IntoElement)]
+pub struct Segmented {
+    id: ElementId,
+    labels: Vec<SharedString>,
+    selected: usize,
+    disabled: bool,
+    on_change: Option<ChangeHandler>,
+}
+
+impl Segmented {
+    pub fn new(id: impl Into<ElementId>, labels: &[SharedString], selected: usize) -> Self {
+        Self {
+            id: id.into(),
+            labels: labels.to_vec(),
+            selected,
+            disabled: false,
+            on_change: None,
+        }
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    pub fn on_change(mut self, handler: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
+        self.on_change = Some(Rc::new(handler));
+        self
+    }
+}
+
+impl RenderOnce for Segmented {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let p = cx.palette().clone();
+        let parent = Arc::new(self.id.clone());
+        let segments = self.labels.into_iter().enumerate().map(|(ix, label)| {
+            let active = ix == self.selected;
+            let colors = if active {
+                [p.selected, p.accent, p.selected, p.selected]
+            } else {
+                [transparent_black(), p.muted_text, p.panel_hover, p.selected]
+            };
+            let id = ElementId::NamedChild(parent.clone(), label.clone());
+            let handler = self.on_change.clone();
+            bare(id, colors, transparent_black(), cx)
+                .h(px(24.))
+                .px(px(8.))
+                .rounded(px(4.))
+                .toggled(active)
+                .disabled(self.disabled)
+                .accessibility_label(label.clone())
+                .when_some(handler, |segment, handler| {
+                    segment.on_click(move |_, window, cx| handler(ix, window, cx))
+                })
+                .child(
+                    div()
+                        .text_size(px(13.))
+                        .line_height(px(18.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(label),
+                )
+        });
+        div()
+            .id(self.id)
+            .flex()
+            .flex_none()
+            .items_center()
+            .h(px(28.))
+            .p(px(2.))
+            .gap(px(2.))
+            .rounded(px(6.))
+            .bg(p.panel)
+            .when(self.disabled, |track| track.opacity(0.5))
+            .children(segments)
+    }
+}

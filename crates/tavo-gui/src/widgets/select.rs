@@ -1,0 +1,77 @@
+//! The select.
+
+use gpui_kit::component::Disableable as _;
+use gpui_kit::component::searchable_list::{SearchableListDelegate, SearchableListItem};
+use gpui_kit::component::select::{Select as KitSelect, SelectState};
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+
+/// A select (kit `Select`): 28 high, radius 6, 13 text. `dot` draws a 6 status dot before the
+/// value (the profile picker's green one). It fills its container's width.
+///
+/// The open list's rows are the kit's 12.25 text; it has no hook for them.
+#[derive(IntoElement)]
+pub struct Select<D>
+where
+    D: SearchableListDelegate + 'static,
+    <D::Item as SearchableListItem>::Value: PartialEq + Clone,
+{
+    state: Entity<SelectState<D>>,
+    dot: Option<Hsla>,
+    disabled: bool,
+}
+
+impl<D> Select<D>
+where
+    D: SearchableListDelegate + 'static,
+    <D::Item as SearchableListItem>::Value: PartialEq + Clone,
+{
+    pub fn new(state: &Entity<SelectState<D>>) -> Self {
+        Self {
+            state: state.clone(),
+            dot: None,
+            disabled: false,
+        }
+    }
+
+    pub fn dot(mut self, dot: Option<Hsla>) -> Self {
+        self.dot = dot;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+}
+
+impl<D> RenderOnce for Select<D>
+where
+    D: SearchableListDelegate + 'static,
+    <D::Item as SearchableListItem>::Value: PartialEq + Clone,
+{
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        let select = KitSelect::new(&self.state)
+            .text_size(px(13.))
+            .disabled(self.disabled)
+            .when(self.dot.is_some(), |select| select.pl(px(20.)));
+        // The kit has no slot before the value, so the dot is drawn over the padding.
+        div()
+            .relative()
+            .w_full()
+            .h(px(28.))
+            .child(select)
+            .when_some(self.dot, |this, color| {
+                this.child(
+                    div()
+                        .absolute()
+                        .left(px(9.))
+                        .top(px(11.))
+                        .size(px(6.))
+                        .rounded_full()
+                        .bg(color)
+                        .when(self.disabled, |dot| dot.opacity(0.5)),
+                )
+            })
+    }
+}

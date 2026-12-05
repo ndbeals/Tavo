@@ -5,11 +5,12 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use gpui_kit::component::{Theme, ThemeConfig, ThemeRegistry, ThemeSet};
-use gpui_kit::{App, Global};
+use gpui_kit::{App, Global, px};
 
 use super::files::{self, BUILTIN, FileError, FileTheme};
 use super::palette::Palette;
 use super::resolve::resolve;
+use crate::assets::{MONO_FONT, UI_FONT};
 
 const BUILTIN_JSON: &str = include_str!("../../assets/themes/tokyo-night.json");
 
@@ -137,7 +138,14 @@ fn apply(cx: &mut App) {
     };
     Theme::update(cx, |theme| theme.apply_config(&config));
     // A second update: switching mode can make the first one load the config again at its end.
-    Theme::update(cx, |theme| palette.write_to(&mut theme.colors));
+    Theme::update(cx, |theme| {
+        palette.write_to(&mut theme.colors);
+        // The wrappers are sized for these, whatever a theme file says. At 14 the kit's controls
+        // are 28 high.
+        theme.font_size = px(14.);
+        theme.font_family = UI_FONT.into();
+        theme.mono_font_family = MONO_FONT.into();
+    });
     cx.set_global(palette);
 }
 
@@ -160,7 +168,8 @@ mod tests {
         std::fs::write(
             dir.join("mine.json"),
             r##"{"themes":[
-                {"name":"Mine","mode":"light","colors":{"tavo.accent":"#000002"}},
+                {"name":"Mine","mode":"light","font.size":16,"font.family":"Arial",
+                 "mono_font.family":"Consolas","colors":{"tavo.accent":"#000002"}},
                 {"name":"Other","mode":"dark"}
             ]}"##,
         )
@@ -256,6 +265,29 @@ mod tests {
                 assert_eq!(themes(cx), [BUILTIN, "Mine", "Other"]);
             });
         }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn our_fonts_survive_init_and_select(cx: &mut TestAppContext) {
+        let ours = |cx: &mut TestAppContext| {
+            cx.update(|cx| {
+                let theme = Theme::global(cx);
+                assert_eq!(theme.font_size, px(14.));
+                assert_eq!(theme.font_family.as_ref(), UI_FONT);
+                assert_eq!(theme.mono_font_family.as_ref(), MONO_FONT);
+            })
+        };
+        let dir = folder("fonts");
+        start(&dir, cx);
+        ours(cx);
+        // "Mine" asks for another size and other families; the wrappers are sized for ours.
+        cx.update(|cx| select("Mine", cx));
+        ours(cx);
+        reload(cx);
+        ours(cx);
+        cx.update(|cx| select(BUILTIN, cx));
+        ours(cx);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
