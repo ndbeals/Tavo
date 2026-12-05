@@ -2,7 +2,7 @@
 //! The task that builds a screen adds its entry.
 
 use super::{FakeDaemon, seed};
-use crate::model::{HistoryStatus, Opening, Overlay, Route, View};
+use crate::model::{HistoryStatus, Opening, Overlay, ProfileId, Route, View};
 use crate::protocol::{DeviceKind, DeviceSwitcher};
 
 pub struct Screen {
@@ -48,6 +48,36 @@ const SCREENS: &[Screen] = &[
                 view: View::Macros,
                 ..one_mouse(daemon)
             }
+        },
+    },
+    Screen {
+        id: "16-profiles",
+        size: WINDOW,
+        setup: |daemon| Opening {
+            view: View::Profiles,
+            ..one_mouse(daemon)
+        },
+    },
+    Screen {
+        id: "25a-outofdate",
+        size: WINDOW,
+        // Shooter inherits Default's macros: one fewer, and the slot is behind with no row of
+        // Shooter's changed.
+        setup: |daemon| {
+            if let Some(default) = daemon.profiles.get_mut(&ProfileId::default_id()) {
+                default.macros.remove("Ping spam");
+            }
+            profiles_with_rail()
+        },
+    },
+    Screen {
+        id: "25b-notonmouse",
+        size: WINDOW,
+        setup: |daemon| {
+            if let Some(shooter) = daemon.profiles.get_mut(&seed::id("shooter")) {
+                shooter.onboard = None;
+            }
+            profiles_with_rail()
         },
     },
     Screen {
@@ -108,6 +138,14 @@ fn rail(daemon: &mut FakeDaemon) -> Opening {
     Opening::default()
 }
 
+/// 25: three devices, and undo and redo dim, as the sheet draws them.
+fn profiles_with_rail() -> Opening {
+    Opening {
+        view: View::Profiles,
+        ..Opening::default()
+    }
+}
+
 /// The mouse alone, so no rail. 12 predates undo and redo: they stay as a fresh daemon has them.
 fn one_mouse(daemon: &mut FakeDaemon) -> Opening {
     daemon.devices.retain(|d| d.kind == DeviceKind::Mouse);
@@ -131,6 +169,26 @@ fn dropdown(daemon: &mut FakeDaemon, overlay: Overlay) -> Opening {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::OnboardState;
+    use crate::protocol::{Inbound, Update};
+
+    #[test]
+    fn profile_screens_show_their_slot_states() {
+        let slot = |id: &str| {
+            let mut daemon = FakeDaemon::seeded();
+            (find(id).expect(id).setup)(&mut daemon);
+            let found = daemon.snapshot().into_iter().find_map(|m| match m {
+                Inbound::Update(Update::Profiles(all)) => Some(all),
+                _ => None,
+            });
+            let detail = found.expect("profiles").details[&seed::id("shooter")].clone();
+            let rows = crate::pages::profiles_vm::changes(&detail).len();
+            (detail.reply.onboard.map(|o| o.state), rows)
+        };
+        assert_eq!(slot("16-profiles"), (Some(OnboardState::Saved), 6));
+        assert_eq!(slot("25a-outofdate"), (Some(OnboardState::OutOfDate), 6));
+        assert_eq!(slot("25b-notonmouse"), (None, 6));
+    }
 
     #[test]
     fn screen_ids_are_in_the_sign_off_table() {

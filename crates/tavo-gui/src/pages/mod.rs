@@ -9,5 +9,7 @@ pub mod lighting;
 pub mod lighting_vm;
 pub mod macros;
 pub mod macros_vm;
+pub mod profiles;
+pub mod profiles_vm;
 #[cfg(test)]
 mod testing;

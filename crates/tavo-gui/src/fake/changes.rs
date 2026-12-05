@@ -669,8 +669,8 @@ mod tests {
         assert_eq!(apps(&daemon, "shooter"), (seeded.0, vec![]));
     }
 
-    /// The rows "What X changes" shows: what the profile sets itself. The DPI stages and the
-    /// default stage are one; a DPI-shift button's row has the shift value.
+    /// The rows "What X changes" shows: what the profile sets itself. The DPI stages are one row
+    /// and the default stage another; a DPI-shift button's row has the shift value.
     fn rows(daemon: &FakeDaemon, profile: &str) -> usize {
         let (id, d) = (id(profile), detail(daemon, profile));
         let mine = |from: &ProfileId| *from == id;

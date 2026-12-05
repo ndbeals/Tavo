@@ -81,6 +81,7 @@ pub struct Button {
     compact: bool,
     marked: bool,
     lights: bool,
+    mono: bool,
     selected: bool,
     disabled: bool,
     loading: bool,
@@ -128,6 +129,7 @@ impl Button {
             compact: false,
             marked: false,
             lights: false,
+            mono: false,
             selected: false,
             disabled: false,
             loading: false,
@@ -228,6 +230,12 @@ impl Button {
 
     pub fn quiet(mut self) -> Self {
         self.kind = ButtonKind::Quiet;
+        self
+    }
+
+    /// A 12 mono label ("reset" on a settings row).
+    pub fn mono(mut self) -> Self {
+        self.mono = true;
         self
     }
 
@@ -332,6 +340,7 @@ impl RenderOnce for Button {
             }
         });
         let name = self.label.clone().or_else(|| self.tooltip.clone());
+        let mono = chip || self.mono;
         let label = self.label.map(|label| {
             div()
                 .when(quiet || chip, |label| label.min_w_0().truncate())
@@ -341,7 +350,7 @@ impl RenderOnce for Button {
                     true => FontWeight::NORMAL,
                     false => FontWeight::MEDIUM,
                 })
-                .when(chip, |label| {
+                .when(mono, |label| {
                     label
                         .font_family(MONO_FONT)
                         .text_size(px(12.))
