@@ -45,6 +45,16 @@ pub fn open_folder(path: PathBuf, cx: &mut App) {
     cx.default_global::<Opened>().0.push(path);
 }
 
+/// A test's clipboard is the test platform's own.
+#[cfg(any(test, not(feature = "fake")))]
+fn copy_text(text: String, cx: &mut App) {
+    cx.write_to_clipboard(ClipboardItem::new_string(text));
+}
+
+/// A fake build leaves the computer's clipboard alone: what it has is sample data.
+#[cfg(all(feature = "fake", not(test)))]
+fn copy_text(_: String, _: &mut App) {}
+
 type PickerState = SelectState<Vec<SharedString>>;
 
 /// The selects, in the order of `SettingsPage::selects`.
@@ -432,7 +442,7 @@ impl SettingsPage {
         let reply = self.send(Request::Diagnostics, cx);
         cx.spawn(async move |_, cx| {
             if let Ok(Reply::Report(report)) = reply.await {
-                cx.update(|cx| cx.write_to_clipboard(ClipboardItem::new_string(report)));
+                cx.update(|cx| copy_text(report, cx));
             }
         })
         .detach();
