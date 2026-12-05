@@ -13,5 +13,7 @@ pub mod profiles;
 pub mod profiles_vm;
 pub mod settings;
 pub mod settings_vm;
+pub mod tester;
+pub mod tester_vm;
 #[cfg(test)]
 mod testing;

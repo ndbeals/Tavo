@@ -17,12 +17,13 @@ use gpui_kit::*;
 use crate::model::{
     ActiveReason, DeviceId, Edit, Opening, Overlay, ProfileId, View, profile_labels,
 };
-use crate::pages::buttons::ButtonsPage;
+use crate::pages::buttons::{ButtonsPage, OpenTester};
 use crate::pages::dpi::{DpiPage, OpenButtons};
 use crate::pages::lighting::LightingPage;
 use crate::pages::macros::MacrosPage;
 use crate::pages::profiles::ProfilesPage;
 use crate::pages::settings::SettingsPage;
+use crate::pages::tester::{self, TesterPage};
 use crate::protocol::{DeviceSwitcher, IconStyle, Request};
 use crate::session::{Connection, Session};
 use crate::theme::ActivePalette as _;
@@ -87,13 +88,14 @@ pub struct Shell {
     macros: Entity<MacrosPage>,
     profiles: Entity<ProfilesPage>,
     settings: Entity<SettingsPage>,
+    tester: Entity<TesterPage>,
     /// `None` makes the next sync set the picker again.
     shown: Option<Picker>,
     focus: FocusHandle,
     /// The `widgets` dev screen's page, when the window opened on it.
     #[cfg(any(test, feature = "fake"))]
     gallery: Option<Entity<crate::fake::Gallery>>,
-    _subscriptions: [Subscription; 4],
+    _subscriptions: [Subscription; 6],
 }
 
 impl Shell {
@@ -112,7 +114,21 @@ impl Shell {
         let macros = cx.new(|cx| MacrosPage::new(session.clone(), window, cx));
         let profiles = cx.new(|cx| ProfilesPage::new(session.clone(), window, cx));
         let settings = cx.new(|cx| SettingsPage::new(session.clone(), window, cx));
+        let tester = cx.new(|cx| TesterPage::new(session.clone(), cx));
+        // Closing the window leaves the tester too.
+        let closing = tester.downgrade();
+        window.on_window_should_close(cx, move |_, cx| {
+            // The window is closing anyway if the page is gone.
+            let _ = closing.update(cx, |page, cx| page.leave(cx));
+            true
+        });
         let subscriptions = [
+            cx.subscribe_in(&buttons, window, |this, _, _: &OpenTester, window, cx| {
+                this.show(View::Tester, window, cx)
+            }),
+            cx.subscribe_in(&tester, window, |this, _, _: &tester::Done, window, cx| {
+                this.show(View::Buttons, window, cx)
+            }),
             cx.subscribe_in(&dpi, window, |this, _, _: &OpenButtons, window, cx| {
                 this.show(View::Buttons, window, cx)
             }),
@@ -147,6 +163,7 @@ impl Shell {
             macros,
             profiles,
             settings,
+            tester,
             shown: None,
             focus,
             #[cfg(any(test, feature = "fake"))]
@@ -158,6 +175,9 @@ impl Shell {
         if shell.view == View::Settings {
             shell.settings.update(cx, |page, cx| page.opened(cx));
         }
+        if shell.view == View::Tester {
+            shell.tester.update(cx, |page, cx| page.enter(cx));
+        }
         shell
     }
 
@@ -166,6 +186,10 @@ impl Shell {
             self.settings.update(cx, |page, cx| match view {
                 View::Settings => page.opened(cx),
                 _ => page.leave(window, cx),
+            });
+            self.tester.update(cx, |page, cx| match view {
+                View::Tester => page.enter(cx),
+                _ => page.leave(cx),
             });
         }
         self.view = view;
@@ -282,63 +306,31 @@ impl Shell {
         switcher_mode(setting, state.devices.len())
     }
 
-    /// The page area. Views whose page isn't built yet show only their name.
-    fn page(&self, cx: &App) -> impl IntoElement {
-        #[cfg(any(test, feature = "fake"))]
-        if self.view == View::Widgets {
-            return div()
-                .flex_1()
-                .min_w_0()
-                .children(self.gallery.clone())
-                .into_any_element();
-        }
-        let built = match self.view {
-            View::Buttons => Some(("page-Buttons", AnyView::from(self.buttons.clone()))),
-            View::Dpi => Some(("page-DPI & Report rate", self.dpi.clone().into())),
-            View::Lighting => Some(("page-Lighting", self.lighting.clone().into())),
-            View::Macros => Some(("page-Macros", self.macros.clone().into())),
-            View::Profiles => Some(("page-Profiles", self.profiles.clone().into())),
-            View::Settings => Some(("page-Settings", self.settings.clone().into())),
-            _ => None,
-        };
-        if let Some((id, page)) = built {
-            return div()
-                .id(id)
-                .test_support()
-                .flex_1()
-                .min_w_0()
-                .child(page)
-                .into_any_element();
-        }
-        let p = cx.palette();
-        let title = match self.view {
-            View::Buttons => "Buttons",
-            View::Dpi => "DPI & Report rate",
-            View::Lighting => "Lighting",
-            View::Macros => "Macros",
-            View::Profiles => "Profiles",
-            View::Settings => "Settings",
-            View::Tester => "Button tester",
+    /// The page area.
+    fn page(&self) -> impl IntoElement {
+        let (id, page) = match self.view {
+            View::Buttons => ("page-Buttons", AnyView::from(self.buttons.clone())),
+            View::Dpi => ("page-DPI & Report rate", self.dpi.clone().into()),
+            View::Lighting => ("page-Lighting", self.lighting.clone().into()),
+            View::Macros => ("page-Macros", self.macros.clone().into()),
+            View::Profiles => ("page-Profiles", self.profiles.clone().into()),
+            View::Settings => ("page-Settings", self.settings.clone().into()),
+            View::Tester => ("page-Tester", self.tester.clone().into()),
             #[cfg(any(test, feature = "fake"))]
-            View::Widgets => "Widgets",
+            View::Widgets => {
+                return div()
+                    .flex_1()
+                    .min_w_0()
+                    .children(self.gallery.clone())
+                    .into_any_element();
+            }
         };
         div()
-            .id(SharedString::from(format!("page-{title}")))
+            .id(id)
             .test_support()
             .flex_1()
             .min_w_0()
-            .child(
-                div()
-                    .h(px(54.))
-                    .px(px(16.))
-                    .flex()
-                    .items_center()
-                    .border_b_1()
-                    .border_color(p.border)
-                    .text_size(px(15.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(title),
-            )
+            .child(page)
             .into_any_element()
     }
 }
@@ -368,7 +360,7 @@ impl Render for Shell {
                     .flex()
                     .when(switcher == Switcher::Rail, |row| row.child(self.rail(cx)))
                     .child(self.sidebar(switcher, cx))
-                    .child(self.page(cx)),
+                    .child(self.page()),
             )
     }
 }

@@ -3,6 +3,8 @@
 
 mod client;
 
+use std::time::SystemTime;
+
 use gpui_kit::{Context, EventEmitter, Task};
 
 use client::Client;
@@ -26,12 +28,18 @@ pub struct State {
     pub history: HistoryStatus,
     /// Whether the daemon starts with Windows.
     pub autostart: bool,
-    /// The buttons held down, per device that has reported any.
-    pub pressed: Vec<(DeviceId, Vec<u8>)>,
 }
 
 /// A write to a device failed. Not state: the session emits it once.
 pub struct WriteFailed(#[allow(dead_code)] pub String); // read by the notices, Task 22
+
+/// The buttons held down on a device changed. Not state: only the button tester wants them, and
+/// each change with its time.
+pub struct Pressed {
+    pub id: DeviceId,
+    pub pressed: Vec<u8>,
+    pub at: SystemTime,
+}
 
 pub struct Session {
     link: LinkStatus,
@@ -42,6 +50,7 @@ pub struct Session {
 }
 
 impl EventEmitter<WriteFailed> for Session {}
+impl EventEmitter<Pressed> for Session {}
 
 impl Session {
     pub fn new(connection: Connection, cx: &mut Context<Self>) -> Session {
@@ -113,11 +122,8 @@ impl Session {
                 Update::Config(config) => self.state.config = Some(config),
                 Update::History(history) => self.state.history = history,
                 Update::Autostart(on) => self.state.autostart = on,
-                Update::Buttons { id, pressed } => {
-                    match self.state.pressed.iter_mut().find(|(d, _)| *d == id) {
-                        Some((_, held)) => *held = pressed,
-                        None => self.state.pressed.push((id, pressed)),
-                    }
+                Update::Buttons { id, pressed, at } => {
+                    return cx.emit(Pressed { id, pressed, at });
                 }
                 Update::WriteFailed(message) => return cx.emit(WriteFailed(message)),
             },
