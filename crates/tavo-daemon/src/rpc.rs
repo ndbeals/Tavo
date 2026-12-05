@@ -24,6 +24,7 @@ use crate::config_edit::apply_edit;
 use crate::devices::DeviceManager;
 use crate::diagnostics;
 use crate::games;
+use crate::ghub::{self, Quitter};
 use crate::onboard::{onboard_slots, save};
 use crate::profiles::{ProfileEngine, config_problems};
 
@@ -32,6 +33,7 @@ pub struct DaemonRpc {
     devices: DeviceManager,
     store: ConfigStore,
     engine: Arc<ProfileEngine>,
+    quitter: Arc<Quitter>,
     started: Instant,
     shutdown: CancellationToken,
 }
@@ -41,12 +43,14 @@ impl DaemonRpc {
         devices: DeviceManager,
         store: ConfigStore,
         engine: Arc<ProfileEngine>,
+        quitter: Arc<Quitter>,
         shutdown: CancellationToken,
     ) -> DaemonRpc {
         DaemonRpc {
             devices,
             store,
             engine,
+            quitter,
             started: Instant::now(),
             shutdown,
         }
@@ -299,6 +303,10 @@ impl TavoApiServer for DaemonRpc {
         blocking(move || games::scan(&games::Places::of_this_pc(), &config.profiles)).await
     }
 
+    async fn ghub_quit(&self) -> RpcResult<()> {
+        (ghub::quit(&self.quitter, &self.devices).await).map_err(|e| ErrorCode::Refused.error(e))
+    }
+
     async fn discover(&self) -> RpcResult<serde_json::Value> {
         Ok(openrpc_document())
     }
@@ -472,6 +480,11 @@ mod tests {
         ))
     }
 
+    fn no_quitter() -> Arc<Quitter> {
+        let dev = tavo_ipc::Instance::new("dev").unwrap();
+        Arc::new(Quitter::new(&dev, true, Arc::new(ghub::NoProcesses)))
+    }
+
     /// The device methods alone: a store that isn't running and an engine stopped before it could
     /// send anything to the mouse.
     async fn device_rpc(manager: DeviceManager, shutdown: CancellationToken) -> DaemonRpc {
@@ -482,7 +495,7 @@ mod tests {
         let buttons = no_buttons(&manager, &events);
         let engine = ProfileEngine::start(store.config(), focus, manager.clone(), events, buttons);
         engine.stop().await;
-        DaemonRpc::new(manager, store, Arc::new(engine), shutdown)
+        DaemonRpc::new(manager, store, Arc::new(engine), no_quitter(), shutdown)
     }
 
     /// An RPC module over a store in a fresh folder, no devices and nothing in focus.
@@ -506,6 +519,7 @@ mod tests {
             devices,
             store.clone(),
             Arc::new(engine),
+            no_quitter(),
             CancellationToken::new(),
         );
         ProfilesRig {

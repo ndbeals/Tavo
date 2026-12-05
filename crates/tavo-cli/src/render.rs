@@ -691,6 +691,7 @@ mod tests {
     fn devices_text() {
         let r = DevicesReply {
             ghub_running: true,
+            ghub_restarted: false,
             devices: vec![],
         };
         assert!(render_devices(&r).starts_with("G HUB is running"));
@@ -710,6 +711,7 @@ mod tests {
         };
         let text = render_devices(&DevicesReply {
             ghub_running: false,
+            ghub_restarted: false,
             devices: vec![mouse(d)],
         });
         assert!(text.starts_with("046d:c539/1  G502"), "{text}");
@@ -727,6 +729,7 @@ mod tests {
     fn reply(ghub_running: bool, ids: &[&str]) -> DevicesReply {
         DevicesReply {
             ghub_running,
+            ghub_restarted: false,
             devices: ids
                 .iter()
                 .map(|id| {

@@ -46,6 +46,10 @@
           "type": "boolean",
           "description": "Whether Logitech G HUB is running (it fights over the device, so the daemon refuses writes)."
         },
+        "ghub_restarted": {
+          "type": "boolean",
+          "description": "Whether the running G HUB was started again by its updater after `ghub.quit`."
+        },
         "devices": {
           "type": "array",
           "items": {
@@ -56,6 +60,7 @@
       },
       "required": [
         "ghub_running",
+        "ghub_restarted",
         "devices"
       ],
       "description": "The reply to `devices.list`."
@@ -3410,11 +3415,16 @@
             "running": {
               "type": "boolean",
               "description": "Whether G HUB is running now."
+            },
+            "restarted": {
+              "type": "boolean",
+              "description": "Whether its updater started it again within a minute of `ghub.quit`."
             }
           },
           "required": [
             "type",
-            "running"
+            "running",
+            "restarted"
           ],
           "description": "G HUB started or stopped."
         },

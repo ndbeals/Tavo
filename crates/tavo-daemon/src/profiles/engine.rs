@@ -562,7 +562,7 @@ impl Runner {
                 self.forget(&id);
                 false
             }
-            Event::GhubRunning { running: true } => {
+            Event::GhubRunning { running: true, .. } => {
                 // its devices were let go of: nothing of theirs may stay held down
                 for mouse in &mut self.mice {
                     if mouse.bound.take().is_some() {
@@ -571,7 +571,7 @@ impl Runner {
                 }
                 false
             }
-            Event::GhubRunning { running: false } => true,
+            Event::GhubRunning { running: false, .. } => true,
             _ => false,
         }
     }

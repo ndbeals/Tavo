@@ -35,6 +35,8 @@ const LOGITECH: u16 = 0x046D;
 const HIDPP_PAGE: u16 = 0xFF00;
 const HIDPP_LONG: u16 = 0x0002;
 const GHUB_CHECK: Duration = Duration::from_secs(2);
+/// G HUB back this soon after we quit it, with its updater running, was started again by that.
+const GHUB_RESTART: Duration = Duration::from_secs(60);
 const BATTERY_POLL: Duration = Duration::from_secs(5 * 60);
 
 /// Receivers (their devices sit at indexes 1-6), with the G HUB depot folder of their mouse's battery curve.
@@ -95,6 +97,10 @@ impl Entry {
 #[derive(Default)]
 struct State {
     ghub_running: bool,
+    /// The running G HUB came back by itself after a quit.
+    ghub_restarted: bool,
+    /// When we last quit G HUB, until it runs again.
+    ghub_quit: Option<tokio::time::Instant>,
     /// The mice that are open.
     devices: Vec<Entry>,
     /// Listed but not open, each with its receiver's product ID: devices that aren't mice, which
@@ -212,6 +218,12 @@ impl DeviceManager {
         f(managed).await.map_err(|e| self.inner.failed(id, e))
     }
 
+    /// G HUB was just quit: looks at once, and calls its coming back within a minute a restart.
+    pub fn ghub_quit(&self) {
+        self.inner.state.lock().unwrap().ghub_quit = Some(tokio::time::Instant::now());
+        self.inner.check_ghub();
+    }
+
     /// Asks for a rescan when it finds nothing, as `get` does.
     pub fn list(&self) -> DevicesReply {
         let state = self.inner.state.lock().unwrap();
@@ -220,6 +232,7 @@ impl DeviceManager {
         }
         DevicesReply {
             ghub_running: state.ghub_running,
+            ghub_restarted: state.ghub_restarted,
             devices: (state.devices.iter().map(Entry::listed))
                 .chain(state.others.iter().map(|(_, e)| e.clone()))
                 .collect(),
@@ -237,6 +250,7 @@ impl DeviceManager {
             }));
             events.push(Event::GhubRunning {
                 running: state.ghub_running,
+                restarted: state.ghub_restarted,
             });
         }
         if topics.contains(&Topic::Battery) {
@@ -400,19 +414,24 @@ impl Inner {
 
     /// Lets go of every device when G HUB starts, without a word to them; asks for a rescan when it stops.
     fn check_ghub(&self) {
-        let running = ghub::agent_running(&self.opener.processes());
-        let removed = {
+        let processes = self.opener.processes();
+        let running = ghub::agent_running(&processes);
+        let (removed, restarted) = {
             let mut state = self.state.lock().unwrap();
             if running == state.ghub_running {
                 return;
             }
             state.ghub_running = running;
+            state.ghub_restarted = running
+                && (state.ghub_quit).is_some_and(|at| at.elapsed() <= GHUB_RESTART)
+                && ghub::updater_running(&processes);
             if running {
+                state.ghub_quit = None;
                 let removed = std::mem::take(&mut state.devices);
                 state.gone(&removed);
-                removed
+                (removed, state.ghub_restarted)
             } else {
-                Vec::new()
+                (Vec::new(), false)
             }
         };
         if running {
@@ -423,7 +442,7 @@ impl Inner {
         for e in removed {
             self.emit(Event::DeviceRemoved { id: e.info.id });
         }
-        self.emit(Event::GhubRunning { running });
+        self.emit(Event::GhubRunning { running, restarted });
         if !running {
             self.rescan.notify_one();
         }
@@ -917,11 +936,25 @@ mod tests {
         let removed = next(&mut rx, |e| matches!(e, Event::DeviceRemoved { .. })).await;
         assert_eq!(removed, Event::DeviceRemoved { id: id() });
         let ghub = next(&mut rx, |e| matches!(e, Event::GhubRunning { .. })).await;
-        assert_eq!(ghub, Event::GhubRunning { running: true });
+        let started = |restarted| Event::GhubRunning {
+            running: true,
+            restarted,
+        };
+        assert_eq!(ghub, started(false));
         assert!(changed.elapsed() <= GHUB_CHECK, "{:?}", changed.elapsed());
         let list = manager.list();
         assert!(list.ghub_running);
         assert!(matches!(list.devices[0].presence, Presence::Offline { .. }));
+
+        // Quit, then back at once with its updater running: a restart.
+        opener.processes.lock().unwrap().clear();
+        manager.ghub_quit();
+        assert!(!manager.list().ghub_running);
+        *opener.processes.lock().unwrap() =
+            vec!["lghub_updater.exe".into(), "lghub_agent.exe".into()];
+        let back = |e: &Event| matches!(e, Event::GhubRunning { running: true, .. });
+        assert_eq!(next(&mut rx, back).await, started(true));
+        assert!(manager.list().ghub_restarted);
     }
 
     #[tokio::test(start_paused = true)]

@@ -143,6 +143,10 @@ pub trait TavoApi {
     #[method(name = "games.scan")]
     async fn games_scan(&self) -> RpcResult<Vec<Game>>;
 
+    /// Ends G HUB's programs, but not its updater service. Default instance only.
+    #[method(name = "ghub.quit")]
+    async fn ghub_quit(&self) -> RpcResult<()>;
+
     /// This API's OpenRPC document.
     #[method(name = "rpc.discover")]
     async fn discover(&self) -> RpcResult<serde_json::Value>;

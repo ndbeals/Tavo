@@ -156,9 +156,9 @@ fn words(blocked: &Blocked, cx: &App) -> EmptyState {
                 .line("G HUB is still running and controls the mouse.")
         }
         Blocked::GhubRestarted => {
-            let line = "To stop that, set the LGHUB Updater service to Manual in Windows Services.";
-            // The service's real name is still to be checked (D7).
-            let service = "LGHUB Updater";
+            let line = "To stop that, set the LGHUB Updater Service to Manual in Windows Services.";
+            // The service's display name.
+            let service = "LGHUB Updater Service";
             let at = line.find(service).expect("the line names it");
             let lit = HighlightStyle {
                 color: Some(p.text),

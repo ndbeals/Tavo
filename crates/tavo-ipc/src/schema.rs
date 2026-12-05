@@ -268,6 +268,12 @@ fn methods() -> Vec<MethodDoc> {
             vec![],
             |g| g.subschema_for::<Vec<Game>>(),
         ),
+        edit_method(
+            "ghub.quit",
+            "Ends the processes in G HUB's install folder, but not its updater. Refused on any instance but the default one, and when a process doesn't exit within 5 s (the message names it).",
+            vec![],
+            |_| Schema::try_from(json!({"type": "null"})).expect("object schema"),
+        ),
         MethodDoc {
             name: "rpc.discover",
             summary: "This API's OpenRPC document.",
