@@ -3,6 +3,8 @@
 
 mod args;
 mod assets;
+#[cfg(any(test, feature = "fake"))]
+mod smoke;
 
 use std::process::ExitCode;
 
@@ -14,13 +16,13 @@ use args::GuiArgs;
 fn main() -> ExitCode {
     let args = GuiArgs::parse();
     // Dev screens show the fake daemon's data, so only a fake build has them.
-    if !cfg!(feature = "fake")
-        && let Some(screen) = &args.screen
+    if let Some(screen) = &args.screen
+        && (!cfg!(feature = "fake") || screen != "smoke")
     {
-        eprintln!("--screen {screen}: dev screens need a build with the fake feature");
+        eprintln!("--screen {screen}: no such screen (fake builds have: smoke)");
         return ExitCode::from(2);
     }
-    application().with_assets(assets::AppAssets).run(|cx| {
+    application().with_assets(assets::AppAssets).run(move |cx| {
         gpui_kit::init(cx);
         assets::load_fonts(cx);
         let options = WindowOptions {
@@ -36,6 +38,13 @@ fn main() -> ExitCode {
             window_min_size: Some(size(px(960.), px(640.))),
             ..TitleBar::window_options()
         };
+        #[cfg(feature = "fake")]
+        if args.screen.is_some() {
+            let (window, _) =
+                open_window(options, cx, smoke::Smoke::build).expect("failed to open the window");
+            quit_on_close(window, cx);
+            return;
+        }
         let (window, _) = open_window(options, cx, |_, cx| cx.new(|_| Placeholder))
             .expect("failed to open the window");
         quit_on_close(window, cx);
