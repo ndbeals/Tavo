@@ -125,10 +125,22 @@ impl MacrosPage {
     }
 
     /// The list's row of the macro in the editor.
+    /// The open macro's row, under the editor's key. Until the daemon reports a rename or a
+    /// move, the state still has it under the key it had before.
     fn row(&self, cx: &App) -> Option<MacroRow> {
         let (home, name) = &self.card.as_ref()?.key;
-        let mut rows = macro_list(self.profiles(cx)?).into_iter();
-        rows.find(|row| row.home == *home && row.name == *name)
+        let rows = macro_list(self.profiles(cx)?);
+        let find = |(home, name): (&ProfileId, &String)| {
+            let mut rows = rows.iter();
+            rows.find(|row| row.home == *home && row.name == *name)
+        };
+        let before = || self.pending.as_ref()?.as_ref();
+        let row = find((home, name)).or_else(|| find(before().map(|(h, n)| (h, n))?))?;
+        Some(MacroRow {
+            name: name.clone(),
+            home: home.clone(),
+            ..row.clone()
+        })
     }
 
     /// Puts the editor on the selected macro, or on the first one.
@@ -1252,6 +1264,66 @@ mod tests {
         type_over(window, "Signature", cx);
         press(window, "enter", cx);
         assert_eq!(sent(&mut requests), []);
+    }
+
+    fn rename(from: &str, to: &str) -> Request {
+        Request::Change(Change::RenameMacro {
+            profile: id("default"),
+            from: from.into(),
+            to: to.into(),
+        })
+    }
+
+    /// Buttons take no focus, so the name is still uncommitted when one is clicked.
+    #[gpui_kit::test]
+    fn delete_right_after_a_new_name_still_deletes(cx: &mut TestAppContext) {
+        let (window, mut requests, daemon) = open(cx);
+        click(window, "macro-name", cx);
+        type_over(window, "Burst", cx);
+        click(window, "delete-macro", cx);
+        assert_eq!(sent(&mut requests), [rename("Reload burst", "Burst")]);
+        assert!(listed(window, "G9 in Shooter", cx));
+        click(window, "dialog-confirm", cx);
+        assert_eq!(sent(&mut requests), [set_macro("Burst", None)]);
+
+        // One nothing runs: both go at once, and the editor moves on once they are reported.
+        report(
+            &[rename("Reload burst", "Burst"), set_macro("Burst", None)],
+            &daemon,
+            cx,
+        );
+        click(window, "macro-default-Signature", cx);
+        click(window, "macro-name", cx);
+        type_over(window, "Sig", cx);
+        click(window, "delete-macro", cx);
+        let both = [rename("Signature", "Sig"), set_macro("Sig", None)];
+        assert_eq!(sent(&mut requests), both);
+        let mut all = vec![rename("Reload burst", "Burst"), set_macro("Burst", None)];
+        all.extend(both);
+        report(&all, &daemon, cx);
+        // The first one left is on show: Delete acts on it.
+        click(window, "delete-macro", cx);
+        assert_eq!(sent(&mut requests), [set_macro("Craft stack", None)]);
+    }
+
+    #[gpui_kit::test]
+    fn a_move_right_after_a_new_name_still_moves(cx: &mut TestAppContext) {
+        let (window, mut requests, _daemon) = open(cx);
+        click(window, "macro-name", cx);
+        type_over(window, "Burst", cx);
+        click(window, "macro-into", cx);
+        for _ in 0..3 {
+            press(window, "down", cx);
+        }
+        press(window, "enter", cx);
+        assert_eq!(sent(&mut requests), [rename("Reload burst", "Burst")]);
+        click(window, "dialog-confirm", cx);
+        let moved = Change::MoveMacro {
+            name: "Burst".into(),
+            from: id("default"),
+            to: id("racing"),
+        };
+        assert_eq!(sent(&mut requests), [Request::Change(moved)]);
     }
 
     #[gpui_kit::test]
