@@ -12,11 +12,13 @@ type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 /// A swatch: a 20 square, radius 4, `strong_border` hairline, filled with exactly the colour given
 /// (data, never themed). Selected: a 2 edge in `text`. Its accessible name is the `#RRGGBB`.
+/// [`Swatch::small`] is screen 14's preset: 16, radius 3, a `border` hairline.
 #[derive(IntoElement)]
 pub struct Swatch {
     id: ElementId,
     rgb: [u8; 3],
     selected: bool,
+    small: bool,
     on_click: Option<ClickHandler>,
 }
 
@@ -26,12 +28,18 @@ impl Swatch {
             id: id.into(),
             rgb,
             selected: false,
+            small: false,
             on_click: None,
         }
     }
 
     pub fn selected(mut self, selected: bool) -> Self {
         self.selected = selected;
+        self
+    }
+
+    pub fn small(mut self) -> Self {
+        self.small = true;
         self
     }
 
@@ -57,16 +65,17 @@ impl RenderOnce for Swatch {
         }
         .into();
         // Not the accent: it is one of the colours a swatch can show.
-        let edge = if self.selected {
-            p.text
-        } else {
-            p.strong_border
+        let edge = match () {
+            _ if self.selected => p.text,
+            _ if self.small => p.border,
+            _ => p.strong_border,
         };
+        let (size, radius) = if self.small { (16., 3.) } else { (20., 4.) };
         bare(self.id, [color; 4], edge, cx)
-            .size(px(20.))
+            .size(px(size))
             .flex_none()
             .p_0()
-            .rounded(px(4.))
+            .rounded(px(radius))
             .map(|swatch| match self.selected {
                 true => swatch.border_2(),
                 false => swatch.border_1(),

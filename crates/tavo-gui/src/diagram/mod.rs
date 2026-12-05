@@ -1,5 +1,6 @@
 //! The mouse diagram: both drawings, a callout per button with its leader line, and the lighting.
 //! Positions are screen 17's frame, scaled to the box given; the callouts' text scales with it.
+//! [`Diagram::top_only`] is screen 14's: the top view alone, with no captions.
 
 mod layout;
 mod paths;
@@ -12,7 +13,7 @@ use tavo_core::config::Route;
 
 use crate::assets::MONO_FONT;
 use crate::theme::{ActivePalette as _, Palette};
-use layout::{DRAWING, Fit, Shape};
+use layout::{DRAWING, Fit, Shape, View};
 use paths::{Part, Point as FramePoint, Segment};
 
 /// The smallest the text scales to: 13 text stays 10 px in a small frame, where the callouts
@@ -39,6 +40,8 @@ pub struct Diagram {
     pub pressed: Vec<u8>,
     /// Zone key to colour; a zone not listed draws unlit.
     pub lighting: Vec<(String, [u8; 3])>,
+    /// Draws the top view alone, filling the box.
+    pub top_only: bool,
 }
 
 impl Diagram {
@@ -52,7 +55,11 @@ impl Diagram {
         // The callouts are laid out in here: where they go depends on the box's size.
         canvas(
             move |bounds, window, cx| {
-                let fit = Fit::new((bounds.size.width.into(), bounds.size.height.into()));
+                let size = (bounds.size.width.into(), bounds.size.height.into());
+                let fit = match self.top_only {
+                    true => Fit::top(size),
+                    false => Fit::new(size),
+                };
                 let mut overlay = self.overlay(fit, bounds, on_select, cx);
                 let space = bounds.size.map(AvailableSpace::Definite);
                 overlay.prepaint_as_root(bounds.origin, space, window, cx);
@@ -91,7 +98,8 @@ impl Diagram {
             let (x, y) = fit.to_box(point_in_frame);
             origin + point(px(x), px(y))
         };
-        for shape in DRAWING.iter() {
+        let shown = |shape: &&Shape| !self.top_only || shape.view == View::Top;
+        for shape in DRAWING.iter().filter(shown) {
             self.paint_shape(shape, fit, &at, &p, window);
         }
         for callout in &self.callouts {
@@ -165,8 +173,13 @@ impl Diagram {
 
         if let Some(light) = self.light(id) {
             let width = if dashes { 4. } else { 1.2 };
-            // The glow: wider, fainter strokes under the line.
-            for (extra, alpha) in [(10., 0.1), (5., 0.22)] {
+            // The glow: wider, fainter strokes under the line, in steps small enough to read as
+            // soft. Screen 14 blurs the logo further than the DPI lights.
+            let glow: &[(f32, f32)] = match dashes {
+                true => &[(5., 0.08), (2.5, 0.2)],
+                false => &[(16., 0.03), (12., 0.04), (9., 0.06), (6., 0.09), (3., 0.16)],
+            };
+            for &(extra, alpha) in glow {
                 trace(stroke(width + extra), window, Hsla { a: alpha, ..light });
             }
             if closed {
@@ -211,7 +224,8 @@ impl Diagram {
             let (x, y) = fit.to_box((x, y));
             div().absolute().left(px(x)).top(px(y - height * k / 2.))
         };
-        let captions = layout::CAPTIONS.map(|(text, x, baseline)| {
+        let captions = layout::CAPTIONS.iter().filter(|_| !self.top_only);
+        let captions = captions.map(|&(text, x, baseline)| {
             place(x, baseline - 4., 14.)
                 .ml(px(-60. * k))
                 .w(px(120. * k))
@@ -448,6 +462,7 @@ mod tests {
                     ("logo".into(), [255, 0, 0]),
                     ("primary".into(), [0, 255, 0]),
                 ],
+                ..Default::default()
             };
             // Half the frame's size, so positions are scaled.
             div()

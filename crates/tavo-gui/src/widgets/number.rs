@@ -13,11 +13,12 @@ use crate::theme::ActivePalette as _;
 
 /// A number field: 28 high, radius 6, hairline, the value in 12 mono, the `unit` in `muted_text`
 /// at the right, `accent` focus ring. It fills its container's width. It only edits text: the
-/// caller parses and checks it.
+/// caller parses and checks it. [`NumberField::right`] puts the value against the unit.
 #[derive(IntoElement)]
 pub struct NumberField {
     state: Entity<InputState>,
     unit: Option<SharedString>,
+    right: bool,
     disabled: bool,
 }
 
@@ -26,12 +27,18 @@ impl NumberField {
         Self {
             state: state.clone(),
             unit: None,
+            right: false,
             disabled: false,
         }
     }
 
     pub fn unit(mut self, unit: impl Into<SharedString>) -> Self {
         self.unit = Some(unit.into());
+        self
+    }
+
+    pub fn right(mut self) -> Self {
+        self.right = true;
         self
     }
 
@@ -44,14 +51,22 @@ impl NumberField {
 impl RenderOnce for NumberField {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let (muted, fill) = (cx.palette().muted_text, cx.palette().background);
+        // Screen 14 stands a right-aligned value well off its unit.
+        let apart = px(if self.right { 14. } else { 0. });
         KitInput::new(&self.state)
             // Midnight Ink; the kit tints its fields.
             .bg(fill)
             .font_family(MONO_FONT)
             .text_size(px(12.))
             .disabled(self.disabled)
+            .when(self.right, |input| input.text_right())
             .when_some(self.unit, |input, unit| {
-                input.suffix(div().text_size(px(12.)).text_color(muted).child(unit))
+                let unit = div()
+                    .pl(apart)
+                    .text_size(px(12.))
+                    .text_color(muted)
+                    .child(unit);
+                input.suffix(unit)
             })
     }
 }
