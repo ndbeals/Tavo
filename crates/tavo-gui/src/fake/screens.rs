@@ -15,6 +15,8 @@ use crate::pages::profiles::ProfilesPage;
 use crate::pages::settings_vm::stamp;
 use crate::protocol::{DeviceKind, DeviceSwitcher, GhubState, LinkStatus, Presence};
 use crate::session::Session;
+use crate::session::notices::Notice;
+use crate::shell::show_notice;
 
 pub struct Screen {
     pub id: &'static str,
@@ -348,6 +350,25 @@ const SCREENS: &[Screen] = &[
         },
     },
     Screen {
+        id: "25d-notice",
+        size: WINDOW,
+        // Racing, picked by hand, with a slot that is behind.
+        setup: |daemon| {
+            daemon.manual = Some(seed::id("racing"));
+            notices("25d-notice", profiles_with_rail())
+        },
+    },
+    Screen {
+        id: "27-switched",
+        size: WINDOW,
+        setup: |daemon| notices("27-switched", rail(daemon)),
+    },
+    Screen {
+        id: "27-kinds",
+        size: WINDOW,
+        setup: |daemon| notices("27-kinds", rail(daemon)),
+    },
+    Screen {
         id: "widgets",
         // Tall enough for the whole page.
         size: (1280., 1280.),
@@ -365,7 +386,34 @@ fn dialog(id: &'static str, opening: Opening) -> Opening {
     }
 }
 
-/// Opens a dialog screen's dialog. Nothing is confirmed, so nothing is changed, and nothing
+fn notices(id: &'static str, opening: Opening) -> Opening {
+    Opening {
+        overlay: Overlay::Notices(id),
+        ..opening
+    }
+}
+
+/// The notices 27 draws, in its order.
+fn kinds() -> [Notice; 4] {
+    let device = || seed::MOUSE.to_owned();
+    [
+        Notice::Switched {
+            profile: "Shooter".into(),
+            app: Some(seed::APP.into()),
+        },
+        Notice::BatteryLow {
+            device: device(),
+            percent: 15,
+        },
+        Notice::BatteryCritical {
+            device: device(),
+            percent: Some(4),
+        },
+        Notice::WriteFailed("Couldn't apply DPI: mouse didn't answer".into()),
+    ]
+}
+
+/// Opens a dialog screen's dialog, or shows a notice screen's notices. Nothing is confirmed, so nothing is changed, and nothing
 /// here may open the system's file dialog.
 pub fn open_dialog(
     id: &str,
@@ -395,6 +443,12 @@ pub fn open_dialog(
         // 22 draws Arena Tactics, the third, unticked.
         "22-scan" => scan_games::open(session, [2].into(), window, cx),
         "27-scanning" | "27-nogames" => scan_games::open(session, Default::default(), window, cx),
+        "25d-notice" => {
+            let profile = "Racing".into();
+            show_notice(&Notice::OutOfDate { profile }, window, cx);
+        }
+        "27-switched" => show_notice(&kinds()[0], window, cx),
+        "27-kinds" => kinds().iter().for_each(|n| show_notice(n, window, cx)),
         _ => {}
     }
 }
@@ -514,12 +568,14 @@ fn dropdown(daemon: &mut FakeDaemon, overlay: Overlay) -> Opening {
 #[cfg(test)]
 mod tests {
     use gpui_kit::test::TestWindowExt as _;
-    use gpui_kit::{AppContext as _, TestAppContext};
+    use gpui_kit::{AppContext as _, TestAppContext, px, size};
 
     use super::{FakeDaemon, SCREENS, find, seed};
     use crate::model::OnboardState;
     use crate::pages::testing;
     use crate::protocol::{Inbound, Request, Update};
+    use crate::shell::open_root;
+    use crate::widgets::{has_both_styles, record_icons};
 
     #[test]
     fn profile_screens_show_their_slot_states() {
@@ -560,6 +616,34 @@ mod tests {
             assert!(!cx.did_prompt_for_paths(), "{}", screen.id);
             cx.update(|cx| cx.refresh_windows());
         }
+    }
+
+    #[gpui_kit::test]
+    fn every_icon_drawn_has_both_styles(cx: &mut TestAppContext) {
+        let mut missing = std::collections::BTreeSet::new();
+        for screen in SCREENS {
+            let mut daemon = FakeDaemon::seeded();
+            let opening = (screen.setup)(&mut daemon);
+            let size = size(px(screen.size.0), px(screen.size.1));
+            let (window, _requests, _replies) = testing::open_on(&daemon, opening, Some(size), cx);
+            // After the shell has applied its icon set, which would replace the recorder.
+            let mut windows = vec![window];
+            let seen = cx.update(record_icons);
+            if screen.id == "elevated" {
+                let options = Default::default();
+                let open = |cx: &mut _| open_root(options, true, |_| unreachable!(), cx);
+                windows.push(cx.update(open));
+            }
+            for window in windows {
+                cx.update_window(window, |_, window, cx| window.render_frame(cx))
+                    .unwrap();
+            }
+            let seen = seen.lock().unwrap();
+            assert!(!seen.is_empty(), "{}", screen.id);
+            let found = seen.iter().filter(|path| !has_both_styles(path));
+            missing.extend(found.map(|path| format!("{path} on {}", screen.id)));
+        }
+        assert!(missing.is_empty(), "{missing:#?}");
     }
 
     #[test]

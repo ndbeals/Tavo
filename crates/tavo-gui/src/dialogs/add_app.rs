@@ -138,7 +138,7 @@ pub fn open(
         browsed: Vec::new(),
         refused: None,
     });
-    let asked = session.update(cx, |s, cx| s.request(Request::RunningApps, cx));
+    let asked = session.update(cx, |s, cx| s.request_quiet(Request::RunningApps, cx));
     let waiting = apps.downgrade();
     window
         .spawn(cx, async move |cx| {

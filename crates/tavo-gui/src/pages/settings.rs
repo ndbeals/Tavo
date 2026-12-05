@@ -20,8 +20,9 @@ use crate::protocol::{
 use crate::session::Session;
 use crate::theme::{ActivePalette as _, Palette};
 use crate::widgets::{
-    Button, ConfirmSpec, Icon, IconName, IndexPath, InputEvent, InputState, ListRow, NumberField,
-    Segmented, Select, SelectEvent, SelectState, SettingRow, Switch, confirm, mono_tooltip,
+    Button, ConfirmSpec, Icon, IconName, IndexPath, InputEvent, InputState, ListRow, NoticeKind,
+    NumberField, Segmented, Select, SelectEvent, SelectState, SettingRow, Switch, confirm,
+    mono_tooltip, notice,
 };
 
 /// Where the daemon writes its logs; the window sets it at start.
@@ -45,6 +46,10 @@ pub fn open_folder(path: PathBuf, cx: &mut App) {
 #[cfg(any(test, feature = "fake"))]
 pub fn open_folder(path: PathBuf, cx: &mut App) {
     cx.default_global::<Opened>().0.push(path);
+}
+
+fn said(icon: IconName, what: &'static str, window: &mut Window, cx: &mut App) {
+    notice(window, cx, NoticeKind::Info, icon, what, None);
 }
 
 /// A test's clipboard is the test platform's own.
@@ -188,9 +193,9 @@ impl SettingsPage {
     /// Asks for the backups; the shell calls this each time the page is opened.
     // shortcut: one made while the page is open shows the next time.
     pub fn opened(&mut self, cx: &mut Context<Self>) {
-        let reply = self
-            .session
-            .update(cx, |session, cx| session.request(Request::Backups, cx));
+        let reply = self.session.update(cx, |session, cx| {
+            session.request_quiet(Request::Backups, cx)
+        });
         cx.spawn(async move |this, cx| {
             let list = match reply.await {
                 Ok(Reply::Backups(list)) => Ok(list),
@@ -361,7 +366,6 @@ impl SettingsPage {
         let reply = self.send(Request::Change(change), cx);
         // A refused change leaves the controls showing what was tried, so fill again once all are
         // answered.
-        // shortcut: a refused request says nothing yet, until notices exist (Task 22).
         cx.spawn_in(window, async move |this, cx| {
             let _ = reply.await;
             this.update_in(cx, |this, window, cx| {
@@ -454,22 +458,36 @@ impl SettingsPage {
         .detach();
     }
 
-    fn reset_battery(&mut self, cx: &mut Context<Self>) {
+    fn reset_battery(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let device = self.session.read(cx).selected_device();
-        if let Some(id) = device.map(|d| d.info.id.clone()) {
-            self.send(Request::ResetBatteryHistory(id), cx).detach();
-        }
+        let Some(id) = device.map(|d| d.info.id.clone()) else {
+            return;
+        };
+        let reply = self.send(Request::ResetBatteryHistory(id), cx);
+        window
+            .spawn(cx, async move |cx| {
+                if reply.await.is_ok() {
+                    // Fails only once the window is gone.
+                    let _ = cx.update(|window, cx| {
+                        said(IconName::RotateCcw, "Battery history reset", window, cx)
+                    });
+                }
+            })
+            .detach();
     }
 
-    // shortcut: nothing says it was copied, until notices exist (Task 22).
-    fn copy_report(&mut self, cx: &mut Context<Self>) {
+    fn copy_report(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let reply = self.send(Request::Diagnostics, cx);
-        cx.spawn(async move |_, cx| {
-            if let Ok(Reply::Report(report)) = reply.await {
-                cx.update(|cx| copy_text(report, cx));
-            }
-        })
-        .detach();
+        window
+            .spawn(cx, async move |cx| {
+                if let Ok(Reply::Report(report)) = reply.await {
+                    let _ = cx.update(|window, cx| {
+                        copy_text(report, cx);
+                        said(IconName::Copy, "Diagnostic report copied", window, cx);
+                    });
+                }
+            })
+            .detach();
     }
 
     fn show_section(&mut self, ix: usize, cx: &mut Context<Self>) {
@@ -789,7 +807,7 @@ impl SettingsPage {
             .child(lights);
         let reset = Button::new("reset-battery", "Reset battery history")
             .disabled(!has_battery)
-            .on_click(cx.listener(|this, _, _, cx| this.reset_battery(cx)));
+            .on_click(cx.listener(|this, _, window, cx| this.reset_battery(window, cx)));
         vec![
             SettingRow::new("Warn when the battery is below")
                 .control(self.number("battery-warn", Number::BatteryWarn, "%", 110., read_only))
@@ -901,7 +919,7 @@ impl SettingsPage {
                 }
             });
         let copy = Button::new("copy-report", "Copy diagnostic report")
-            .on_click(cx.listener(|this, _, _, cx| this.copy_report(cx)));
+            .on_click(cx.listener(|this, _, window, cx| this.copy_report(window, cx)));
         vec![
             SettingRow::new("Log level")
                 .control(self.select("log-level", LOG, 110., read_only))

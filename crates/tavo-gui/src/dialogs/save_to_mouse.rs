@@ -13,6 +13,7 @@ use crate::pages::profiles::section_label;
 use crate::pages::profiles_vm::changes;
 use crate::protocol::{Change, DeviceKind, LinkStatus, Profiles, Reply, Request};
 use crate::session::Session;
+use crate::session::notices::Notice;
 use crate::theme::ActivePalette as _;
 use crate::widgets::{
     ButtonKind, Choice, DialogHandle, DialogNow, DialogSpec, Icon, IconName, IndexPath, Select,
@@ -116,6 +117,7 @@ fn confirm(save: &Entity<Save>, window: &mut Window, cx: &mut App) -> bool {
         return false;
     };
     let (session, id, handle) = (this.session.clone(), this.id.clone(), this.handle.clone());
+    let name = this.name.clone();
     let current = (session.read(cx).state().profiles.as_ref())
         .and_then(|p| p.details.get(&id))
         .and_then(|d| d.reply.onboard)
@@ -136,11 +138,16 @@ fn confirm(save: &Entity<Save>, window: &mut Window, cx: &mut App) -> bool {
             // Fails only if the window is gone.
             let _ = cx.update(|window, cx| {
                 let saved = matches!(done, Some(Done::Saved));
+                // The dialog says how it went; once left, only a notice can.
+                let unseen = (!handle.is_open()).then(|| left(&name, done.as_ref()));
                 // Set before the claim is given back, so that this dialog can't take it again.
-                // shortcut: a failure after the dialog was left is told to nobody, until
-                // notices exist (Task 22).
                 save.update(cx, |save, _| save.done = done);
-                session.update(cx, |session, cx| session.release_save(cx));
+                session.update(cx, |session, cx| {
+                    session.release_save(cx);
+                    if let Some(why) = unseen.flatten() {
+                        cx.emit(Notice::WriteFailed(why));
+                    }
+                });
                 if saved {
                     handle.close(window, cx);
                 }
@@ -149,6 +156,18 @@ fn confirm(save: &Entity<Save>, window: &mut Window, cx: &mut App) -> bool {
         })
         .detach();
     false
+}
+
+/// What to say of a save whose dialog was left, unless it went well.
+fn left(name: &str, done: Option<&Done>) -> Option<String> {
+    match done? {
+        Done::Saved => None,
+        Done::Warnings(warnings) => Some(format!(
+            "Saved {name}, with warnings: {}",
+            warnings.join("; ")
+        )),
+        Done::Failed(why) => Some(format!("Couldn't save {name}: {why}")),
+    }
 }
 
 /// Sets the slot if it is to change, then saves: the save goes only after the slot's reply says it
@@ -161,7 +180,7 @@ async fn write(
     cx: &mut AsyncWindowContext,
 ) -> Option<Done> {
     if let Some(change) = change {
-        let set = session.update(cx, |s, cx| s.request(Request::Change(change), cx));
+        let set = session.update(cx, |s, cx| s.request_quiet(Request::Change(change), cx));
         if let Err(error) = set.await {
             let why = format!(
                 "The slot wasn't set, so nothing was written: {}",
@@ -177,7 +196,7 @@ async fn write(
             return Some(Done::Failed(why.into()));
         }
     }
-    let saved = session.update(cx, |s, cx| s.request(Request::SaveToMouse(id), cx));
+    let saved = session.update(cx, |s, cx| s.request_quiet(Request::SaveToMouse(id), cx));
     Some(match saved.await {
         Ok(Reply::Saved(reply)) if reply.warnings.is_empty() => Done::Saved,
         Ok(Reply::Saved(reply)) => Done::Warnings(reply.warnings),

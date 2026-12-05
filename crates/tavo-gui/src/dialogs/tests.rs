@@ -851,3 +851,28 @@ fn cancel_ignores_a_late_reply(cx: &mut TestAppContext) {
     assert!(!window.shows("dialog-cancel", cx));
     assert_eq!(window.sent(), []);
 }
+
+#[gpui_kit::test]
+fn a_save_that_fails_after_it_is_left_is_a_notice(cx: &mut TestAppContext) {
+    let mut window = open(View::Profiles, cx);
+    window.take();
+    window.click("save-to-mouse", cx);
+    window.click("dialog-confirm", cx);
+    let asked = window.take().pop().expect("the save");
+    window.click("dialog-cancel", cx);
+    assert!(!window.shows("notice", cx));
+    window.fail(&asked, "mouse didn't answer", cx);
+    assert!(window.shows("notice", cx));
+}
+
+#[gpui_kit::test]
+fn a_refused_request_nobody_waits_for_is_a_notice(cx: &mut TestAppContext) {
+    let mut window = open(View::Profiles, cx);
+    window.take();
+    window.click("new-profile", cx);
+    type_over(window.handle, "Arena", cx);
+    window.click("dialog-confirm", cx);
+    let asked = window.take().pop().expect("the create");
+    window.fail(&asked, "no", cx);
+    assert!(window.shows("notice", cx));
+}

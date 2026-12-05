@@ -127,7 +127,7 @@ pub fn open(
                 // No parent is `default`.
                 parent: parent.filter(|parent| *parent != ProfileId::default_id()),
             };
-            // Sent at once. shortcut: a refused one says nothing until notices (Task 22).
+            // Sent at once; a refused one is a notice.
             drop(session.update(cx, |s, cx| s.request(Request::Edit(edit), cx)));
         });
     })

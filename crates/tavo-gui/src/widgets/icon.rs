@@ -97,6 +97,30 @@ pub fn icon_path(lucide: &'static str, cx: &App) -> SharedString {
     gpui_kit::component::resolve_icon_path(lucide.into(), cx)
 }
 
+/// Records the path of every icon drawn from now on, in place of the icon set's resolver.
+#[cfg(test)]
+pub fn record_icons(
+    cx: &mut App,
+) -> std::sync::Arc<std::sync::Mutex<std::collections::BTreeSet<String>>> {
+    let seen = std::sync::Arc::<std::sync::Mutex<std::collections::BTreeSet<String>>>::default();
+    let record = seen.clone();
+    set_icon_resolver(cx, move |path, _| {
+        record
+            .lock()
+            .expect("no panic while held")
+            .insert(path.to_string());
+        None
+    });
+    cx.refresh_windows();
+    seen
+}
+
+/// Whether the icon at `path` has a file in both styles.
+#[cfg(test)]
+pub fn has_both_styles(path: &str) -> bool {
+    ICONS.iter().any(|(lucide, _)| *lucide == path)
+}
+
 /// An icon: 14–16 (default 16), in the surrounding text colour unless `color` is set.
 #[derive(IntoElement)]
 pub struct Icon {

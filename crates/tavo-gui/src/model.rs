@@ -39,7 +39,8 @@ pub enum Overlay {
     /// A dev screen's dialog, by the screen's id.
     #[cfg_attr(not(any(test, feature = "fake")), allow(dead_code))]
     Dialog(&'static str),
-    #[allow(dead_code)] // until Task 22
+    /// A dev screen's notices, by the screen's id.
+    #[cfg_attr(not(any(test, feature = "fake")), allow(dead_code))]
     Notices(&'static str),
 }
 
