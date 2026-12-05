@@ -98,3 +98,20 @@ Unverified:
 - Cycle is tested against the layout in `docs/protocol.md`, not sent to a mouse from our code. What intensity 0 does is unknown, so it is refused.
 - After a disable ends, a zone that no profile in the chain sets (or sets to breathing) stays off until the mouse is back on its slot's lighting (onboard mode or a power cycle, untried): slot 1's LED bytes aren't decoded.
 - Nothing run against a dev daemon or a mouse; the window was only captured as a fake build (screen 14).
+
+## D6: Running apps and game scan
+
+Built:
+- `apps.running`: the executables of windows the taskbar would show (visible, titled, unowned, not a tool window), one row per path, ours left out by file name.
+- `games.scan` (`games.rs`): Steam (`libraryfolders.vdf` and `appmanifest_*.acf`), Epic (`.item` manifests), GOG (registry), Xbox. Each game names the profile that already links it.
+- `RunningApp`, `Game` and `Store` moved to `tavo-ipc`. The window's connector maps both calls. Protocol stays 0.3.0.
+
+Decisions:
+- A profile links a game when one of its "in focus" or "while running" links is the game's folder or inside it. A name link, or a folder holding several games, doesn't count.
+- A game whose folder is gone, is a drive's root or was already listed by an earlier store is left out, as are Steam's redistributables and Epic's add-ons and unfinished installs.
+- Xbox: each drive's `.GamingRoot` names the install folder (`XboxGames` without one); a folder there with `Content` in it is a game, named as the folder is.
+
+Unverified:
+- Nothing run against this PC's windows or stores: only the parsers, on made-up files.
+- `.GamingRoot`'s layout is not documented by Microsoft, and whether a running Xbox game's path is under that folder (the folder link would then match it) is untried. Games installed from the Microsoft Store into `WindowsApps` aren't found.
+- Suspended Store apps may be listed, and a Store app shows as `ApplicationFrameHost.exe`, as it does to focus switching.

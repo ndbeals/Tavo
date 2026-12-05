@@ -22,7 +22,7 @@ pub fn link_kind(link: &str) -> LinkKind {
 }
 
 /// Lowercase, with `/` as `\`.
-fn norm(s: &str) -> String {
+pub(crate) fn norm(s: &str) -> String {
     s.to_lowercase().replace('/', "\\")
 }
 

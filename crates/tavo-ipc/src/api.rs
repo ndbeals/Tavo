@@ -1,8 +1,8 @@
 //! The JSON-RPC API trait; jsonrpsee generates the server and client halves.
 
 use crate::types::{
-    Backup, ConfigStatus, DaemonInfo, DevicesReply, Event, OnboardReply, ProfileReply,
-    ProfilesReply, SaveReply, Topic,
+    Backup, ConfigStatus, DaemonInfo, DevicesReply, Event, Game, OnboardReply, ProfileReply,
+    ProfilesReply, RunningApp, SaveReply, Topic,
 };
 use jsonrpsee::core::{RpcResult, SubscriptionResult};
 use jsonrpsee::proc_macros::rpc;
@@ -134,6 +134,14 @@ pub trait TavoApi {
     /// A report for a bug report: no paths and none of the user's names.
     #[method(name = "daemon.diagnostics")]
     async fn daemon_diagnostics(&self) -> RpcResult<String>;
+
+    /// The apps with a window now, for linking one to a profile; tavo's own are left out.
+    #[method(name = "apps.running")]
+    async fn apps_running(&self) -> RpcResult<Vec<RunningApp>>;
+
+    /// The games Steam, Epic, GOG and Xbox have installed.
+    #[method(name = "games.scan")]
+    async fn games_scan(&self) -> RpcResult<Vec<Game>>;
 
     /// This API's OpenRPC document.
     #[method(name = "rpc.discover")]

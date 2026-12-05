@@ -2,6 +2,7 @@
 
 use jsonrpsee::types::ErrorObjectOwned;
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::time::SystemTime;
 
 use tavo_core::config::{ActiveProfile, ProfileId, Resolved, Route, Settings, Sourced};
@@ -147,6 +148,42 @@ pub struct Backup {
     pub settings: bool,
     /// How many profiles it holds.
     pub profiles: u32,
+}
+
+/// A running app, as `apps.running` lists it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct RunningApp {
+    /// Its file name.
+    pub name: String,
+    /// Its executable.
+    pub path: PathBuf,
+}
+
+/// An installed game, as `games.scan` finds it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Game {
+    /// What the store calls it.
+    pub name: String,
+    /// Its install folder.
+    pub dir: PathBuf,
+    /// The store that lists it.
+    pub store: Store,
+    /// The profile that already links it.
+    pub profile: Option<ProfileId>,
+}
+
+/// A game store.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Store {
+    /// Steam.
+    Steam,
+    /// The Epic Games Launcher.
+    Epic,
+    /// GOG Galaxy.
+    Gog,
+    /// The Xbox app.
+    Xbox,
 }
 
 /// The reply to `profiles.list`.

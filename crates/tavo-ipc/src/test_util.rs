@@ -1,8 +1,9 @@
 //! Test-only helpers shared by the crate's tests.
 
 use crate::{
-    Backup, ConfigStatus, DaemonInfo, DevicesReply, ErrorCode, Event, Instance, TavoApiServer,
-    OnboardReply, ProfileReply, ProfilesReply, SaveReply, Topic, openrpc_document, transport,
+    Backup, ConfigStatus, DaemonInfo, DevicesReply, ErrorCode, Event, Game, Instance,
+    TavoApiServer, OnboardReply, ProfileReply, ProfilesReply, RunningApp, SaveReply, Topic,
+    openrpc_document, transport,
 };
 use interprocess::local_socket::tokio::{Stream, prelude::*};
 use jsonrpsee::core::{RpcResult, SubscriptionResult};
@@ -181,6 +182,14 @@ impl TavoApiServer for StubServer {
     }
 
     async fn daemon_diagnostics(&self) -> RpcResult<String> {
+        Err(ErrorCode::NotAvailable.error("stub"))
+    }
+
+    async fn apps_running(&self) -> RpcResult<Vec<RunningApp>> {
+        Err(ErrorCode::NotAvailable.error("stub"))
+    }
+
+    async fn games_scan(&self) -> RpcResult<Vec<Game>> {
         Err(ErrorCode::NotAvailable.error("stub"))
     }
 

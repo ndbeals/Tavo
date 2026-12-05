@@ -1,6 +1,6 @@
 //! Generated OpenRPC document and JSON Schema bundle for the IPC API.
 
-use crate::types::Backup;
+use crate::types::{Backup, Game, RunningApp};
 use crate::types::{
     ConfigStatus, DaemonInfo, DevicesReply, ErrorCode, Event, OnboardReply, PROTOCOL_VERSION,
     ProfileReply, ProfilesReply, SaveReply, SubscriptionId, Topic,
@@ -255,6 +255,18 @@ fn methods() -> Vec<MethodDoc> {
             "A report for a bug report: no paths and none of the user's names.",
             vec![],
             |g| g.subschema_for::<String>(),
+        ),
+        edit_method(
+            "apps.running",
+            "The apps with a window now, for linking one to a profile; tavo's own are left out.",
+            vec![],
+            |g| g.subschema_for::<Vec<RunningApp>>(),
+        ),
+        edit_method(
+            "games.scan",
+            "The games Steam, Epic, GOG and Xbox have installed, each with the profile that already links it. A store that isn't there or can't be read is left out.",
+            vec![],
+            |g| g.subschema_for::<Vec<Game>>(),
         ),
         MethodDoc {
             name: "rpc.discover",

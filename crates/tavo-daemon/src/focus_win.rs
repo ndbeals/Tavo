@@ -24,7 +24,7 @@ impl Focus for WindowsFocus {
 }
 
 /// The id of the window's process; `None` for a null window or one closed since.
-fn window_pid(window: HWND) -> Option<u32> {
+pub(crate) fn window_pid(window: HWND) -> Option<u32> {
     if window.is_invalid() {
         return None;
     }
@@ -55,7 +55,7 @@ impl Drop for Process {
 }
 
 /// The full path of the process's executable; `None` if it has exited or can't be opened.
-fn image_path(pid: u32) -> Option<String> {
+pub(crate) fn image_path(pid: u32) -> Option<String> {
     // SAFETY: plain call; the handle it returns is owned by `Process`, which closes it.
     let process =
         Process(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?);
