@@ -518,8 +518,8 @@ mod tests {
             assert_eq!(summary.parent, Some(id("default")), "{child}");
         }
         let mice = &after.details[&id("shooter")].reply.resolved.mice;
-        let rate = mice[&mouse()].report_rate.as_ref().unwrap();
-        assert_eq!(rate.from, id("default"));
+        // `default` sets none, so nothing of Games' 1000 is left.
+        assert_eq!(mice[&mouse()].report_rate, None);
 
         let default = Change::DeleteProfile {
             profile: id("default"),
@@ -677,10 +677,8 @@ mod tests {
         let mut rows = d.lighting.values().filter(|l| mine(&l.from)).count();
         rows += usize::from(d.lighting_off.is_some_and(|l| mine(&l.from)));
         for m in d.reply.resolved.mice.values() {
-            rows += usize::from(
-                m.stages.values().any(|s| mine(&s.from))
-                    || m.default_stage.as_ref().is_some_and(|s| mine(&s.from)),
-            );
+            rows += usize::from(m.stages.values().any(|s| mine(&s.from)));
+            rows += usize::from(m.default_stage.as_ref().is_some_and(|s| mine(&s.from)));
             rows += usize::from(m.report_rate.as_ref().is_some_and(|s| mine(&s.from)));
             let buttons = m.buttons.values().chain(m.gshift.values());
             let own: Vec<_> = buttons.filter(|b| mine(&b.from)).collect();
@@ -708,8 +706,7 @@ mod tests {
                 ("desktop", 4),
                 ("browser", 2),
                 ("games", 3),
-                // Screen 16 says 6: it lists the default stage apart from the stages.
-                ("shooter", 5),
+                ("shooter", 6),
                 ("strategy", 5),
                 ("racing", 4),
             ]
