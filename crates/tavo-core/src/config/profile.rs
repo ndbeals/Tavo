@@ -182,7 +182,7 @@ pub enum DeviceSwitcher {
 pub enum DpiOnSwitch {
     /// Go to the new profile's default stage.
     JumpToDefault,
-    /// Stay on the same stage number, with the new profile's DPI for it.
+    /// Stay at the same place in the stages, lowest number first, with the new profile's DPI there.
     KeepStage,
 }
 
