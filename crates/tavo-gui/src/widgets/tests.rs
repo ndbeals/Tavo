@@ -77,6 +77,7 @@ impl Render for Probe {
             .child(
                 TitleBar::new().actions(
                     Button::icon_only("undo", IconName::Undo2)
+                        .compact()
                         .on_click(move |_, _, _| action("undo".into())),
                 ),
             )
@@ -248,7 +249,7 @@ fn button_is_28_high(cx: &mut TestAppContext) {
 fn shell_pieces_have_the_design_sizes(cx: &mut TestAppContext) {
     let (window, _) = open(cx);
     assert_eq!(wh(window, "title-bar", cx).1, px(34.));
-    for id in ["window-minimize", "window-maximize", "window-close"] {
+    for id in ["undo", "window-minimize", "window-maximize", "window-close"] {
         assert_eq!(wh(window, id, cx), (px(26.), px(24.)), "{id}");
     }
     // Screen 17: controls end 16 from the edge, actions 16 before them.
@@ -283,7 +284,8 @@ fn shell_pieces_have_the_design_sizes(cx: &mut TestAppContext) {
         bounds(window, "nav-DPI", cx),
     );
     assert_eq!(buttons.size.height, px(28.));
-    assert_eq!(dpi.top() - buttons.bottom(), px(2.));
+    // 28 high and 4 apart: the screens' 32 pitch.
+    assert_eq!(dpi.top() - buttons.bottom(), px(4.));
 }
 
 #[gpui_kit::test]
@@ -346,11 +348,11 @@ fn device_menu_keeps_clicks_where_it_covers_the_block(cx: &mut TestAppContext) {
         bounds(window, "device-menu", cx),
     );
     assert!(
-        menu.top() + px(2.) < block.bottom(),
+        menu.top() + px(1.) < block.bottom(),
         "{menu:?} over {block:?}"
     );
     cx.update_window(window, |_, window, cx| {
-        window.click_at("device-menu", point(px(100.), px(2.)), cx)
+        window.click_at("device-menu", point(px(100.), px(1.)), cx)
     })
     .unwrap();
     cx.run_until_parked();

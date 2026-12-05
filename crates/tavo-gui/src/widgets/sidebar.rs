@@ -47,8 +47,8 @@ impl NavItem {
 
 /// The sidebar: 200 wide, `frame`, right hairline. `header` at the top and `footer` (padding 10,
 /// for the gear: a 28 icon button) at the bottom bring their own content; between them the page
-/// list: padding 8, rows 28 high, 2 apart, radius 4, 16 icon, 13 text in `list_text`, `selected` on hover. The active row
-/// has a 2 left edge in `accent`, `accent` text and icon on `selected`.
+/// list: padding 8, rows 28 high, 4 apart (the screens' 32 pitch), radius 4, 16 icon, 13 text in
+/// `list_text`, `selected` on hover. The active row has a 2 left edge in `accent`, `accent` text and icon on `selected`.
 #[derive(IntoElement)]
 pub struct Sidebar {
     header: AnyElement,
@@ -116,7 +116,7 @@ impl RenderOnce for Sidebar {
             .border_color(p.border)
             .text_color(p.text)
             .child(self.header)
-            .child(div().flex().flex_col().gap(px(2.)).p(px(8.)).children(rows))
+            .child(div().flex().flex_col().gap(px(4.)).p(px(8.)).children(rows))
             // 10 + the 6 around a 28 button's 16 icon puts the gear 16 in.
             .child(div().mt_auto().p(px(10.)).flex().child(self.footer))
     }

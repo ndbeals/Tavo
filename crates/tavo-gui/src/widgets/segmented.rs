@@ -15,7 +15,7 @@ use crate::theme::ActivePalette as _;
 
 type ChangeHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 
-/// A segmented control: 28 high, track `panel` (radius 6), 24 segments (radius 4, 13/500), the
+/// A segmented control: 28 high, track `frame` with a `panel` hairline (radius 6), 24 segments (radius 4, 13/500), the
 /// active one `selected` with `accent` text, the others `muted_text`. Segment ids are
 /// `(id, label)`, so labels must differ. `on_change` gets the clicked index, also the active one's.
 #[derive(IntoElement)]
@@ -86,10 +86,13 @@ impl RenderOnce for Segmented {
             .flex_none()
             .items_center()
             .h(px(28.))
-            .p(px(2.))
+            // With the hairline, 2 around the 24 segments.
+            .p(px(1.))
+            .border_1()
+            .border_color(p.panel)
             .gap(px(2.))
             .rounded(px(6.))
-            .bg(p.panel)
+            .bg(p.frame)
             .when(self.disabled, |track| track.opacity(0.5))
             .children(segments)
     }

@@ -64,6 +64,8 @@ pub struct Button {
     /// The icon is `yellow`: it writes to flash.
     flash: bool,
     toggled: bool,
+    compact: bool,
+    marked: bool,
     selected: bool,
     disabled: bool,
     loading: bool,
@@ -79,8 +81,8 @@ impl Button {
         }
     }
 
-    /// 28x28, ghost, 16 icon (the gear, undo and redo, the pin). Give it a `tooltip`: it is also
-    /// the button's accessible name.
+    /// 28x28, ghost, 16 icon (the gear, the pin; undo and redo add [`Button::compact`]). Give it a
+    /// `tooltip`: it is also the button's accessible name.
     pub fn icon_only(id: impl Into<ElementId>, icon: IconName) -> Self {
         Self {
             kind: Kind::Ghost,
@@ -107,6 +109,8 @@ impl Button {
             icon_color: None,
             flash: false,
             toggled: false,
+            compact: false,
+            marked: false,
             selected: false,
             disabled: false,
             loading: false,
@@ -160,9 +164,23 @@ impl Button {
         self
     }
 
-    /// Stays lit, `accent` on `selected`: the pin while pinned, the gear while Settings is open.
+    /// Stays lit, `accent` on `selected`: the pin while pinned.
     pub fn toggled(mut self, toggled: bool) -> Self {
         self.toggled = toggled;
+        self
+    }
+
+    /// An icon button in the title bar: 26x24, radius 4, `selected` on hover, like the window
+    /// controls beside it.
+    pub fn compact(mut self) -> Self {
+        self.compact = true;
+        self
+    }
+
+    /// An icon button selected like a rail button, `text` on `selected` with a 2 left edge in
+    /// `accent`: the gear while Settings is open.
+    pub fn marked(mut self, marked: bool) -> Self {
+        self.marked = marked;
         self
     }
 
@@ -225,6 +243,15 @@ impl RenderOnce for Button {
             colors[0] = p.selected;
             colors[1] = p.accent;
         }
+        if self.compact {
+            [colors[2], colors[3]] = [p.selected, p.selected];
+        }
+        let mut edge = none;
+        if self.marked {
+            colors = [p.selected, p.text, p.selected, p.selected];
+            edge = p.accent;
+        }
+        let (compact, marked) = (self.compact, self.marked);
         let icon = self.icon.filter(|_| !self.loading).map(|icon| {
             let icon = Icon::new(icon).size(px(if icon_only { 16. } else { 15. }));
             match tint {
@@ -242,11 +269,13 @@ impl RenderOnce for Button {
         });
         let tooltip_id = ElementId::NamedChild(self.id.clone().into(), "tooltip".into());
 
-        let button = bare(self.id, colors, none, cx)
+        let button = bare(self.id, colors, edge, cx)
             .h(px(28.))
             .rounded(px(6.))
             .flex_none()
             .map(|b| match () {
+                _ if compact => b.w(px(26.)).h(px(24.)).rounded(px(4.)).px_0(),
+                _ if marked => b.w(px(28.)).rounded(px(4.)).px_0().border_l_2(),
                 _ if icon_only => b.w(px(28.)).px_0(),
                 _ if matches!(self.kind, Kind::Link) => b.px_0().text_decoration_1(),
                 _ => b.px(px(8.)),

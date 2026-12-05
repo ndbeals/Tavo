@@ -1,0 +1,263 @@
+//! The app shell: title bar, device rail, sidebar and the page area. It draws what the session
+//! mirrors; its controls only send requests.
+
+mod rail;
+mod sidebar;
+mod switcher;
+#[cfg(test)]
+mod tests;
+mod titlebar;
+
+use switcher::{Switcher, switcher_mode};
+
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+
+use crate::model::{ActiveReason, DeviceId, Edit, Opening, Overlay, ProfileId, View};
+use crate::protocol::{DeviceSwitcher, Request};
+use crate::session::Session;
+use crate::theme::ActivePalette as _;
+use crate::widgets::{IndexPath, SelectEvent, SelectState};
+
+actions!(shell, [Undo, Redo, OpenSettings]);
+
+/// The key context the shortcuts live in. A focused text input's own Ctrl+Z wins over it.
+const CONTEXT: &str = "Shell";
+
+pub fn bind_keys(cx: &mut App) {
+    cx.bind_keys([
+        KeyBinding::new("ctrl-z", Undo, Some(CONTEXT)),
+        KeyBinding::new("ctrl-y", Redo, Some(CONTEXT)),
+        KeyBinding::new("ctrl-shift-z", Redo, Some(CONTEXT)),
+        KeyBinding::new("ctrl-,", OpenSettings, Some(CONTEXT)),
+    ]);
+}
+
+type PickerState = SelectState<Vec<SharedString>>;
+
+/// What the profile picker shows: its rows in order, and the active one.
+#[derive(PartialEq)]
+struct Picker {
+    rows: Vec<(ProfileId, SharedString)>,
+    active: Option<usize>,
+}
+
+pub struct Shell {
+    session: Entity<Session>,
+    view: View,
+    dropdown_open: bool,
+    /// Only a dev screen opens the battery tooltip without a hover.
+    tooltip_open: bool,
+    picker: Entity<PickerState>,
+    /// `None` makes the next sync set the picker again.
+    shown: Option<Picker>,
+    focus: FocusHandle,
+    _subscriptions: [Subscription; 3],
+}
+
+impl Shell {
+    pub fn open(
+        opening: Opening,
+        session: Entity<Session>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let picker = cx.new(|cx| PickerState::new(Vec::new(), None, window, cx));
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        let subscriptions = [
+            cx.observe_in(&session, window, |this, _, window, cx| {
+                this.sync_picker(window, cx);
+                cx.notify();
+            }),
+            cx.subscribe_in(&picker, window, |this, _, event, window, cx| {
+                let SelectEvent::Confirm(Some(label)) = event else {
+                    return;
+                };
+                this.pick(label, window, cx);
+            }),
+            // Key dispatch starts at the focused element: with nothing focused, it would start
+            // above the shortcuts.
+            cx.on_focus_lost(window, |this, window, cx| window.focus(&this.focus, cx)),
+        ];
+        let mut shell = Shell {
+            session,
+            view: opening.view,
+            dropdown_open: opening.overlay == Overlay::DeviceDropdown,
+            tooltip_open: opening.overlay == Overlay::BatteryTooltip,
+            picker,
+            shown: None,
+            focus,
+            _subscriptions: subscriptions,
+        };
+        shell.sync_picker(window, cx);
+        shell
+    }
+
+    fn show(&mut self, view: View, cx: &mut Context<Self>) {
+        self.view = view;
+        cx.notify();
+    }
+
+    fn select_device(&mut self, id: DeviceId, cx: &mut Context<Self>) {
+        self.session
+            .update(cx, |session, cx| session.select_device(id, cx));
+    }
+
+    /// Puts the picker on the active profile, if what it should show has changed.
+    fn sync_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(profiles) = &self.session.read(cx).state().profiles else {
+            return;
+        };
+        let list = &profiles.list;
+        let rows: Vec<(ProfileId, SharedString)> = list
+            .iter()
+            .map(|profile| {
+                // The select tells its rows apart by their text.
+                let shared = list.iter().filter(|p| p.name == profile.name).count() > 1;
+                let label = match shared {
+                    true => format!("{} ({})", profile.name, profile.id).into(),
+                    false => profile.name.clone().into(),
+                };
+                (profile.id.clone(), label)
+            })
+            .collect();
+        let active = rows.iter().position(|(id, _)| *id == profiles.active.id);
+        let wanted = Picker { rows, active };
+        if self.shown.as_ref() == Some(&wanted) {
+            return;
+        }
+        let labels = wanted.rows.iter().map(|(_, label)| label.clone()).collect();
+        self.picker.update(cx, |picker, cx| {
+            picker.set_items(labels, window, cx);
+            picker.set_selected_index(active.map(IndexPath::new), window, cx);
+        });
+        self.shown = Some(wanted);
+    }
+
+    /// Whether the daemon is staying on the active profile because it is pinned.
+    fn pinned(&self, cx: &App) -> bool {
+        let profiles = self.session.read(cx).state().profiles.as_ref();
+        profiles.is_some_and(|p| p.active.reason == ActiveReason::Pinned)
+    }
+
+    /// A pick in the picker: it activates the profile, or moves the pin while pinned (a plain
+    /// activation does nothing then).
+    fn pick(&mut self, label: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
+        let mut rows = self.shown.iter().flat_map(|shown| &shown.rows);
+        let Some(id) = rows.find(|(_, l)| l == label).map(|(id, _)| id.clone()) else {
+            return;
+        };
+        let request = match self.pinned(cx) {
+            true => Request::Edit(Edit::Pin { profile: Some(id) }),
+            false => Request::UseProfile(id),
+        };
+        self.send(request, window, cx);
+    }
+
+    fn toggle_pin(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(profiles) = &self.session.read(cx).state().profiles else {
+            return;
+        };
+        let profile = (!self.pinned(cx)).then(|| profiles.active.id.clone());
+        self.send(Request::Edit(Edit::Pin { profile }), window, cx);
+    }
+
+    fn undo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.session.read(cx).state().history.can_undo {
+            self.send(Request::Undo, window, cx);
+        }
+    }
+
+    fn redo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.session.read(cx).state().history.can_redo {
+            self.send(Request::Redo, window, cx);
+        }
+    }
+
+    fn send(&mut self, request: Request, window: &mut Window, cx: &mut Context<Self>) {
+        let reply = self
+            .session
+            .update(cx, |session, cx| session.request(request, cx));
+        // The select shows a pick before the daemon has taken it, so set it again after the reply.
+        // shortcut: a refused request says nothing yet, until notices exist (Task 22).
+        cx.spawn_in(window, async move |this, cx| {
+            let _ = reply.await;
+            this.update_in(cx, |this, window, cx| {
+                this.shown = None;
+                this.sync_picker(window, cx);
+            })
+        })
+        .detach();
+    }
+
+    fn switcher(&self, cx: &App) -> Switcher {
+        let state = self.session.read(cx).state();
+        let setting = state
+            .profiles
+            .as_ref()
+            .map_or(DeviceSwitcher::Automatic, |p| {
+                p.settings.gui.device_switcher
+            });
+        switcher_mode(setting, state.devices.len())
+    }
+
+    /// The page area, until the pages exist: the view's name.
+    fn page(&self, cx: &App) -> impl IntoElement {
+        let p = cx.palette();
+        let title = match self.view {
+            View::Buttons => "Buttons",
+            View::Dpi => "DPI & Report rate",
+            View::Lighting => "Lighting",
+            View::Macros => "Macros",
+            View::Profiles => "Profiles",
+            View::Settings => "Settings",
+            View::Tester => "Button tester",
+        };
+        div()
+            .id(SharedString::from(format!("page-{title}")))
+            .test_support()
+            .flex_1()
+            .min_w_0()
+            .child(
+                div()
+                    .h(px(54.))
+                    .px(px(16.))
+                    .flex()
+                    .items_center()
+                    .border_b_1()
+                    .border_color(p.border)
+                    .text_size(px(15.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(title),
+            )
+    }
+}
+
+impl Render for Shell {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let switcher = self.switcher(cx);
+        let p = cx.palette();
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(p.background)
+            .text_color(p.text)
+            .key_context(CONTEXT)
+            .track_focus(&self.focus)
+            .on_action(cx.listener(|this, _: &Undo, window, cx| this.undo(window, cx)))
+            .on_action(cx.listener(|this, _: &Redo, window, cx| this.redo(window, cx)))
+            .on_action(cx.listener(|this, _: &OpenSettings, _, cx| this.show(View::Settings, cx)))
+            .child(self.title_bar(cx))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .when(switcher == Switcher::Rail, |row| row.child(self.rail(cx)))
+                    .child(self.sidebar(switcher, cx))
+                    .child(self.page(cx)),
+            )
+    }
+}

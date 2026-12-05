@@ -37,7 +37,7 @@
 //! the segmented control, the title bar, the sidebar rows, the rail, the device block and dropdown
 //! (each says why).
 
-// The shell (Task 6) and the pages are the first to use these; remove the `allow`s as they do.
+// The pages are still to use some of these; remove the `allow` as they do.
 #![allow(dead_code, unused_imports)]
 
 mod button;

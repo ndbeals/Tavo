@@ -20,6 +20,7 @@ pub struct Connection {
 impl Connection {
     /// Connected to nothing: the session stays Connecting and every request fails.
     // shortcut: all a build without `fake` has; the IPC connector (Task 24) replaces it.
+    #[cfg_attr(feature = "fake", allow(dead_code))] // a fake build connects to the fake
     pub fn none() -> Connection {
         let (outbound, _) = unbounded_channel();
         let (replies, inbound) = unbounded_channel();

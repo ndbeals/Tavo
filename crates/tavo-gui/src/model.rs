@@ -1,6 +1,6 @@
 //! The types pages work with, and pure helpers over them.
 
-// Re-exports nothing imports yet: the shell (Task 6) and the pages do. Remove this once they have.
+// The pages are still to read most of these; remove this once they do.
 #![allow(unused_imports)]
 
 use std::time::SystemTime;
@@ -23,6 +23,7 @@ pub enum View {
     Macros,
     Profiles,
     Settings,
+    #[allow(dead_code)] // until the button tester, Task 17
     Tester,
 }
 
@@ -32,8 +33,11 @@ pub enum Overlay {
     None,
     DeviceDropdown,
     BatteryTooltip,
+    #[allow(dead_code)] // until Task 19
     Problems,
+    #[allow(dead_code)] // until Task 20
     Dialog(&'static str),
+    #[allow(dead_code)] // until Task 22
     Notices(&'static str),
 }
 
@@ -42,6 +46,15 @@ pub enum Overlay {
 pub struct Opening {
     pub view: View,
     pub overlay: Overlay,
+}
+
+impl Default for Opening {
+    fn default() -> Self {
+        Opening {
+            view: View::Buttons,
+            overlay: Overlay::None,
+        }
+    }
 }
 
 /// How long ago `then` was, for the battery tooltip and the slot line. A time after `now` (the
