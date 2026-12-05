@@ -607,8 +607,8 @@ async fn onboard_profile_switches_slot_and_mode() {
     script.extend(sector_reads(3, &hex(SECTOR1)));
     script.extend([
         reply(0x0A, 2, &[], &[]),
-        reply(0x09, 3, &[0, 3], &[]),
         reply(0x09, 1, &[1], &[]),
+        reply(0x09, 3, &[0, 3], &[]),
         reply(0x09, 3, &[0, 1], &[]),
     ]);
     script.extend(host_setup());
@@ -630,8 +630,8 @@ async fn onboard_profile_switches_slot_and_mode() {
         &ctl,
         &[
             frame::request(1, 0x0A, 2, &[]),
-            frame::request(1, 0x09, 3, &[0, 3]),
             frame::request(1, 0x09, 1, &[1]),
+            frame::request(1, 0x09, 3, &[0, 3]),
         ],
     )
     .await;
@@ -846,6 +846,28 @@ async fn slot_1_read_after_reconnect_is_retried() {
     assert_eq!(remaps, [SLOT1, FACTORY, SLOT1]);
     // read on connect, after the reconnect, at the pass and on the retry
     assert_eq!(sent(&ctl, frame::request(1, 0x09, 4, &[])), 4);
+}
+
+/// In host mode the mouse reports slot 0 (hardware check, 2026-12-05). After a reconnect that finds it
+/// still in host mode, that's no slot to leave: setCurrentProfile, which the mouse refuses in host
+/// mode, is never sent.
+#[tokio::test(start_paused = true)]
+async fn host_mode_slot_0_is_not_a_move() {
+    let mut script = host_script();
+    script.push(reply(0x09, 4, &[], &[0, 0]));
+    script.extend(sector_reads(0, &directory()));
+    script.extend(sector_reads(1, &hex(SECTOR1)));
+    script.extend(host_setup());
+    script.extend(set_dpi(ONBOARD_DPI));
+    let (opener, ctl) = g502_opener(script);
+    let _rig = rig(opener, config(vec![]));
+    dpi_writes_reach(&ctl, 1).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+
+    ctl.push(Collection::Short, link(false));
+    ctl.push(Collection::Short, link(true));
+    dpi_writes_reach(&ctl, 2).await;
+    assert_eq!(sent(&ctl, frame::request(1, 0x09, 3, &[0, 1])), 0);
 }
 
 #[tokio::test(start_paused = true)]

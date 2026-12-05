@@ -155,6 +155,11 @@ The mouse doesn't run them. G HUB does:
 
 That's why repeat/toggle macros only work while G HUB runs. `tavod` now runs them itself in host mode (button engine over the same spy events).
 
+- setCurrentProfile / getCurrentProfile (0x8100 fn 3 / fn 4), probe check 2026-12-05:
+  - In onboard mode, getCurrentProfile returned `00 01` (slot 1) and setCurrentProfile `[00 01]` succeeded.
+  - In host mode, getCurrentProfile returned `00 00` (no slot) and setCurrentProfile `[00 01]` failed with HID++ error 0x02 (invalid argument).
+  - So the slot can only be selected in onboard mode. The daemon goes to onboard mode first and then selects the slot, both when switching to an on-board profile and at shutdown. The spec's order (slot, then mode) was wrong.
+
 ### Hardware checks (project 3)
 
 Results:

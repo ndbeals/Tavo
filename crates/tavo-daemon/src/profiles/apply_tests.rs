@@ -87,8 +87,8 @@ fn onboard_target_order() {
         plan_writes(&onboard(3), false, &Applied::default()),
         [
             Write::Spy(false),
-            Write::Slot(3),
             Write::Mode(Mode::Onboard),
+            Write::Slot(3),
             Write::Lighting {
                 zone: 0,
                 lighting: RED
