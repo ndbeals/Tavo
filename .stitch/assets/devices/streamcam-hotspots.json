@@ -1,0 +1,11 @@
+{
+ "model": "streamcam",
+ "note": "Coordinates are in each SVG's own space.",
+ "views": {
+  "top": {
+   "svg": "streamcam-top.svg",
+   "buttons": {},
+   "zones": []
+  }
+ }
+}

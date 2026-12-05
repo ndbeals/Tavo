@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-20.5 -19.5 3614 1639">
+<g fill="none" stroke="currentColor" stroke-width="6" stroke-linejoin="round" stroke-linecap="round">
+  <path id="outline" d="M 3502,1599.5 L 51,1598.5 L 41,1595.5 L 30,1589.5 L 13.5,1569 L 7.5,1543 L 6.5,1512 L 0.5,1173 L -0.5,577 L -0.5,53 L 4.5,30 L 23,9.5 L 55,0.5 L 3516,0.5 L 3540,6.5 L 3558.5,22 L 3566.5,42 L 3567.5,173 L 3573.5,174 L 3573.5,216 L 3567.5,218 L 3566.5,1128 L 3562.5,1425 L 3559.5,1545 L 3554.5,1569 L 3534,1591.5 L 3502,1599.5 Z"/>
+  <path id="button-g1" d="M76 200 L224 200 L224 346 L76 346 Z"/>
+  <path id="button-g2" d="M76 350 L224 350 L224 496 L76 496 Z"/>
+  <path id="button-g3" d="M76 504 L224 504 L224 648 L76 648 Z"/>
+  <path id="button-g4" d="M76 650 L224 650 L224 796 L76 796 Z"/>
+  <path id="button-g5" d="M76 806 L223 806 L223 948 L76 948 Z"/>
+  <path id="button-g6" d="M76 954 L223 954 L223 1094 L76 1094 Z"/>
+  <path id="keys-typing-block" d="M264 382 L2405 382 L2405 1100 L264 1100 Z"/>
+  <path id="keys-function-row" d="M264 201 L2405 201 L2405 347 L264 347 Z"/>
+  <path id="keys-nav-cluster" d="M2444 382 L2882 382 L2882 674 L2444 674 Z"/>
+  <path id="keys-arrows" d="M2446 812 L2877 812 L2877 1097 L2446 1097 Z"/>
+  <path id="keys-numpad" d="M2917 382 L3493 382 L3493 1097 L2917 1097 Z"/>
+  <path id="row-band-1" d="M264 527 L2405 527"/>
+  <path id="row-band-2" d="M264 668 L2405 668"/>
+  <path id="row-band-3" d="M264 810 L2405 810"/>
+  <path id="row-band-4" d="M264 953 L2405 953"/>
+  <path id="volume-roller" d="M3233 62 L3472 62 L3472 160 L3233 160 Z"/>
+  <path id="case-edge" d="M6 1177 L3568 1177"/>
+  <path id="keys-print-screen" d="M2446 201 L2585 201 L2585 347 L2446 347 Z"/>
+  <path id="keys-scroll-lock" d="M2590 201 L2732 201 L2732 347 L2590 347 Z"/>
+  <path id="keys-pause-break" d="M2735 201 L2876 201 L2876 347 L2735 347 Z"/>
+  <path id="media-play" d="M2938 219 L3052 219 L3052 333 L2938 333 Z"/>
+  <path id="media-stop" d="M3083 219 L3193 219 L3193 333 L3083 333 Z"/>
+  <path id="media-prev" d="M3224 219 L3338 219 L3338 333 L3224 333 Z"/>
+  <path id="media-next" d="M3368 219 L3481 219 L3481 333 L3368 333 Z"/>
+  <path id="key-round" d="M2470 62 L2567 62 L2567 160 L2470 160 Z"/>
+  <path id="key-wifi" d="M2617 62 L2706 62 L2706 160 L2617 160 Z"/>
+  <path id="key-bluetooth" d="M2756 62 L2853 62 L2853 160 L2756 160 Z"/>
+  <path id="key-mute" d="M3088 62 L3185 62 L3185 160 L3088 160 Z"/>
+</g>
+</svg>

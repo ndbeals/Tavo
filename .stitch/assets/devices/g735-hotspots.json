@@ -1,0 +1,93 @@
+{
+ "model": "g735",
+ "note": "Coordinates are in each SVG's own space.",
+ "views": {
+  "top": {
+   "svg": "g735-top.svg",
+   "buttons": {},
+   "zones": [
+    {
+     "id": "PERKEY_COSMETIC",
+     "renderings": [
+      {
+       "type": "path",
+       "diffusorColor": "#686868",
+       "d": "M 2102.426,1746.6778 c 99.752,65.6531 199.504,131.3062 299.256,196.9593 0,151.6637 0,303.3275 0,454.9912 -272.2822,0 -544.5645,0 -816.8467,0 0,-104.3324 0,-208.6649 0,-312.9973 172.5302,-112.9844 345.0605,-225.9688 517.5907,-338.9532 Z",
+       "defs": {
+        "gradient": {
+         "type": "radial",
+         "id": "radialGradient_topZone",
+         "stopColors": [
+          {
+           "offset": "51%",
+           "color": "white",
+           "opacity": 1
+          },
+          {
+           "offset": "53%",
+           "color": "white",
+           "opacity": 0.5
+          },
+          {
+           "offset": "56%",
+           "color": "white",
+           "opacity": 0
+          }
+         ]
+        },
+        "mask": {
+         "id": "top_maskZone",
+         "type": "circle",
+         "circle": {
+          "cx": 1900,
+          "cy": 1300,
+          "r": 2000,
+          "fill": "url(#radialGradient_topZone)"
+         }
+        }
+       }
+      },
+      {
+       "type": "path",
+       "diffusorColor": "#686868",
+       "d": "M 2012.3438,2881.1023 c -116.547,0 -233.0939,0 -349.6409,0 0,-188.8163 0,-377.6325 0,-566.4488 116.4597,0 232.9193,0 349.379,0 0.087,188.8163 0.1746,377.6325 0.2619,566.4488 Z",
+       "defs": {
+        "gradient": {
+         "type": "radial",
+         "id": "radialGradient_bottomZone",
+         "stopColors": [
+          {
+           "offset": "50%",
+           "color": "white",
+           "opacity": 0
+          },
+          {
+           "offset": "53%",
+           "color": "white",
+           "opacity": 0.5
+          },
+          {
+           "offset": "56%",
+           "color": "white",
+           "opacity": 1
+          }
+         ]
+        },
+        "mask": {
+         "id": "bottom_maskZone",
+         "type": "circle",
+         "circle": {
+          "cx": 1900,
+          "cy": 1300,
+          "r": 2000,
+          "fill": "url(#radialGradient_bottomZone)"
+         }
+        }
+       }
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

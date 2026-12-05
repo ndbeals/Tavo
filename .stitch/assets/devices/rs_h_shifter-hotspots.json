@@ -1,0 +1,11 @@
+{
+ "model": "rs_h_shifter",
+ "note": "Coordinates are in each SVG's own space.",
+ "views": {
+  "top": {
+   "svg": "rs_h_shifter-top.svg",
+   "buttons": {},
+   "zones": []
+  }
+ }
+}

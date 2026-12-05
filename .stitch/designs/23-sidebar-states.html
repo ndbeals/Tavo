@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>tavo — Sidebar states</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "deeper-night": "#161720",
+            "primary-container": "#7aa2f7",
+            "on-secondary-fixed": "#161b2e",
+            "on-error-container": "#ffdad6",
+            "on-secondary": "#2b3044",
+            "midnight-ink": "#1a1b26",
+            "primary": "#aec6ff",
+            "on-tertiary-fixed": "#251a00",
+            "primary-fixed": "#d8e2ff",
+            "background": "#111318",
+            "on-primary-container": "#00367d",
+            "storm-slate": "#292e42",
+            "outline": "#8d909d",
+            "surface": "#111318",
+            "on-primary": "#002e6b",
+            "error": "#ffb4ab",
+            "secondary-container": "#43485d",
+            "outline-variant": "#434751",
+            "secondary-fixed": "#dde1fc",
+            "periwinkle-signal": "#7aa2f7",
+            "on-tertiary-fixed-variant": "#5a4300",
+            "glacier-cyan": "#7dcfff",
+            "lifted-slate": "#2d3349",
+            "on-surface": "#e2e2e9",
+            "on-tertiary": "#3f2e00",
+            "on-error": "#690005",
+            "surface-container-low": "#1a1b21",
+            "dusk-highlight": "#2C3045",
+            "tertiary-fixed-dim": "#f1c040",
+            "inverse-on-surface": "#2f3036",
+            "moonlit-lavender": "#c0caf5",
+            "error-container": "#93000a",
+            "surface-tint": "#aec6ff",
+            "tertiary-container": "#ca9d1c",
+            "on-surface-variant": "#c3c6d3",
+            "on-secondary-container": "#b3b7d1",
+            "on-secondary-fixed-variant": "#41465b",
+            "scroll-thumb": "#414868",
+            "spring-leaf": "#9ece6a",
+            "inverse-primary": "#305cac",
+            "surface-container-high": "#282a2f",
+            "twilight-edge": "#3d4462",
+            "on-primary-fixed": "#001a43",
+            "surface-variant": "#33353a",
+            "surface-dim": "#111318",
+            "surface-bright": "#37393f",
+            "secondary": "#c1c5df",
+            "primary-fixed-dim": "#aec6ff",
+            "surface-container": "#1e1f25",
+            "surface-container-highest": "#33353a",
+            "on-tertiary-container": "#4a3700",
+            "surface-container-lowest": "#0c0e13",
+            "faded-comet": "#565f89",
+            "secondary-fixed-dim": "#c1c5df",
+            "amber-lantern": "#e0af68",
+            "on-primary-fixed-variant": "#0c4393",
+            "tertiary": "#f1c040",
+            "tertiary-fixed": "#ffdf98",
+            "on-background": "#e2e2e9",
+            "inverse-surface": "#e2e2e9",
+            "neon-rose": "#f7768e"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "margin": "1rem",
+            "space-xs": "4px",
+            "space-md": "16px",
+            "space-xl": "24px",
+            "gutter": "1rem",
+            "space-lg": "20px",
+            "space-sm": "8px"
+          },
+          "fontFamily": {
+            "section-label": ["Inter"],
+            "headline-sm": ["Inter"],
+            "button": ["Inter"],
+            "numeric-data": ["JetBrains Mono"],
+            "body": ["Inter"],
+            "numeric-display": ["JetBrains Mono"]
+          },
+          "fontSize": {
+            "section-label": ["11px", { "lineHeight": "14px", "letterSpacing": "0.05em", "fontWeight": "600" }],
+            "headline-sm": ["15px", { "lineHeight": "20px", "fontWeight": "600" }],
+            "button": ["13px", { "lineHeight": "18px", "fontWeight": "500" }],
+            "numeric-data": ["12px", { "lineHeight": "16px", "fontWeight": "400" }],
+            "body": ["13px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "numeric-display": ["20px", { "lineHeight": "24px", "fontWeight": "500" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+      user-select: none;
+    }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+    }
+  
+</style>
+</head>
+<body class="bg-surface-container-lowest text-on-surface font-body text-body min-h-screen flex flex-col items-center gap-[32px] p-space-md antialiased">
+<div class="flex items-start gap-[24px] flex-wrap max-w-[1300px]">
+<div class="flex flex-col gap-[8px]"><div class="text-[13px] font-semibold text-moonlit-lavender">a · device dropdown open</div><div class="relative flex h-[440px] border border-storm-slate rounded-[6px] overflow-hidden bg-midnight-ink" style="width:280px"><aside class="w-[200px] h-full shrink-0 bg-[#161720] border-r border-[#292e42] flex flex-col" style="font-family:Inter,system-ui,sans-serif">
+<div class="px-[12px] pt-[12px] pb-[10px] border-b border-[#292e42]">
+<div class="flex items-center justify-between text-[15px] font-semibold text-[#c0caf5] leading-[20px]"><span>G502 LIGHTSPEED</span><span class="material-symbols-outlined text-[16px] text-[#565f89]">expand_less</span></div>
+<div class="flex items-center gap-[6px] mt-[2px] text-[13px]"><span class="material-symbols-outlined text-[15px] text-[#9ece6a]">battery_5_bar</span><span class="text-[#9ece6a]" style="font-family:'JetBrains Mono',monospace;font-size:12px">78%</span><span class="text-[#565f89]">· Connected</span></div>
+</div>
+<div class="px-[12px] pt-[10px] pb-[10px] border-b border-[#292e42]">
+<div class="text-[11px] font-semibold tracking-[0.06em] uppercase text-[#565f89] mb-[6px]">Profile</div>
+<button type="button" class="w-full h-[28px] px-[8px] rounded-[6px] bg-[#1a1b26] border border-[#292e42] flex items-center gap-[6px] text-[13px] text-[#c0caf5] hover:border-[#3d4462]"><span class="w-[6px] h-[6px] rounded-full bg-[#9ece6a]"></span><span class="flex-1 text-left">Shooter</span><span class="material-symbols-outlined text-[16px] text-[#565f89]">expand_more</span></button>
+<div class="mt-[4px] text-[12px] text-[#565f89]">inherits from Games</div>
+</div>
+<nav class="flex flex-col gap-[2px] p-[8px]">
+<button type="button" class="h-[30px] px-[8px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#7aa2f7] bg-[#2C3045] border-l-2 border-[#7aa2f7]"><span class="material-symbols-outlined text-[17px]">mouse</span>Buttons</button>
+<button type="button" class="h-[30px] px-[10px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#a9b1d6] hover:bg-[#2C3045] hover:text-[#c0caf5]"><span class="material-symbols-outlined text-[17px] text-[#565f89]">speed</span>DPI &amp; Report rate</button>
+<button type="button" class="h-[30px] px-[10px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#a9b1d6] hover:bg-[#2C3045] hover:text-[#c0caf5]"><span class="material-symbols-outlined text-[17px] text-[#565f89]">light_mode</span>Lighting</button>
+<button type="button" class="h-[30px] px-[10px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#a9b1d6] hover:bg-[#2C3045] hover:text-[#c0caf5]"><span class="material-symbols-outlined text-[17px] text-[#565f89]">keyboard</span>Macros</button>
+<button type="button" class="h-[30px] px-[10px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#a9b1d6] hover:bg-[#2C3045] hover:text-[#c0caf5]"><span class="material-symbols-outlined text-[17px] text-[#565f89]">layers</span>Profiles</button>
+</nav>
+<div class="mt-auto p-[16px] flex items-center"><button type="button" aria-label="Settings" class="text-[#565f89] hover:text-[#c0caf5] transition-colors duration-150 flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button></div></aside><div class="absolute left-[8px] top-[58px] w-[260px] bg-midnight-ink border border-twilight-edge rounded-[8px] shadow-[0_8px_24px_rgba(0,0,0,0.45)] p-[4px] z-10">
+<div class="h-[44px] px-[8px] rounded-[4px] flex items-center gap-[8px] bg-[#2C3045] "><span class="material-symbols-outlined text-[17px] text-[#c0caf5]">mouse</span><div class="flex-1"><div class="text-[13px] text-[#c0caf5] leading-[17px]">G502 LIGHTSPEED</div><div class="flex items-center gap-[4px] text-[12px] leading-[16px]"><span class="text-spring-leaf font-numeric-data text-[12px]">78%</span><span class="text-faded-comet">· Connected</span></div></div><span class="material-symbols-outlined text-[16px] text-periwinkle-signal">check</span></div><div class="h-[44px] px-[8px] rounded-[4px] flex items-center gap-[8px]  "><span class="material-symbols-outlined text-[17px] text-[#565f89]">keyboard</span><div class="flex-1"><div class="text-[13px] text-[#c0caf5] leading-[17px]">G915 TKL</div><div class="flex items-center gap-[4px] text-[12px] leading-[16px]"><span class="text-amber-lantern font-numeric-data text-[12px]">41%</span><span class="text-faded-comet">· Connected</span></div></div></div><div class="h-[44px] px-[8px] rounded-[4px] flex items-center gap-[8px]  opacity-50"><span class="material-symbols-outlined text-[17px] text-[#565f89]">headphones</span><div class="flex-1"><div class="text-[13px] text-[#c0caf5] leading-[17px]">PRO X Headset</div><div class="flex items-center gap-[4px] text-[12px] leading-[16px]"><span class="text-faded-comet">Offline · seen 40 min ago</span></div></div></div>
+</div></div></div>
+<div class="flex flex-col gap-[8px]"><div class="text-[13px] font-semibold text-moonlit-lavender">b · asleep (Save to mouse disabled)</div><div class="relative flex h-[440px] border border-storm-slate rounded-[6px] overflow-hidden bg-midnight-ink" style="width:662px"><aside class="w-[200px] h-full shrink-0 bg-[#161720] border-r border-[#292e42] flex flex-col" style="font-family:Inter,system-ui,sans-serif">
+<div class="px-[12px] pt-[12px] pb-[10px] border-b border-[#292e42]">
+<div class="text-[15px] font-semibold text-[#c0caf5] leading-[20px]">G502 LIGHTSPEED</div>
+<div class="mt-[2px] text-[13px]"><div class="flex items-center gap-[6px] opacity-50"><span class="material-symbols-outlined text-[15px] text-[#9ece6a]">battery_5_bar</span><span class="text-[#9ece6a]" style="font-family:'JetBrains Mono',monospace;font-size:12px">78%</span><span class="text-[#565f89]">· Asleep</span></div><div class="text-[12px] text-faded-comet mt-[2px]">Changes apply when it wakes</div></div>
+</div>
+<div class="px-[12px] pt-[10px] pb-[10px] border-b border-[#292e42]">
+<div class="text-[11px] font-semibold tracking-[0.06em] uppercase text-[#565f89] mb-[6px]">Profile</div>
+<button type="button" class="w-full h-[28px] px-[8px] rounded-[6px] bg-[#1a1b26] border border-[#292e42] flex items-center gap-[6px] text-[13px] text-[#c0caf5] hover:border-[#3d4462]"><span class="w-[6px] h-[6px] rounded-full bg-[#9ece6a]"></span><span class="flex-1 text-left">Shooter</span><span class="material-symbols-outlined text-[16px] text-[#565f89]">expand_more</span></button>
+<div class="mt-[4px] text-[12px] text-[#565f89]">inherits from Games</div>
+</div>
+<nav class="flex flex-col gap-[2px] p-[8px]">
+<button type="button" class="h-[30px] px-[8px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#7aa2f7] bg-[#2C3045] border-l-2 border-[#7aa2f7]"><span class="material-symbols-outlined text-[17px]">mouse</span>Buttons</button>
+<button type="button" class="h-[30px] px-[10px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#a9b1d6] hover:bg-[#2C3045] hover:text-[#c0caf5]"><span class="material-symbols-outlined text-[17px] text-[#565f89]">speed</span>DPI &amp; Report rate</button>
+<button type="button" class="h-[30px] px-[10px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#a9b1d6] hover:bg-[#2C3045] hover:text-[#c0caf5]"><span class="material-symbols-outlined text-[17px] text-[#565f89]">light_mode</span>Lighting</button>
+<button type="button" class="h-[30px] px-[10px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#a9b1d6] hover:bg-[#2C3045] hover:text-[#c0caf5]"><span class="material-symbols-outlined text-[17px] text-[#565f89]">keyboard</span>Macros</button>
+<button type="button" class="h-[30px] px-[10px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#a9b1d6] hover:bg-[#2C3045] hover:text-[#c0caf5]"><span class="material-symbols-outlined text-[17px] text-[#565f89]">layers</span>Profiles</button>
+</nav>
+<div class="mt-auto p-[16px] flex items-center"><button type="button" aria-label="Settings" class="text-[#565f89] hover:text-[#c0caf5] transition-colors duration-150 flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button></div></aside><div class="w-[460px] bg-midnight-ink border-l border-storm-slate"><div class="px-space-md py-space-sm border-b border-storm-slate flex items-center justify-between shrink-0 min-h-[53px]"><div><h1 class="text-headline-sm font-headline-sm text-moonlit-lavender">Buttons</h1><p class="text-body font-body text-faded-comet">Shooter, inherits from Games</p></div><div class="flex items-center gap-space-sm"><button type="button" class="h-[28px] px-space-sm rounded-[6px] bg-storm-slate text-moonlit-lavender text-button font-button whitespace-nowrap">Test buttons</button><button type="button" disabled class="h-[28px] px-space-sm rounded-[6px] bg-storm-slate text-moonlit-lavender text-button font-button flex items-center gap-space-xs opacity-40 cursor-not-allowed"><span class="material-symbols-outlined text-[15px] text-amber-lantern">memory</span><span>Save to mouse</span></button></div></div><div class="px-space-md py-space-sm text-[12px] text-faded-comet">Pages stay editable while the mouse sleeps.</div></div></div></div>
+<div class="flex flex-col gap-[8px]"><div class="text-[13px] font-semibold text-moonlit-lavender">c · battery tooltip (hover on the battery)</div><div class="relative flex h-[440px] border border-storm-slate rounded-[6px] overflow-hidden bg-midnight-ink" style="width:360px"><aside class="w-[200px] h-full shrink-0 bg-[#161720] border-r border-[#292e42] flex flex-col" style="font-family:Inter,system-ui,sans-serif">
+<div class="px-[12px] pt-[12px] pb-[10px] border-b border-[#292e42]">
+<div class="text-[15px] font-semibold text-[#c0caf5] leading-[20px]">G502 LIGHTSPEED</div>
+<div class="flex items-center gap-[6px] mt-[2px] text-[13px]"><span class="material-symbols-outlined text-[15px] text-[#9ece6a]">battery_5_bar</span><span class="text-[#9ece6a]" style="font-family:'JetBrains Mono',monospace;font-size:12px">78%</span><span class="text-[#565f89]">· Connected</span></div>
+</div>
+<div class="px-[12px] pt-[10px] pb-[10px] border-b border-[#292e42]">
+<div class="text-[11px] font-semibold tracking-[0.06em] uppercase text-[#565f89] mb-[6px]">Profile</div>
+<button type="button" class="w-full h-[28px] px-[8px] rounded-[6px] bg-[#1a1b26] border border-[#292e42] flex items-center gap-[6px] text-[13px] text-[#c0caf5] hover:border-[#3d4462]"><span class="w-[6px] h-[6px] rounded-full bg-[#9ece6a]"></span><span class="flex-1 text-left">Shooter</span><span class="material-symbols-outlined text-[16px] text-[#565f89]">expand_more</span></button>
+<div class="mt-[4px] text-[12px] text-[#565f89]">inherits from Games</div>
+</div>
+<nav class="flex flex-col gap-[2px] p-[8px]">
+<button type="button" class="h-[30px] px-[8px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#7aa2f7] bg-[#2C3045] border-l-2 border-[#7aa2f7]"><span class="material-symbols-outlined text-[17px]">mouse</span>Buttons</button>
+<button type="button" class="h-[30px] px-[10px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#a9b1d6] hover:bg-[#2C3045] hover:text-[#c0caf5]"><span class="material-symbols-outlined text-[17px] text-[#565f89]">speed</span>DPI &amp; Report rate</button>
+<button type="button" class="h-[30px] px-[10px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#a9b1d6] hover:bg-[#2C3045] hover:text-[#c0caf5]"><span class="material-symbols-outlined text-[17px] text-[#565f89]">light_mode</span>Lighting</button>
+<button type="button" class="h-[30px] px-[10px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#a9b1d6] hover:bg-[#2C3045] hover:text-[#c0caf5]"><span class="material-symbols-outlined text-[17px] text-[#565f89]">keyboard</span>Macros</button>
+<button type="button" class="h-[30px] px-[10px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#a9b1d6] hover:bg-[#2C3045] hover:text-[#c0caf5]"><span class="material-symbols-outlined text-[17px] text-[#565f89]">layers</span>Profiles</button>
+</nav>
+<div class="mt-auto p-[16px] flex items-center"><button type="button" aria-label="Settings" class="text-[#565f89] hover:text-[#c0caf5] transition-colors duration-150 flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button></div></aside><div class="absolute left-[16px] top-[66px] bg-midnight-ink border border-twilight-edge rounded-[8px] shadow-[0_8px_24px_rgba(0,0,0,0.45)] px-[10px] py-[6px] z-10 whitespace-nowrap"><div class="font-numeric-data text-numeric-data text-moonlit-lavender">4.02 V · read 3 min ago · not charging</div></div></div></div>
+<div class="flex flex-col gap-[8px]"><div class="text-[13px] font-semibold text-moonlit-lavender">d · problems tag</div><div class="relative flex h-[440px] border border-storm-slate rounded-[6px] overflow-hidden bg-midnight-ink" style="width:202px"><aside class="w-[200px] h-full shrink-0 bg-[#161720] border-r border-[#292e42] flex flex-col" style="font-family:Inter,system-ui,sans-serif">
+<div class="px-[12px] pt-[12px] pb-[10px] border-b border-[#292e42]">
+<div class="text-[15px] font-semibold text-[#c0caf5] leading-[20px]">G502 LIGHTSPEED</div>
+<div class="flex items-center gap-[6px] mt-[2px] text-[13px]"><span class="material-symbols-outlined text-[15px] text-[#9ece6a]">battery_5_bar</span><span class="text-[#9ece6a]" style="font-family:'JetBrains Mono',monospace;font-size:12px">78%</span><span class="text-[#565f89]">· Connected</span></div>
+<button type="button" class="mt-[6px] inline-flex items-center gap-[4px] h-[20px] px-[6px] rounded-full bg-[#f7768e22] text-neon-rose text-[12px] font-medium"><span class="material-symbols-outlined text-[14px]">error</span>2 problems</button>
+</div>
+<div class="px-[12px] pt-[10px] pb-[10px] border-b border-[#292e42]">
+<div class="text-[11px] font-semibold tracking-[0.06em] uppercase text-[#565f89] mb-[6px]">Profile</div>
+<button type="button" class="w-full h-[28px] px-[8px] rounded-[6px] bg-[#1a1b26] border border-[#292e42] flex items-center gap-[6px] text-[13px] text-[#c0caf5] hover:border-[#3d4462]"><span class="w-[6px] h-[6px] rounded-full bg-[#9ece6a]"></span><span class="flex-1 text-left">Shooter</span><span class="material-symbols-outlined text-[16px] text-[#565f89]">expand_more</span></button>
+<div class="mt-[4px] text-[12px] text-[#565f89]">inherits from Games</div>
+</div>
+<nav class="flex flex-col gap-[2px] p-[8px]">
+<button type="button" class="h-[30px] px-[8px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#7aa2f7] bg-[#2C3045] border-l-2 border-[#7aa2f7]"><span class="material-symbols-outlined text-[17px]">mouse</span>Buttons</button>
+<button type="button" class="h-[30px] px-[10px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#a9b1d6] hover:bg-[#2C3045] hover:text-[#c0caf5]"><span class="material-symbols-outlined text-[17px] text-[#565f89]">speed</span>DPI &amp; Report rate</button>
+<button type="button" class="h-[30px] px-[10px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#a9b1d6] hover:bg-[#2C3045] hover:text-[#c0caf5]"><span class="material-symbols-outlined text-[17px] text-[#565f89]">light_mode</span>Lighting</button>
+<button type="button" class="h-[30px] px-[10px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#a9b1d6] hover:bg-[#2C3045] hover:text-[#c0caf5]"><span class="material-symbols-outlined text-[17px] text-[#565f89]">keyboard</span>Macros</button>
+<button type="button" class="h-[30px] px-[10px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#a9b1d6] hover:bg-[#2C3045] hover:text-[#c0caf5]"><span class="material-symbols-outlined text-[17px] text-[#565f89]">layers</span>Profiles</button>
+</nav>
+<div class="mt-auto p-[16px] flex items-center"><button type="button" aria-label="Settings" class="text-[#565f89] hover:text-[#c0caf5] transition-colors duration-150 flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button></div></aside></div></div>
+</div>
+</body></html>

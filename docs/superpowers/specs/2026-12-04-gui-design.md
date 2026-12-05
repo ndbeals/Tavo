@@ -182,6 +182,13 @@ That brings the hand-edited pieces to about 16, so the design phase is about 3 e
 Each piece is reviewed in the brainstorm browser tab, then uploaded to Stitch and listed in
 `.stitch/metadata.json` like rounds 2–3. Design is done when every row above is approved.
 
+**Design phase done, 2026-12-04 (user approved every row):** screens `17-buttons-rail` … `27-notices` in
+`.stitch/designs/`, each in `.stitch/metadata.json` with its Stitch screen id; the new components are in
+`.stitch/DESIGN.md`. Built by hand from the approved 17 frame and reviewed in the browser tab, then uploaded, so
+the sidebar is identical everywhere; Stitch's own Settings (`14ff5df4…`) is kept for comparison only. Settings is
+one scrolling page with a section list (user). Problems is a popover (user). Notices sit bottom-right of the page
+area (call).
+
 ## The build (later, after the design rounds and project 3)
 
 Requirements from the tray design (project 5): on start the GUI connects to the daemon or starts it

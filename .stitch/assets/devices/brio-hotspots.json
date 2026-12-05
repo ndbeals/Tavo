@@ -1,0 +1,11 @@
+{
+ "model": "brio",
+ "note": "Coordinates are in each SVG's own space.",
+ "views": {
+  "top": {
+   "svg": "brio-top.svg",
+   "buttons": {},
+   "zones": []
+  }
+ }
+}

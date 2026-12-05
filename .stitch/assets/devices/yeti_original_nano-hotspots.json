@@ -1,0 +1,257 @@
+{
+ "model": "yeti_original_nano",
+ "note": "Coordinates are in each SVG's own space.",
+ "views": {
+  "top": {
+   "svg": "yeti_original_nano-top.svg",
+   "buttons": {},
+   "zones": [
+    {
+     "id": "ZONE_PRIMARY",
+     "renderings": [
+      {
+       "type": "path",
+       "d": "M 690, 1285 m -85, 0 a 85, 85 0 1, 0 170, 0 a 85, 85 0 1, 0 -170, 0"
+      }
+     ]
+    },
+    {
+     "id": "ZONE_BRANDING",
+     "renderings": [
+      {
+       "type": "path",
+       "d": "M 690, 1285 m -85, 0 a 85, 85 0 1, 0 170, 0 a 85, 85 0 1, 0 -170, 0"
+      }
+     ]
+    },
+    {
+     "id": "ZONE_FIVE",
+     "renderings": [
+      {
+       "type": "rect",
+       "rect": {
+        "x": "593",
+        "y": "1338",
+        "width": "15",
+        "height": "15"
+       }
+      },
+      {
+       "type": "rect",
+       "rect": {
+        "x": "580",
+        "y": "1296",
+        "width": "15",
+        "height": "15"
+       }
+      },
+      {
+       "type": "rect",
+       "rect": {
+        "x": "583",
+        "y": "1250",
+        "width": "15",
+        "height": "15"
+       }
+      },
+      {
+       "type": "rect",
+       "rect": {
+        "x": "603",
+        "y": "1215",
+        "width": "15",
+        "height": "15"
+       }
+      },
+      {
+       "type": "rect",
+       "rect": {
+        "x": "638",
+        "y": "1190",
+        "width": "15",
+        "height": "15"
+       }
+      },
+      {
+       "type": "rect",
+       "rect": {
+        "x": "685",
+        "y": "1180",
+        "width": "15",
+        "height": "15"
+       }
+      },
+      {
+       "type": "rect",
+       "rect": {
+        "x": "725",
+        "y": "1190",
+        "width": "15",
+        "height": "15"
+       }
+      }
+     ]
+    },
+    {
+     "id": "ZONE_SIX",
+     "renderings": [
+      {
+       "type": "rect",
+       "rect": {
+        "x": "760",
+        "y": "1215",
+        "width": "15",
+        "height": "15"
+       }
+      },
+      {
+       "type": "rect",
+       "rect": {
+        "x": "782",
+        "y": "1250",
+        "width": "15",
+        "height": "15"
+       }
+      },
+      {
+       "type": "rect",
+       "rect": {
+        "x": "786",
+        "y": "1296",
+        "width": "15",
+        "height": "15"
+       }
+      }
+     ]
+    },
+    {
+     "id": "ZONE_SEVEN",
+     "renderings": [
+      {
+       "type": "rect",
+       "rect": {
+        "x": "770",
+        "y": "1338",
+        "width": "15",
+        "height": "15"
+       }
+      }
+     ]
+    },
+    {
+     "id": "ZONE_LEFT_SIDE",
+     "renderings": [
+      {
+       "type": "rect",
+       "rect": {
+        "x": "620",
+        "y": "1369",
+        "width": "40",
+        "height": "40"
+       }
+      }
+     ]
+    },
+    {
+     "id": "ZONE_RIGHT_SIDE",
+     "renderings": [
+      {
+       "type": "rect",
+       "rect": {
+        "x": "720",
+        "y": "1369",
+        "width": "40",
+        "height": "40"
+       }
+      }
+     ]
+    },
+    {
+     "id": "ZONE_COMBINED",
+     "renderings": [
+      {
+       "type": "rect",
+       "rect": {
+        "x": "720",
+        "y": "1369",
+        "width": "40",
+        "height": "40"
+       }
+      },
+      {
+       "type": "rect",
+       "rect": {
+        "x": "620",
+        "y": "1369",
+        "width": "40",
+        "height": "40"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "back": {
+   "svg": "yeti_original_nano-back.svg",
+   "buttons": {},
+   "zones": [
+    {
+     "id": "ZONE_ONE",
+     "renderings": [
+      {
+       "type": "rect",
+       "rect": {
+        "x": "550",
+        "y": "810",
+        "width": "35",
+        "height": "35"
+       }
+      }
+     ]
+    },
+    {
+     "id": "ZONE_TWO",
+     "renderings": [
+      {
+       "type": "rect",
+       "rect": {
+        "x": "614",
+        "y": "766",
+        "width": "35",
+        "height": "35"
+       }
+      }
+     ]
+    },
+    {
+     "id": "ZONE_THREE",
+     "renderings": [
+      {
+       "type": "rect",
+       "rect": {
+        "x": "700",
+        "y": "766",
+        "width": "35",
+        "height": "35"
+       }
+      }
+     ]
+    },
+    {
+     "id": "ZONE_FOUR",
+     "renderings": [
+      {
+       "type": "rect",
+       "rect": {
+        "x": "757",
+        "y": "800",
+        "width": "35",
+        "height": "35"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ }
+}
