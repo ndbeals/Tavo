@@ -51,6 +51,7 @@ use crate::buttons::ButtonEngine;
 use crate::config::{Config, ConfigStore, StorePaths};
 use crate::devices::{DeviceManager, HidOpener, NoDevices, Opener};
 use crate::focus::FocusService;
+use crate::ghub::{NoProcesses, Processes, Quitter};
 #[cfg(windows)]
 use crate::input::SendInputTyper;
 use crate::input::{NoTyper, Typer};
@@ -194,6 +195,19 @@ async fn run(
     let events = broadcast::channel(EVENT_CAPACITY).0;
     let devices = DeviceManager::start(opener, events.clone(), paths, find_ghub_curve);
     tokio::spawn(follow_settings(store.config(), devices.clone(), set_level));
+    // Only the default instance sees G HUB's processes, so no other can end them.
+    let processes: Arc<dyn Processes> = match hid {
+        #[cfg(windows)]
+        true => Arc::new(procs_win::WinProcesses),
+        _ => Arc::new(NoProcesses),
+    };
+    let quitter = Arc::new(Quitter::new(instance, no_hid, processes));
+    let quit_first = store.config().borrow().settings.daemon.quit_ghub_on_start;
+    tokio::spawn(ghub::quit_on_start(
+        quit_first,
+        quitter.clone(),
+        devices.clone(),
+    ));
     // Only the default instance types: others never have a real mouse to type for.
     let typer: Arc<dyn Typer> = match hid {
         #[cfg(windows)]
@@ -226,6 +240,7 @@ async fn run(
         devices.clone(),
         store.clone(),
         engine.clone(),
+        quitter,
         shutdown.clone(),
     );
     let module = rpc::module(rpc);

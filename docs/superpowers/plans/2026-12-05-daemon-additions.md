@@ -115,3 +115,21 @@ Unverified:
 - Nothing run against this PC's windows or stores: only the parsers, on made-up files.
 - `.GamingRoot`'s layout is not documented by Microsoft, and whether a running Xbox game's path is under that folder (the folder link would then match it) is untried. Games installed from the Microsoft Store into `WindowsApps` aren't found.
 - Suspended Store apps may be listed, and a Store app shows as `ApplicationFrameHost.exe`, as it does to focus switching.
+
+## D7: Quit G HUB
+
+Built:
+- `ghub.quit`, `ghub_restarted` on `devices.list` and `restarted` on the `ghub_running` event, and `quit_ghub_on_start` (still off by default), tried once at start. Protocol stays 0.3.0.
+- The window's connector maps the quit, the "couldn't quit" page and the restarted page, which now names the service as Windows does: "LGHUB Updater Service".
+
+Decisions:
+- A process is chosen only by its executable's full path being inside G HUB's install folder, compared component by component without case. Never the updater, nothing under the daemon's own folder, and nothing whose path can't be read.
+- The folder is where `LGHUBUpdaterService`'s program is, else `Program Files\LGHUB`; either only if `lghub_agent.exe` is in it.
+- Each process is ended with `TerminateProcess`, after reading its path again through the same handle. G HUB gets no chance to save anything.
+- A quit fails if after 5 s a chosen process, or any `lghub_agent.exe`, is still running; the message names it.
+- Only the default instance with devices (not `--no-hid`) may quit; others don't even list processes.
+
+Unverified:
+- **The quit has never run against a real process**: listing with paths, ending, and finding the folder are untried (tests use made-up lists). Needs the user's OK.
+- Whether the updater brings G HUB back after this, and how soon, is untried; so is whether any process in the folder refuses a non-elevated daemon.
+- The window's confirm dialog names the agent and the tray app; the quit also closes G HUB's window and any other program in its folder.

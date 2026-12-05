@@ -83,6 +83,7 @@ trait Daemon {
     async fn diagnostics(&self) -> Result<String, RequestError>;
     async fn running_apps(&self) -> Result<Vec<RunningApp>, RequestError>;
     async fn scan_games(&self) -> Result<Vec<Game>, RequestError>;
+    async fn quit_ghub(&self) -> Result<(), RequestError>;
 }
 
 /// Connects to `instance`'s daemon, starting it if it isn't running, and follows it from a
@@ -343,6 +344,8 @@ fn set_start_with_windows(autostart: Autostart, on: bool, id: u64, out: Unbounde
 struct Mirror {
     devices: Vec<DeviceState>,
     config_dir: Option<String>,
+    /// As the last device list said.
+    ghub_running: bool,
     /// The app behind the active profile, which only the event says.
     active_app: Option<String>,
 }
@@ -395,7 +398,9 @@ impl Mirror {
         }
         self.refresh_dpi(daemon).await;
         self.report_devices(out);
-        update(out, Update::Ghub(ghub(reply.ghub_running)));
+        self.ghub_running = reply.ghub_running;
+        let ghub = ghub(reply.ghub_running, reply.ghub_restarted);
+        update(out, Update::Ghub(ghub));
         Ok(())
     }
 
@@ -450,7 +455,10 @@ impl Mirror {
                 let text = format!("Couldn't apply {what}: the mouse didn't take it");
                 update(out, Update::WriteFailed(text));
             }
-            Event::GhubRunning { running } => update(out, Update::Ghub(ghub(running))),
+            Event::GhubRunning { running, restarted } => {
+                self.ghub_running = running;
+                update(out, Update::Ghub(ghub(running, restarted)));
+            }
             Event::Battery {
                 id,
                 battery,
@@ -513,6 +521,22 @@ impl Mirror {
             Request::Rescan => {
                 return self.refresh_devices(daemon, out).await.map(done);
             }
+            Request::QuitGhub => {
+                let result = daemon.quit_ghub().await.map(done);
+                if daemon.connected() {
+                    if let Err(error) = self.refresh_devices(daemon, out).await {
+                        tracing::warn!(error = %error.message, "could not list the devices");
+                    }
+                    // The page says why, as long as G HUB is still there.
+                    if let Err(error) = &result
+                        && self.ghub_running
+                    {
+                        let why = error.message.clone();
+                        update(out, Update::Ghub(GhubState::QuitFailed(why)));
+                    }
+                }
+                return result;
+            }
             // Already running.
             Request::StartDaemon => return Ok(Reply::Done),
             _ => {
@@ -530,10 +554,11 @@ impl Mirror {
     }
 }
 
-fn ghub(running: bool) -> GhubState {
-    match running {
-        true => GhubState::Running,
-        false => GhubState::NotRunning,
+fn ghub(running: bool, restarted: bool) -> GhubState {
+    match (running, restarted) {
+        (true, true) => GhubState::Restarted,
+        (true, false) => GhubState::Running,
+        (false, _) => GhubState::NotRunning,
     }
 }
 
@@ -787,6 +812,10 @@ impl Daemon for Rpc {
 
     async fn scan_games(&self) -> Result<Vec<Game>, RequestError> {
         call(self.client.games_scan().await)
+    }
+
+    async fn quit_ghub(&self) -> Result<(), RequestError> {
+        call(self.client.ghub_quit().await)
     }
 }
 

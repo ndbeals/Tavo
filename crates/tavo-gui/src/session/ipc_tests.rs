@@ -94,6 +94,7 @@ impl Daemon for FakeLink {
     async fn devices(&self) -> Result<DevicesReply, RequestError> {
         Ok(DevicesReply {
             ghub_running: false,
+            ghub_restarted: false,
             devices: Vec::new(),
         })
     }
@@ -186,6 +187,10 @@ impl Daemon for FakeLink {
 
     async fn scan_games(&self) -> Result<Vec<Game>, RequestError> {
         Ok(Vec::new())
+    }
+
+    async fn quit_ghub(&self) -> Result<(), RequestError> {
+        Ok(())
     }
 }
 
@@ -330,7 +335,8 @@ async fn unmapped_request_says_not_available() {
     drive(vec![Ok(())], async |mut window| {
         tick(100).await;
         window.heard();
-        window.ask(Request::QuitGhub);
+        let id = DeviceId("046d:c539/1".into());
+        window.ask(Request::ButtonTest { id, on: true });
         tick(100).await;
         let error = RequestError {
             message: "Not available yet".into(),

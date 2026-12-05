@@ -44,7 +44,7 @@ pub fn window_app(window: HWND) -> Option<String> {
 }
 
 /// A process handle, closed on drop.
-struct Process(HANDLE);
+pub(crate) struct Process(pub(crate) HANDLE);
 
 impl Drop for Process {
     fn drop(&mut self) {
@@ -59,13 +59,18 @@ pub(crate) fn image_path(pid: u32) -> Option<String> {
     // SAFETY: plain call; the handle it returns is owned by `Process`, which closes it.
     let process =
         Process(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?);
+    handle_path(process.0)
+}
+
+/// The same for an open process handle with query rights.
+pub(crate) fn handle_path(process: HANDLE) -> Option<String> {
     let mut buffer = vec![0u16; MAX_LONG_PATH];
     let mut len = buffer.len() as u32;
     // SAFETY: the handle is open with PROCESS_QUERY_LIMITED_INFORMATION; `buffer` holds `len`
     // UTF-16 units, and on success the call writes the length it used back to `len`.
     unsafe {
         QueryFullProcessImageNameW(
-            process.0,
+            process,
             PROCESS_NAME_WIN32,
             PWSTR(buffer.as_mut_ptr()),
             &mut len,

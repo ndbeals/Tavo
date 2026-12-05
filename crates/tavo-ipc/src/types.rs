@@ -37,6 +37,8 @@ pub fn protocol_compatible(daemon: &str) -> bool {
 pub struct DevicesReply {
     /// Whether Logitech G HUB is running (it fights over the device, so the daemon refuses writes).
     pub ghub_running: bool,
+    /// Whether the running G HUB was started again by its updater after `ghub.quit`.
+    pub ghub_restarted: bool,
     /// Devices seen since the daemon started: the mice it has open, then the rest.
     pub devices: Vec<DeviceEntry>,
 }
@@ -232,6 +234,8 @@ pub enum Event {
     GhubRunning {
         /// Whether G HUB is running now.
         running: bool,
+        /// Whether its updater started it again within a minute of `ghub.quit`.
+        restarted: bool,
     },
     /// A new battery reading.
     Battery {
@@ -530,8 +534,12 @@ mod tests {
         );
         assert_eq!(serde_json::from_value::<DeviceEntry>(json).unwrap(), entry);
         assert_eq!(
-            serde_json::to_value(Event::GhubRunning { running: true }).unwrap(),
-            json!({"type":"ghub_running","running":true})
+            serde_json::to_value(Event::GhubRunning {
+                running: true,
+                restarted: false
+            })
+            .unwrap(),
+            json!({"type":"ghub_running","running":true,"restarted":false})
         );
         assert_eq!(
             serde_json::to_value(Topic::Devices).unwrap(),
@@ -572,7 +580,11 @@ mod tests {
     #[test]
     fn event_topics() {
         assert_eq!(
-            Event::GhubRunning { running: false }.topic(),
+            Event::GhubRunning {
+                running: false,
+                restarted: false
+            }
+            .topic(),
             Topic::Devices
         );
         assert_eq!(

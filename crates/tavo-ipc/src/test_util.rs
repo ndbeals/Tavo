@@ -66,6 +66,7 @@ impl TavoApiServer for StubServer {
     async fn devices_list(&self) -> RpcResult<DevicesReply> {
         Ok(DevicesReply {
             ghub_running: false,
+            ghub_restarted: false,
             devices: Vec::new(),
         })
     }
@@ -190,6 +191,10 @@ impl TavoApiServer for StubServer {
     }
 
     async fn games_scan(&self) -> RpcResult<Vec<Game>> {
+        Err(ErrorCode::NotAvailable.error("stub"))
+    }
+
+    async fn ghub_quit(&self) -> RpcResult<()> {
         Err(ErrorCode::NotAvailable.error("stub"))
     }
 

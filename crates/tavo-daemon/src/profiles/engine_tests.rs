@@ -924,7 +924,7 @@ async fn ghub_running_stops_macros() {
         .unwrap()
         .push("lghub_agent.exe".into());
     next(&mut rig.events, |e| {
-        matches!(e, Event::GhubRunning { running: true })
+        matches!(e, Event::GhubRunning { running: true, .. })
     })
     .await;
     next(&mut rig.events, |e| {
