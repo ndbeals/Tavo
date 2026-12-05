@@ -13,7 +13,7 @@ use tavo_core::config::{
     ProfileProblem, Resolved, ResolvedMouse, Route, button_number, model_key, resolve,
     slot_problems, zone_key,
 };
-use tavo_core::{DeviceId, DeviceInfo, OnboardProfile, ProfileSlot};
+use tavo_core::{DeviceId, DeviceInfo, Lighting, LightingZone, OnboardProfile, ProfileSlot};
 use tavo_hidpp::decode;
 use tavo_ipc::transport::Peer;
 use tavo_ipc::{ErrorCode, Event, OnboardState, Topic};
@@ -70,6 +70,8 @@ struct Shared {
     remap_len: BTreeMap<String, usize>,
     /// The mice under the button tester, each with the connection that asked.
     tests: Vec<(DeviceId, ConnectionId)>,
+    locked: bool,
+    suspended: bool,
 }
 
 impl Shared {
@@ -82,6 +84,15 @@ impl Shared {
         }
         self.active = a;
     }
+}
+
+/// What the lights follow, with `lights_off_on_lock`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionEvent {
+    Lock,
+    Unlock,
+    Suspend,
+    Resume,
 }
 
 pub struct ProfileEngine {
@@ -121,6 +132,8 @@ impl ProfileEngine {
             onboard: BTreeMap::new(),
             remap_len: BTreeMap::new(),
             tests: Vec::new(),
+            locked: false,
+            suspended: false,
         }));
         let (saved, saved_rx) = mpsc::unbounded_channel();
         let picked = Arc::new(Notify::new());
@@ -140,6 +153,7 @@ impl ProfileEngine {
             stop: stop.clone(),
             buttons: buttons.clone(),
             saved: saved_rx,
+            dimmed: Vec::new(),
         };
         let runner = tokio::spawn(runner.run(device_events, links));
         ProfileEngine {
@@ -247,6 +261,19 @@ impl ProfileEngine {
         };
         self.picked.notify_one();
         Ok(active)
+    }
+
+    /// The session was locked or unlocked, or the computer is suspending or has resumed.
+    pub fn session(&self, event: SessionEvent) {
+        let mut s = self.shared.lock().unwrap();
+        match event {
+            SessionEvent::Lock => s.locked = true,
+            SessionEvent::Unlock => s.locked = false,
+            SessionEvent::Suspend => s.suspended = true,
+            SessionEvent::Resume => s.suspended = false,
+        }
+        drop(s);
+        self.picked.notify_one();
     }
 
     /// The button tester on `id`: while on, only left click reaches apps and no binding or macro
@@ -497,11 +524,34 @@ struct Runner {
     stop: CancellationToken,
     buttons: Arc<ButtonEngine>,
     saved: mpsc::UnboundedReceiver<DeviceId>,
+    /// The zones turned off for a lock or sleep, by mouse, with what each showed. Kept apart from
+    /// `mice`, so a receiver that re-enumerates on resume still gets its lights back.
+    dimmed: Vec<(DeviceId, BTreeMap<u8, Lighting>)>,
 }
 
 impl Runner {
     async fn run(
         mut self,
+        device_events: broadcast::Receiver<Event>,
+        links: broadcast::Receiver<(DeviceId, bool)>,
+    ) {
+        self.follow(device_events, links).await;
+        // stopping while locked: the lights must not stay off
+        for (id, zones) in std::mem::take(&mut self.dimmed) {
+            for (zone, lighting) in zones {
+                let send = |d: Arc<ManagedDevice>| async move {
+                    d.device.set_lighting(zone, lighting).await
+                };
+                if let Err(e) = self.devices.call(&id, send).await {
+                    warn!(id = %id.0, error = %e.message(), "could not turn the lights back on");
+                }
+            }
+        }
+    }
+
+    /// Applies, then waits for the next change, until stopped.
+    async fn follow(
+        &mut self,
         mut device_events: broadcast::Receiver<Event>,
         mut links: broadcast::Receiver<(DeviceId, bool)>,
     ) {
@@ -742,6 +792,10 @@ impl Runner {
             .map(|(name, m)| (name.clone(), m.value.clone()))
             .collect();
         let empty = ResolvedMouse::default();
+        let dark = config.settings.daemon.lights_off_on_lock && {
+            let s = self.shared.lock().unwrap();
+            s.locked || s.suspended
+        };
         for mouse in &mut self.mice {
             mouse.retry = false;
             // slot 1 couldn't be read (the mouse not answering yet after a reconnect): try again
@@ -777,6 +831,21 @@ impl Runner {
                 s.min(dpi.stages.len().saturating_sub(1))
             });
             let (normal, gshift) = effective(settings, slot1);
+            let id = mouse.info.id.clone();
+            let at = match self.dimmed.iter().position(|d| d.0 == id) {
+                Some(at) => at,
+                None => {
+                    self.dimmed.push((id, BTreeMap::new()));
+                    self.dimmed.len() - 1
+                }
+            };
+            let lighting = darken(
+                dark,
+                zones(settings, caps).into_iter().collect(),
+                &mouse.applied.lighting,
+                &mut self.dimmed[at].1,
+                &caps.lighting,
+            );
             let target = Target {
                 onboard_slot,
                 dpi: dpi.stages.get(stage).copied(),
@@ -785,7 +854,7 @@ impl Runner {
                     true => left_click_only(mouse.remap_len.unwrap_or(REMAP_MAX)),
                     false => remap(&normal, &gshift, mouse.remap_len.unwrap_or(REMAP_MAX)),
                 }),
-                lighting: zones(settings, caps),
+                lighting,
             };
             let bindings = |len: Option<usize>| {
                 let (normal, gshift, macros) = (normal.clone(), gshift.clone(), macros.clone());
@@ -873,6 +942,10 @@ impl Runner {
             }
             mouse.failures = 0;
             let id = mouse.info.id.clone();
+            if !dark {
+                // all given back
+                self.dimmed.retain(|d| d.0 != id);
+            }
             if testing {
                 mouse.bound = None;
                 self.buttons.set_bindings(id, None);
@@ -890,6 +963,37 @@ impl Runner {
             }
         }
     }
+}
+
+/// What each zone gets. While `dark`, every zone the daemon lights (in `target`, or `sent` before)
+/// goes off and `back` keeps what it showed; otherwise a zone not in `target` gets that back.
+// shortcut: a zone the daemon never sent anything stays lit, as what it shows isn't known (slot 1's
+// LED bytes aren't decoded) and so couldn't be given back.
+fn darken(
+    dark: bool,
+    mut target: BTreeMap<u8, Lighting>,
+    sent: &BTreeMap<u8, Lighting>,
+    back: &mut BTreeMap<u8, Lighting>,
+    zones: &[LightingZone],
+) -> Vec<(u8, Lighting)> {
+    if dark {
+        for (zone, lighting) in sent {
+            back.entry(*zone).or_insert_with(|| lighting.clone());
+        }
+        back.extend(target.clone());
+        back.retain(|index, lighting| {
+            let zone = zones.iter().find(|z| z.index == *index);
+            *lighting != Lighting::Off && zone.is_some_and(|z| supports(z, &Lighting::Off))
+        });
+        for zone in back.keys() {
+            target.insert(*zone, Lighting::Off);
+        }
+    } else {
+        for (zone, lighting) in back {
+            target.entry(*zone).or_insert_with(|| lighting.clone());
+        }
+    }
+    target.into_iter().collect()
 }
 
 /// The button tester's remap table: G1 stays left click and every other button is taken out.

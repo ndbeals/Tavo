@@ -148,3 +148,22 @@ Decisions:
 
 Unverified:
 - Nothing run against a mouse or a dev daemon: only the fake device. That G1 alone in the table leaves every other button silent, the wheel's tilt included, is untried on hardware.
+
+## D9: Lights off on lock or sleep
+
+Built:
+- `session_win.rs`: a hidden window gets the session's lock and unlock messages and the suspend and resume broadcasts (default instance only). New `windows` features: `Win32_System_RemoteDesktop`, `Win32_System_LibraryLoader`, `Win32_Graphics_Gdi`.
+- With `lights_off_on_lock`, the engine sends off to the zones it lights (RAM, persist 00) while locked or suspending, and gives them back on unlock and resume, when the setting is turned off, and on shutdown while locked.
+
+Decisions:
+- A zone the daemon never sent anything is left lit: slot 1's LED bytes aren't decoded, so it couldn't be given back. With no lighting set in any profile, the setting does nothing.
+- A suspend is held up 500 ms so the writes can go out (a fixed wait).
+- Locked and then resumed stays dark until the unlock. A daemon started while locked takes the session as unlocked.
+
+Unverified:
+- Nothing run against Windows or a mouse: the tests send made-up events. Untried: that the window gets either message, that 500 ms is enough, Modern Standby's behaviour, and a daemon running elevated from the scheduled task.
+- A daemon killed while dark leaves the zones off until the next start or the mouse's power cycle.
+
+## D10: DPI level on the DPI lights
+
+Not built: blocked on the safety check with the user (`LED_CONTROL` 0x1300 fn 5 is only observed, and is not to be sent). The setting stays stored and the window shows it disabled.
