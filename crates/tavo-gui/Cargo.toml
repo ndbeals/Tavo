@@ -1,0 +1,25 @@
+[package]
+name = "tavo-gui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "tavo-gui"
+path = "src/main.rs"
+
+[features]
+# The fake daemon and the dev screens (`--screen`), for working on the window without tavod.
+fake = []
+
+[dependencies]
+gpui-kit.workspace = true
+rust-embed.workspace = true
+usage-rs.workspace = true
+
+[build-dependencies]
+embed-resource.workspace = true
