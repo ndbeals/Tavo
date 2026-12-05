@@ -194,7 +194,8 @@ pub fn edit_text(step: &Step) -> Option<String> {
     match step {
         Step::Tap(combo) | Step::Down(combo) | Step::Up(combo) => Some(combo_text(combo)),
         Step::Wait(ms) => Some(ms.to_string()),
-        Step::Text(text) => Some(text.clone()),
+        // A one-line field drops these, so such a step is shown but not edited here.
+        Step::Text(text) => (!text.contains(['\n', '\r', '\t'])).then(|| text.clone()),
         Step::Click(_) | Step::Media(_) => None,
     }
 }
@@ -410,8 +411,8 @@ pub fn new_name(profiles: &Profiles) -> String {
 mod tests {
     // Not `super::*` alone: keep the names plain.
     use super::{
-        Kind, MacroRow, Part, macro_list, move_losses, move_targets, runs_on_mouse, step_rows,
-        typed_step, used_text, with_kind,
+        Kind, MacroRow, Part, edit_text, macro_list, move_losses, move_targets, runs_on_mouse,
+        step_rows, typed_step, used_text, with_kind,
     };
     use crate::fake::FakeDaemon;
     use crate::model::{
@@ -444,6 +445,15 @@ mod tests {
         let mut rows = macro_list(profiles).into_iter();
         let found = rows.find(|r| r.home == id(home) && r.name == name);
         found.expect("a macro row")
+    }
+
+    /// The field is one line: it would drop these, and send the text without them.
+    #[test]
+    fn text_with_a_newline_or_tab_is_not_edited() {
+        for text in ["gg\n", "a\rb", "\tx"] {
+            assert_eq!(edit_text(&Step::Text(text.into())), None, "{text:?}");
+        }
+        assert_eq!(edit_text(&Step::Text("gg".into())), Some("gg".into()));
     }
 
     #[test]
