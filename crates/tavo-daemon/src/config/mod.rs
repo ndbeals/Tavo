@@ -202,7 +202,6 @@ impl ConfigStore {
 
     /// Returns once every call sent before it has run and what it changed has been published (a
     /// call's reply comes before that). At once if the store has stopped.
-    #[cfg(test)]
     pub async fn published(&self) {
         let _ = self.call(|_, _| ()).await;
     }
@@ -213,7 +212,6 @@ impl ConfigStore {
     }
 
     /// Whether there's something to undo or redo.
-    #[allow(dead_code, reason = "no IPC method reads it yet")]
     pub fn history(&self) -> watch_channel::Receiver<HistoryStatus> {
         self.history.clone()
     }

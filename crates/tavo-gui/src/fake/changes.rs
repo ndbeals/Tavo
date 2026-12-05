@@ -106,10 +106,6 @@ impl FakeDaemon {
                 self.settings.app.pinned = profile;
                 "Changed the pin".into()
             }
-            Edit::LinkApp { profile, app } => {
-                self.link_new(&profile, app, LinkWhen::Focus)?;
-                format!("Linked an app to {profile}")
-            }
             Edit::UnlinkApp { profile, app } => {
                 self.unlink(&profile, &app)?;
                 format!("Unlinked an app from {profile}")
@@ -125,12 +121,7 @@ impl FakeDaemon {
                 self.create(id, profile)?;
                 label
             }
-        })
-    }
-
-    pub(super) fn change(&mut self, change: Change) -> Done {
-        Ok(match change {
-            Change::SetMouse {
+            Edit::SetMouse {
                 profile,
                 mouse,
                 settings,
@@ -138,7 +129,7 @@ impl FakeDaemon {
                 self.set_mouse(&profile, mouse, settings)?;
                 format!("Changed {profile}")
             }
-            Change::SetMacro { profile, name, def } => {
+            Edit::SetMacro { profile, name, def } => {
                 let macros = &mut self.profile_mut(&profile)?.macros;
                 match def {
                     Some(def) => macros.insert(name.clone(), def),
@@ -146,18 +137,18 @@ impl FakeDaemon {
                 };
                 format!("Changed macro {name}")
             }
-            Change::RenameMacro { profile, from, to } => {
+            Edit::RenameMacro { profile, from, to } => {
                 self.rename_macro(&profile, &from, &to)?;
                 format!("Renamed macro {from} to {to}")
             }
-            Change::RenameProfile { profile, name } => {
+            Edit::RenameProfile { profile, name } => {
                 if name.trim().is_empty() {
                     return Err(refused("the profile needs a name".into()));
                 }
                 self.profile_mut(&profile)?.name = name.trim().into();
                 format!("Renamed {profile}")
             }
-            Change::SetParent { profile, parent } => {
+            Edit::SetParent { profile, parent } => {
                 self.known(&parent)?;
                 if profile == ProfileId::default_id()
                     || chain(&self.profiles, &parent).0.contains(&profile)
@@ -167,22 +158,22 @@ impl FakeDaemon {
                 self.profile_mut(&profile)?.parent = Some(parent);
                 format!("Moved {profile}")
             }
-            Change::DeleteProfile { profile } => {
+            Edit::DeleteProfile { profile } => {
                 self.delete(&profile)?;
                 format!("Deleted {profile}")
             }
-            Change::SetAutoSwitch { profile, enabled } => {
+            Edit::SetAutoSwitch { profile, enabled } => {
                 self.profile_mut(&profile)?.auto_switch = enabled;
                 format!("Changed automatic switching of {profile}")
             }
-            Change::SetLightingLock { profile } => {
+            Edit::SetLightingLock { profile } => {
                 if let Some(id) = &profile {
                     self.known(id)?;
                 }
                 self.settings.app.lighting_lock = profile;
                 "Changed the lighting lock".into()
             }
-            Change::SetOnboardSlot { profile, slot } => {
+            Edit::SetOnboardSlot { profile, slot } => {
                 if profile == ProfileId::default_id() || slot.is_some_and(|s| !(2..=5).contains(&s))
                 {
                     return Err(refused(format!("{profile} can't take that slot")));
@@ -190,18 +181,18 @@ impl FakeDaemon {
                 self.profile_mut(&profile)?.onboard = slot;
                 format!("Changed the slot of {profile}")
             }
-            Change::LinkApp { profile, app, when } => {
+            Edit::LinkApp { profile, app, when } => {
                 self.link_new(&profile, app, when)?;
                 format!("Linked an app to {profile}")
             }
-            Change::SetLinkWhen { profile, app, when } => {
+            Edit::SetLinkWhen { profile, app, when } => {
                 if !self.unlink(&profile, &app)? {
                     return Err(refused(format!("that app isn't linked to {profile}")));
                 }
                 self.link(&profile, app, when)?;
                 format!("Changed a link of {profile}")
             }
-            Change::MoveMacro { name, from, to } => {
+            Edit::MoveMacro { name, from, to } => {
                 if from != to {
                     if self.profile_mut(&to)?.macros.contains_key(&name) {
                         return Err(refused(format!("{to} already has a macro {name}")));
@@ -212,7 +203,7 @@ impl FakeDaemon {
                 }
                 format!("Moved macro {name}")
             }
-            Change::CreateProfiles { profiles } => {
+            Edit::CreateProfiles { profiles } => {
                 let label = format!("Created {} profiles", profiles.len());
                 for new in profiles {
                     let profile = Profile {
@@ -225,11 +216,13 @@ impl FakeDaemon {
                 }
                 label
             }
-            Change::SetSettings(settings) => {
-                self.settings = *settings;
-                "Changed settings".into()
-            }
         })
+    }
+
+    pub(super) fn change(&mut self, change: Change) -> Done {
+        let Change::SetSettings(settings) = change;
+        self.settings = *settings;
+        Ok("Changed settings".into())
     }
 
     fn profile_mut(&mut self, id: &ProfileId) -> Result<&mut Profile, RequestError> {
@@ -273,17 +266,12 @@ impl FakeDaemon {
 
     /// Takes `app` out of both of the profile's link lists; whether it was in either.
     fn unlink(&mut self, id: &ProfileId, app: &str) -> Result<bool, RequestError> {
-        let other = |a: &String| !a.eq_ignore_ascii_case(app);
-        let apps = &mut self.profile_mut(id)?.apps;
-        let mut count = apps.len();
-        apps.retain(other);
-        let mut found = apps.len() != count;
-        if let Some(extra) = self.overlay.get_mut(id) {
-            count = extra.running_apps.len();
-            extra.running_apps.retain(other);
-            found |= extra.running_apps.len() != count;
+        let profile = self.profile_mut(id)?;
+        let count = profile.apps.len() + profile.running_apps.len();
+        for apps in [&mut profile.apps, &mut profile.running_apps] {
+            apps.retain(|a| !a.eq_ignore_ascii_case(app));
         }
-        Ok(found)
+        Ok(profile.apps.len() + profile.running_apps.len() != count)
     }
 
     /// Like the daemon, refuses only the profile's own repeat: two profiles may link one app.
@@ -293,27 +281,21 @@ impl FakeDaemon {
         app: String,
         when: LinkWhen,
     ) -> Result<(), RequestError> {
-        let same = |a: &String| a.eq_ignore_ascii_case(&app);
-        let running = self.overlay.get(id).map(|e| &e.running_apps);
-        if self
-            .profiles
-            .get(id)
-            .is_some_and(|p| p.apps.iter().any(same))
-            || running.is_some_and(|apps| apps.iter().any(same))
-        {
+        let linked = self.profiles.get(id).is_some_and(|p| {
+            let mut apps = p.apps.iter().chain(&p.running_apps);
+            apps.any(|a| a.eq_ignore_ascii_case(&app))
+        });
+        if linked {
             return Err(refused(format!("that app is already linked to {id}")));
         }
         self.link(id, app, when)
     }
 
     fn link(&mut self, id: &ProfileId, app: String, when: LinkWhen) -> Result<(), RequestError> {
-        let apps = &mut self.profile_mut(id)?.apps;
+        let profile = self.profile_mut(id)?;
         match when {
-            LinkWhen::Focus => apps.push(app),
-            LinkWhen::Running => {
-                let extra = self.overlay.entry(id.clone()).or_default();
-                extra.running_apps.push(app);
-            }
+            LinkWhen::Focus => profile.apps.push(app),
+            LinkWhen::Running => profile.running_apps.push(app),
         }
         Ok(())
     }
@@ -432,8 +414,8 @@ mod tests {
         }
     }
 
-    fn ok(daemon: &mut FakeDaemon, change: Change) {
-        assert_eq!(send(daemon, Request::Change(change)), Ok(Reply::Done));
+    fn ok(daemon: &mut FakeDaemon, change: Edit) {
+        assert_eq!(send(daemon, Request::Edit(change)), Ok(Reply::Done));
     }
 
     fn undo(daemon: &mut FakeDaemon) {
@@ -464,7 +446,7 @@ mod tests {
     }
 
     fn set(daemon: &mut FakeDaemon, profile: &str, settings: Vec<MouseSetting>) {
-        let change = Change::SetMouse {
+        let change = Edit::SetMouse {
             profile: id(profile),
             mouse: mouse(),
             settings,
@@ -507,7 +489,7 @@ mod tests {
         let mut daemon = FakeDaemon::seeded();
         ok(
             &mut daemon,
-            Change::DeleteProfile {
+            Edit::DeleteProfile {
                 profile: id("games"),
             },
         );
@@ -521,10 +503,10 @@ mod tests {
         // `default` sets none, so nothing of Games' 1000 is left.
         assert_eq!(mice[&mouse()].report_rate, None);
 
-        let default = Change::DeleteProfile {
+        let default = Edit::DeleteProfile {
             profile: id("default"),
         };
-        assert!(send(&mut daemon, Request::Change(default)).is_err());
+        assert!(send(&mut daemon, Request::Edit(default)).is_err());
     }
 
     #[test]
@@ -533,7 +515,7 @@ mod tests {
         let before = profiles(&daemon);
         ok(
             &mut daemon,
-            Change::DeleteProfile {
+            Edit::DeleteProfile {
                 profile: id("shooter"),
             },
         );
@@ -563,16 +545,16 @@ mod tests {
         });
         let before = profiles(&daemon);
         for change in [
-            Change::RenameProfile {
+            Edit::RenameProfile {
                 profile: id("racing"),
                 name: "Rally".into(),
             },
             // It would move racing up.
-            Change::DeleteProfile {
+            Edit::DeleteProfile {
                 profile: id("games"),
             },
         ] {
-            assert!(send(&mut daemon, Request::Change(change)).is_err());
+            assert!(send(&mut daemon, Request::Edit(change)).is_err());
         }
         assert_eq!(profiles(&daemon), before);
         assert_eq!(daemon.history, HistoryStatus::default());
@@ -597,7 +579,7 @@ mod tests {
     fn lock_does_not_change_a_profiles_own_lighting() {
         let mut daemon = FakeDaemon::seeded();
         let own = detail(&daemon, "racing").lighting;
-        let lock = Change::SetLightingLock {
+        let lock = Edit::SetLightingLock {
             profile: Some(id("shooter")),
         };
         ok(&mut daemon, lock);
@@ -622,7 +604,7 @@ mod tests {
         // Between "in focus" and "while running".
         ok(
             &mut daemon,
-            Change::SetLinkWhen {
+            Edit::SetLinkWhen {
                 profile: id("shooter"),
                 app: SHOOTER_EXE.into(),
                 when: LinkWhen::Running,
@@ -637,12 +619,12 @@ mod tests {
 
         // The profile already has it, whichever list it's in.
         for app in [SHOOTER_EXE, ARENA] {
-            let again = Change::LinkApp {
+            let again = Edit::LinkApp {
                 profile: id("shooter"),
                 app: app.to_uppercase(),
                 when: LinkWhen::Running,
             };
-            assert!(send(&mut daemon, Request::Change(again)).is_err());
+            assert!(send(&mut daemon, Request::Edit(again)).is_err());
         }
         assert_eq!(apps(&daemon, "shooter"), seeded);
         assert!(!daemon.history.can_undo);
@@ -650,7 +632,7 @@ mod tests {
         // Another profile may link it too, as the daemon allows.
         ok(
             &mut daemon,
-            Change::LinkApp {
+            Edit::LinkApp {
                 profile: id("racing"),
                 app: ARENA.into(),
                 when: LinkWhen::Focus,
@@ -827,12 +809,12 @@ mod tests {
 
         // Not on the mouse: nothing to save to.
         assert!(send(&mut daemon, Request::SaveToMouse(id("games"))).is_err());
-        let slot = |profile, slot| Change::SetOnboardSlot {
+        let slot = |profile, slot| Edit::SetOnboardSlot {
             profile: id(profile),
             slot,
         };
-        assert!(send(&mut daemon, Request::Change(slot("games", Some(6)))).is_err());
-        assert!(send(&mut daemon, Request::Change(slot("default", Some(2)))).is_err());
+        assert!(send(&mut daemon, Request::Edit(slot("games", Some(6)))).is_err());
+        assert!(send(&mut daemon, Request::Edit(slot("default", Some(2)))).is_err());
         ok(&mut daemon, slot("games", Some(4)));
         assert_eq!(state(&daemon, "games"), OnboardState::OutOfDate);
     }
@@ -842,12 +824,12 @@ mod tests {
         let mut daemon = FakeDaemon::seeded();
         let refused = |daemon: &mut FakeDaemon, change| {
             let before = profiles(daemon);
-            assert!(send(daemon, Request::Change(change)).is_err());
+            assert!(send(daemon, Request::Edit(change)).is_err());
             assert_eq!(profiles(daemon), before);
         };
 
         // A parent loop, and a batch with one bad profile, change nothing.
-        let parent = |profile, parent| Change::SetParent {
+        let parent = |profile, parent| Edit::SetParent {
             profile: id(profile),
             parent: id(parent),
         };
@@ -861,7 +843,7 @@ mod tests {
             parent: id("games"),
             apps: vec![format!(r"D:\Games\{profile}\")],
         };
-        let batch = |ids: [&str; 2]| Change::CreateProfiles {
+        let batch = |ids: [&str; 2]| Edit::CreateProfiles {
             profiles: ids.map(new).into(),
         };
         refused(&mut daemon, batch(["puzzle", "racing"]));
@@ -871,7 +853,7 @@ mod tests {
         assert!(!profiles(&daemon).details.contains_key(&id("puzzle")));
 
         // Macros: renaming takes the bindings along, and a taken name is refused.
-        let rename = |from: &str, to: &str| Change::RenameMacro {
+        let rename = |from: &str, to: &str| Edit::RenameMacro {
             profile: id("default"),
             from: from.into(),
             to: to.into(),
@@ -881,7 +863,7 @@ mod tests {
         let m = detail(&daemon, "shooter").reply.resolved.mice[&mouse()].clone();
         assert_eq!(m.buttons["g9"].value, ButtonAction::Macro("Reload".into()));
 
-        let to_games = || Change::MoveMacro {
+        let to_games = || Edit::MoveMacro {
             name: "Reload".into(),
             from: id("default"),
             to: id("games"),
@@ -889,7 +871,7 @@ mod tests {
         ok(&mut daemon, to_games());
         let macros = detail(&daemon, "shooter").reply.resolved.macros;
         assert_eq!(macros["Reload"].from, id("games"));
-        let copy = |def| Change::SetMacro {
+        let copy = |def| Edit::SetMacro {
             profile: id("default"),
             name: "Reload".into(),
             def,
@@ -897,7 +879,7 @@ mod tests {
         ok(&mut daemon, copy(Some(MacroDef::Once { steps: vec![] })));
         refused(
             &mut daemon,
-            Change::MoveMacro {
+            Edit::MoveMacro {
                 name: "Reload".into(),
                 from: id("default"),
                 to: id("games"),
@@ -907,7 +889,7 @@ mod tests {
 
         ok(
             &mut daemon,
-            Change::SetAutoSwitch {
+            Edit::SetAutoSwitch {
                 profile: id("shooter"),
                 enabled: false,
             },
@@ -916,7 +898,8 @@ mod tests {
 
         let mut settings = profiles(&daemon).settings;
         settings.gui.notice_on_switch = false;
-        ok(&mut daemon, Change::SetSettings(Box::new(settings.clone())));
+        let set = Request::Change(Change::SetSettings(Box::new(settings.clone())));
+        assert_eq!(send(&mut daemon, set), Ok(Reply::Done));
         assert_eq!(profiles(&daemon).settings, settings);
 
         let out = daemon.handle(Request::SetAutostart(false));

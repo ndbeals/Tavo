@@ -214,6 +214,7 @@ pub(super) fn profiles() -> BTreeMap<ProfileId, Profile> {
         },
     );
     shooter.apps = vec![r"D:\Games\ExampleShooter\ExampleShooter.exe".into()];
+    shooter.running_apps = vec![r"D:\Games\Arena\".into()];
     shooter.onboard = Some(2);
     let strategy = with(
         profile("Strategy", Some("games")),
@@ -333,7 +334,6 @@ pub(super) fn overlay() -> BTreeMap<ProfileId, Extra> {
                 lighting: zone("logo", Effect::Breathing, [0xFF, 0x6B, 0x6B], 4000, 80),
                 // Screen 16's "Lighting · on".
                 lighting_off: Some(false),
-                running_apps: vec![r"D:\Games\Arena\".into()],
             },
         ),
         (id("racing"), fixed([0xE0, 0xAF, 0x68])),

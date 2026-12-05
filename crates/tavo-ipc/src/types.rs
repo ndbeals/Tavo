@@ -9,7 +9,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// Protocol version spoken by this build, `major.minor.patch`.
-pub const PROTOCOL_VERSION: &str = "0.2.0";
+pub const PROTOCOL_VERSION: &str = "0.3.0";
 
 /// Whether a daemon speaking protocol `daemon` is compatible with this build: same major, and
 /// when the major is 0 also the same minor (semver 0.x convention). Unparseable versions are
@@ -55,8 +55,10 @@ pub struct ProfileSummary {
     pub name: String,
     /// The profile it inherits from; `default` when none is set.
     pub parent: Option<ProfileId>,
-    /// The apps that switch to it.
+    /// The apps that switch to it when they have focus.
     pub apps: Vec<String>,
+    /// The apps that switch to it while they run.
+    pub running_apps: Vec<String>,
     /// Whether its apps switch to it.
     pub auto_switch: bool,
     /// Its on-board slot (`default` is slot 1) and whether the mouse holds what it would save;
@@ -116,6 +118,8 @@ pub struct ProfilesReply {
     pub active: ActiveProfile,
     /// The app-wide settings.
     pub settings: AppSettings,
+    /// Whether there is something to undo or redo.
+    pub history: HistoryStatus,
 }
 
 /// A subscribable group of events.
@@ -129,7 +133,7 @@ pub enum Topic {
     /// Button presses (reported whenever the daemon has the mouse), and macros starting and
     /// stopping.
     Buttons,
-    /// The active profile and the config's problems.
+    /// The active profile, the config's problems and changes, and the undo history.
     Profiles,
 }
 
@@ -185,6 +189,14 @@ pub enum Event {
         /// What `config.problems` returns now.
         status: ConfigStatus,
     },
+    /// A profile or a setting changed, by an edit or by hand: read them again (also sent as the
+    /// `profiles` snapshot).
+    ConfigChanged,
+    /// Whether there is something to undo or redo changed (also sent as the `profiles` snapshot).
+    History {
+        /// What holds now.
+        status: HistoryStatus,
+    },
 }
 
 impl Event {
@@ -196,7 +208,10 @@ impl Event {
             }
             Event::Battery { .. } => Topic::Battery,
             Event::Buttons { .. } | Event::Macro { .. } => Topic::Buttons,
-            Event::ActiveProfile { .. } | Event::ConfigProblems { .. } => Topic::Profiles,
+            Event::ActiveProfile { .. }
+            | Event::ConfigProblems { .. }
+            | Event::ConfigChanged
+            | Event::History { .. } => Topic::Profiles,
         }
     }
 }
@@ -423,9 +438,9 @@ mod tests {
 
     #[test]
     fn protocol_compatibility() {
-        assert!(protocol_compatible("0.2.0"));
-        assert!(protocol_compatible("0.2.3"));
-        assert!(!protocol_compatible("0.1.0"));
+        assert!(protocol_compatible("0.3.0"));
+        assert!(protocol_compatible("0.3.3"));
+        assert!(!protocol_compatible("0.2.0"));
         assert!(!protocol_compatible("1.1.0"));
         assert!(!protocol_compatible("garbage"));
     }

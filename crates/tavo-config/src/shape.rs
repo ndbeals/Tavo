@@ -12,7 +12,7 @@ use serde_json::Value as Json;
 use tavo_core::config::is_valid_id;
 
 use crate::Value;
-use crate::types::{button_key, stage_number};
+use crate::types::{button_key, is_macro_name, stage_number};
 
 /// What a value can be in a file.
 #[derive(Clone, Debug)]
@@ -63,6 +63,8 @@ pub enum StrKind {
 pub enum KeyKind {
     /// An id, such as a mouse's model key or a lighting zone.
     Id,
+    /// A macro's name.
+    Name,
     /// A DPI stage's number, from 1.
     Stage,
     /// A button's name, `g1` to `g16`.
@@ -135,6 +137,7 @@ impl KeyKind {
     fn value_for(self, key: &str, value: &Shape) -> Option<Shape> {
         let allowed = match self {
             KeyKind::Id => is_valid_id(key),
+            KeyKind::Name => is_macro_name(key),
             KeyKind::Stage => stage_number(key).is_some(),
             KeyKind::Button => button_key(key).is_some(),
         };

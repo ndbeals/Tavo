@@ -91,7 +91,7 @@ pub enum ProfileCommand {
     Unpin,
     /// Switch to a profile when an app has focus: an exe name, an exe's full path, or a folder
     /// (ending in `\`) for every app in it
-    Link(AppArgs),
+    Link(LinkArgs),
     /// Remove an app link
     Unlink(AppArgs),
     /// Create a profile
@@ -116,6 +116,16 @@ pub struct AppArgs {
     pub id: String,
     /// The app's exe name (cs2.exe), its full path, or a folder's full path ending in `\`
     pub path: String,
+}
+
+#[derive(Args)]
+pub struct LinkArgs {
+    pub id: String,
+    /// The app's exe name (cs2.exe), its full path, or a folder's full path ending in `\`
+    pub path: String,
+    /// Switch to the profile for as long as the app runs, not only while it has focus
+    #[usage(long)]
+    pub running: bool,
 }
 
 #[derive(Args)]

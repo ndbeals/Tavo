@@ -176,6 +176,7 @@ impl Make {
     fn map(self, shape: &Shape, keys: KeyKind) -> BoxedStrategy<Value> {
         let keys = match keys {
             KeyKind::Id => names('a', 3),
+            KeyKind::Name => vec!["spray".into(), "Reload burst".into()],
             KeyKind::Button => vec!["g1".into(), "g4".into(), "g16".into()],
             KeyKind::Stage => vec!["1".into(), "2".into(), "255".into()],
         };

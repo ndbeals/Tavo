@@ -757,12 +757,21 @@
               "$ref": "#/definitions/AppSettings"
             }
           ]
+        },
+        "history": {
+          "description": "Whether there is something to undo or redo.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/HistoryStatus"
+            }
+          ]
         }
       },
       "required": [
         "profiles",
         "active",
-        "settings"
+        "settings",
+        "history"
       ],
       "description": "The reply to `profiles.list`."
     },
@@ -797,7 +806,14 @@
           "items": {
             "type": "string"
           },
-          "description": "The apps that switch to it."
+          "description": "The apps that switch to it when they have focus."
+        },
+        "running_apps": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The apps that switch to it while they run."
         },
         "auto_switch": {
           "type": "boolean",
@@ -819,6 +835,7 @@
         "id",
         "name",
         "apps",
+        "running_apps",
         "auto_switch"
       ],
       "description": "One profile, as `profiles.list` shows it."
@@ -929,6 +946,24 @@
           "default": null
         }
       }
+    },
+    "HistoryStatus": {
+      "type": "object",
+      "properties": {
+        "can_undo": {
+          "type": "boolean",
+          "description": "There is a change to undo."
+        },
+        "can_redo": {
+          "type": "boolean",
+          "description": "There is an undone change to redo."
+        }
+      },
+      "required": [
+        "can_undo",
+        "can_redo"
+      ],
+      "description": "Whether there is something to undo or redo."
     },
     "ProfileReply": {
       "type": "object",
@@ -1956,6 +1991,14 @@
             },
             "app": {
               "type": "string"
+            },
+            "when": {
+              "default": "focus",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/LinkWhen"
+                }
+              ]
             }
           },
           "required": [
@@ -1982,7 +2025,33 @@
             "type",
             "profile",
             "app"
-          ]
+          ],
+          "description": "Takes the link out of both lists."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "set_link_when"
+            },
+            "profile": {
+              "$ref": "#/definitions/ProfileId"
+            },
+            "app": {
+              "type": "string"
+            },
+            "when": {
+              "$ref": "#/definitions/LinkWhen"
+            }
+          },
+          "required": [
+            "type",
+            "profile",
+            "app",
+            "when"
+          ],
+          "description": "Moves a link to the other list."
         },
         {
           "type": "object",
@@ -2015,7 +2084,520 @@
             "type",
             "id"
           ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "create_profiles"
+            },
+            "profiles": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/NewProfile"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "profiles"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "delete_profile"
+            },
+            "profile": {
+              "$ref": "#/definitions/ProfileId"
+            }
+          },
+          "required": [
+            "type",
+            "profile"
+          ],
+          "description": "Its children move up to its parent."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "rename_profile"
+            },
+            "profile": {
+              "$ref": "#/definitions/ProfileId"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "profile",
+            "name"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "set_parent"
+            },
+            "profile": {
+              "$ref": "#/definitions/ProfileId"
+            },
+            "parent": {
+              "$ref": "#/definitions/ProfileId"
+            }
+          },
+          "required": [
+            "type",
+            "profile",
+            "parent"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "set_auto_switch"
+            },
+            "profile": {
+              "$ref": "#/definitions/ProfileId"
+            },
+            "enabled": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "profile",
+            "enabled"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "set_onboard_slot"
+            },
+            "profile": {
+              "$ref": "#/definitions/ProfileId"
+            },
+            "slot": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint8",
+              "minimum": 0,
+              "maximum": 255
+            }
+          },
+          "required": [
+            "type",
+            "profile"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "set_lighting_lock"
+            },
+            "profile": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ProfileId"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "description": "`None` unlocks."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "set_mouse"
+            },
+            "profile": {
+              "$ref": "#/definitions/ProfileId"
+            },
+            "mouse": {
+              "type": "string"
+            },
+            "settings": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/MouseSetting"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "profile",
+            "mouse",
+            "settings"
+          ],
+          "description": "A `None` inside a setting inherits it again. The settings are one step together."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "set_macro"
+            },
+            "profile": {
+              "$ref": "#/definitions/ProfileId"
+            },
+            "name": {
+              "type": "string"
+            },
+            "def": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/MacroDef"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "profile",
+            "name"
+          ],
+          "description": "The whole definition; `None` removes the macro."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "rename_macro"
+            },
+            "profile": {
+              "$ref": "#/definitions/ProfileId"
+            },
+            "from": {
+              "type": "string"
+            },
+            "to": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "profile",
+            "from",
+            "to"
+          ],
+          "description": "The bindings that ran this definition run it by its new name."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "move_macro"
+            },
+            "name": {
+              "type": "string"
+            },
+            "from": {
+              "$ref": "#/definitions/ProfileId"
+            },
+            "to": {
+              "$ref": "#/definitions/ProfileId"
+            }
+          },
+          "required": [
+            "type",
+            "name",
+            "from",
+            "to"
+          ]
         }
+      ],
+      "description": "One change, and one undo step."
+    },
+    "LinkWhen": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "focus",
+          "description": "While the app has focus."
+        },
+        {
+          "type": "string",
+          "const": "running",
+          "description": "While the app runs."
+        }
+      ],
+      "description": "When an app link switches to its profile."
+    },
+    "NewProfile": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/ProfileId"
+        },
+        "name": {
+          "type": "string"
+        },
+        "parent": {
+          "$ref": "#/definitions/ProfileId"
+        },
+        "apps": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "parent",
+        "apps"
+      ]
+    },
+    "MouseSetting": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "lighting_off": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "lighting_off"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "dpi_stage": {
+              "type": "object",
+              "properties": {
+                "stage": {
+                  "type": "integer",
+                  "format": "uint8",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                "dpi": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "uint16",
+                  "minimum": 0,
+                  "maximum": 65535
+                }
+              },
+              "required": [
+                "stage"
+              ]
+            }
+          },
+          "required": [
+            "dpi_stage"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "default_stage": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint8",
+              "minimum": 0,
+              "maximum": 255
+            }
+          },
+          "required": [
+            "default_stage"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "shift": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint16",
+              "minimum": 0,
+              "maximum": 65535
+            }
+          },
+          "required": [
+            "shift"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "report_rate": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint16",
+              "minimum": 0,
+              "maximum": 65535
+            }
+          },
+          "required": [
+            "report_rate"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "lighting": {
+              "type": "object",
+              "properties": {
+                "zone": {
+                  "type": "string"
+                },
+                "lighting": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/ZoneLighting"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "zone"
+              ]
+            }
+          },
+          "required": [
+            "lighting"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "button": {
+              "type": "object",
+              "properties": {
+                "button": {
+                  "type": "integer",
+                  "format": "uint8",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                "gshift": {
+                  "type": "boolean"
+                },
+                "action": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/ButtonAction"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "button",
+                "gshift"
+              ]
+            }
+          },
+          "required": [
+            "button"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ZoneLighting": {
+      "type": "object",
+      "properties": {
+        "effect": {
+          "$ref": "#/definitions/Effect"
+        },
+        "rgb": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint8",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "period_ms": {
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "brightness": {
+          "type": "integer",
+          "format": "uint8",
+          "minimum": 0,
+          "maximum": 255
+        }
+      },
+      "required": [
+        "effect",
+        "rgb",
+        "period_ms",
+        "brightness"
+      ],
+      "description": "A zone's lighting as a client sets it: an effect uses only the fields it has."
+    },
+    "Effect": {
+      "type": "string",
+      "enum": [
+        "off",
+        "fixed",
+        "cycle",
+        "breathing"
       ]
     },
     "ConfigStatus": {
@@ -2154,7 +2736,7 @@
         {
           "type": "string",
           "const": "profiles",
-          "description": "The active profile and the config's problems."
+          "description": "The active profile, the config's problems and changes, and the undo history."
         }
       ],
       "description": "A subscribable group of events."
@@ -2369,6 +2951,41 @@
             "status"
           ],
           "description": "The config's problems changed (also sent as the `profiles` snapshot)."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "config_changed"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "description": "A profile or a setting changed, by an edit or by hand: read them again (also sent as the\n`profiles` snapshot)."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "history"
+            },
+            "status": {
+              "description": "What holds now.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/HistoryStatus"
+                }
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "status"
+          ],
+          "description": "Whether there is something to undo or redo changed (also sent as the `profiles` snapshot)."
         }
       ],
       "description": "An event pushed to subscribers."

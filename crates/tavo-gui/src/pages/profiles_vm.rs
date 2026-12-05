@@ -295,7 +295,7 @@ mod tests {
     };
     use crate::fake::FakeDaemon;
     use crate::model::{OnboardState, OnboardStatus, ProfileId};
-    use crate::protocol::{Change, Inbound, LinkWhen, MouseSetting, Profiles, Request, Update};
+    use crate::protocol::{Edit, Inbound, LinkWhen, MouseSetting, Profiles, Request, Update};
 
     fn id(id: &str) -> ProfileId {
         ProfileId::new(id).unwrap()
@@ -441,7 +441,7 @@ mod tests {
     fn disable_lighting_is_one_inherited_setting() {
         let mut daemon = FakeDaemon::seeded();
         let set = |daemon: &mut FakeDaemon, profile: &str, off| {
-            daemon.handle(Request::Change(Change::SetMouse {
+            daemon.handle(Request::Edit(Edit::SetMouse {
                 profile: id(profile),
                 mouse: "g502-lightspeed".into(),
                 settings: vec![MouseSetting::LightingOff(off)],
@@ -494,7 +494,7 @@ mod tests {
             setting(&daemon, "shooter", false),
             MouseSetting::LightingOff(None)
         );
-        daemon.handle(Request::Change(Change::SetMouse {
+        daemon.handle(Request::Edit(Edit::SetMouse {
             profile: id("games"),
             mouse: "g502-lightspeed".into(),
             settings: vec![MouseSetting::LightingOff(Some(true))],
@@ -516,7 +516,7 @@ mod tests {
     #[test]
     fn a_shift_value_of_its_own_is_a_row() {
         let mut daemon = FakeDaemon::seeded();
-        daemon.handle(Request::Change(Change::SetMouse {
+        daemon.handle(Request::Edit(Edit::SetMouse {
             profile: id("strategy"),
             mouse: "g502-lightspeed".into(),
             settings: vec![MouseSetting::Shift(Some(600))],

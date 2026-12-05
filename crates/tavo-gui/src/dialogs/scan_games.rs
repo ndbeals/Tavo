@@ -9,7 +9,7 @@ use gpui_kit::*;
 use crate::assets::MONO_FONT;
 use crate::dialogs::new_profile::new_id;
 use crate::model::ProfileId;
-use crate::protocol::{Change, Game, NewProfile, Reply, Request, Store};
+use crate::protocol::{Edit, Game, NewProfile, Reply, Request, Store};
 use crate::session::Session;
 use crate::theme::ActivePalette as _;
 use crate::widgets::{
@@ -83,7 +83,7 @@ fn folder(game: &Game) -> Option<String> {
 
 /// The one change that gives each of `games` a profile under Games, creating that first if there
 /// is none; `None` with no game to add.
-fn create(mut existing: Vec<ProfileId>, games: &[Game]) -> Option<Change> {
+fn create(mut existing: Vec<ProfileId>, games: &[Game]) -> Option<Edit> {
     let parent = ProfileId::new("games").ok()?;
     let mut profiles = Vec::new();
     if !existing.contains(&parent) {
@@ -108,7 +108,7 @@ fn create(mut existing: Vec<ProfileId>, games: &[Game]) -> Option<Change> {
             apps: vec![app],
         });
     }
-    (profiles.len() > under).then_some(Change::CreateProfiles { profiles })
+    (profiles.len() > under).then_some(Edit::CreateProfiles { profiles })
 }
 
 /// Asks for a scan, then offers a profile for each game found. `unticked` rows begin unticked.
@@ -184,7 +184,7 @@ pub fn open(
             };
             let existing = profiles.list.iter().map(|p| p.id.clone()).collect();
             if let Some(change) = create(existing, &games) {
-                drop(session.request(Request::Change(change), cx));
+                drop(session.request(Request::Edit(change), cx));
             }
         });
     })

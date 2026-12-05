@@ -16,7 +16,7 @@ use super::header::{
 use crate::assets::MONO_FONT;
 use crate::model::{ProfileId, inheritance, model_key, name_of};
 use crate::protocol::{
-    Change, DeviceKind, DeviceState, MouseSetting, Presence, ProfileDetail, Profiles, Request,
+    DeviceKind, DeviceState, Edit, MouseSetting, Presence, ProfileDetail, Profiles, Request,
 };
 use crate::session::Session;
 use crate::theme::ActivePalette as _;
@@ -305,14 +305,14 @@ impl DpiPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let change = Change::SetMouse {
+        let change = Edit::SetMouse {
             profile: target.profile,
             mouse: target.mouse,
             settings,
         };
-        let reply = self.session.update(cx, |session, cx| {
-            session.request(Request::Change(change), cx)
-        });
+        let reply = self
+            .session
+            .update(cx, |session, cx| session.request(Request::Edit(change), cx));
         self.unanswered += 1;
         // A refused change leaves a field showing what was typed, so fill again once all are
         // answered.
@@ -695,7 +695,7 @@ mod tests {
     use crate::fake::FakeDaemon;
     use crate::model::{Opening, ProfileId, View, model_key};
     use crate::pages::testing::{self, click, leave_field, press, sent, type_over};
-    use crate::protocol::{Change, Envelope, Inbound, MouseSetting, Request};
+    use crate::protocol::{Edit, Envelope, Inbound, MouseSetting, Request};
 
     fn open(
         cx: &mut TestAppContext,
@@ -724,7 +724,7 @@ mod tests {
     }
 
     fn set(profile: &str, settings: Vec<MouseSetting>) -> Request {
-        Request::Change(Change::SetMouse {
+        Request::Edit(Edit::SetMouse {
             profile: ProfileId::new(profile).unwrap(),
             mouse: model_key("G502 LIGHTSPEED"),
             settings,

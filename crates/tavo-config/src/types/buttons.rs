@@ -10,13 +10,14 @@ use tavo_core::config::{
 
 use crate::{
     Field, FileType, Node, NodeKey, NodeKind, Presence, ReadCx, Seg, Shape, StrKind, TableShape,
-    ValidIds, Value, Values, closest_name, parse_str, read_choice, read_map, read_table,
+    Value, closest_name, parse_str, read_choice, read_map, read_table,
 };
 
 const KEY_RULE: &str = "not a key: use key names joined with `+`, like `ctrl+shift+escape`";
 const MEDIA_RULE: &str = "not a media key: use a name like `play_pause`";
 const PROFILE_RULE: &str = "not a profile: use `cycle`, `previous` or a profile's id";
 const BUTTON_RULE: &str = "not a button: use g1 to g16";
+const NAME_RULE: &str = "not a macro name: use 1 to 64 characters, not all spaces";
 const SEQUENCE_RULE: &str = "a `sequence` has `press`, `hold` and `release`, not `steps`";
 
 const MOUSE_BUTTONS: [(&str, MouseButton, &str); 5] = [
@@ -134,6 +135,30 @@ fn unknown_key(key: &NodeKey, cx: &mut ReadCx, what: &str, names: &[&str]) {
     cx.error(&key.span, message);
 }
 
+/// A macro's name is what the window shows, so any short text on one line.
+pub(crate) fn is_macro_name(name: &str) -> bool {
+    !name.trim().is_empty() && name.chars().count() <= 64 && !name.chars().any(char::is_control)
+}
+
+fn read_macro_name(node: &Node, cx: &mut ReadCx) -> Option<String> {
+    parse_str(node, cx, NAME_RULE, |name| {
+        is_macro_name(name).then(|| name.to_owned())
+    })
+}
+
+/// Reads a profile's macros by name.
+pub(crate) fn read_macros(node: &Node, cx: &mut ReadCx) -> Option<BTreeMap<String, MacroDef>> {
+    let entries = read_map(node, cx, |key, value, cx| {
+        let name = is_macro_name(&key.name).then(|| key.name.clone());
+        if name.is_none() {
+            cx.error(&key.span, NAME_RULE);
+        }
+        let def = MacroDef::from_node(value, cx);
+        Some((name?, def?))
+    })?;
+    Some(entries.into_iter().collect())
+}
+
 fn read_combo(node: &Node, cx: &mut ReadCx) -> Option<KeyCombo> {
     parse_str(node, cx, KEY_RULE, |text| parse_combo(text).ok())
 }
@@ -189,12 +214,12 @@ impl FileType for ButtonAction {
                     (
                         "macro",
                         "Runs the macro with this name.",
-                        Shape::Str(StrKind::Id),
+                        Shape::Str(StrKind::Any),
                     ),
                     (
                         "stop",
                         "Stops the macro with this name.",
-                        Shape::Str(StrKind::Id),
+                        Shape::Str(StrKind::Any),
                     ),
                     ("tilt", "Scrolls sideways while held.", choice(&TILTS)),
                     ("gshift", "`true`: G-Shift while held.", Shape::Bool),
@@ -236,8 +261,8 @@ impl FileType for ButtonAction {
                 ProfileAction::try_from(text.to_owned()).ok()
             })
             .map(ButtonAction::Profile),
-            "macro" => ValidIds.read(value, cx).map(ButtonAction::Macro),
-            "stop" => ValidIds.read(value, cx).map(ButtonAction::Stop),
+            "macro" => read_macro_name(value, cx).map(ButtonAction::Macro),
+            "stop" => read_macro_name(value, cx).map(ButtonAction::Stop),
             "tilt" => read_in(value, cx, &TILTS).map(ButtonAction::Tilt),
             "gshift" => {
                 let on = bool::from_node(value, cx)?;

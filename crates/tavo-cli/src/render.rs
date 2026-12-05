@@ -281,7 +281,8 @@ pub fn render_profile_tree(reply: &ProfilesReply, filter: Option<&str>) -> Strin
         needle.as_ref().is_none_or(|n| {
             p.id.as_str().contains(n.as_str())
                 || p.name.to_lowercase().contains(n.as_str())
-                || p.apps.iter().any(|a| a.to_lowercase().contains(n.as_str()))
+                || (p.apps.iter().chain(&p.running_apps))
+                    .any(|a| a.to_lowercase().contains(n.as_str()))
         })
     };
     let mut keep: BTreeSet<&ProfileId> = BTreeSet::new();
@@ -324,10 +325,12 @@ fn write_subtree<'a>(
     } else {
         String::new()
     };
-    let apps = if p.apps.is_empty() {
+    let running = p.running_apps.iter().map(|a| format!("{a} (running)"));
+    let links: Vec<_> = p.apps.iter().cloned().chain(running).collect();
+    let apps = if links.is_empty() {
         String::new()
     } else {
-        format!("  [{}]", p.apps.join(", "))
+        format!("  [{}]", links.join(", "))
     };
     let slot = match p.onboard {
         Some(s) if s.state == OnboardState::OutOfDate => {
@@ -733,6 +736,7 @@ mod tests {
             name: id.to_uppercase(),
             parent: parent.map(|p| ProfileId::new(p).unwrap()),
             apps: apps.iter().map(|a| a.to_string()).collect(),
+            running_apps: Vec::new(),
             auto_switch: true,
             onboard: None,
         }
@@ -751,6 +755,7 @@ mod tests {
                 reason: ActiveReason::App,
             },
             settings: Default::default(),
+            history: Default::default(),
         }
     }
 

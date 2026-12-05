@@ -11,7 +11,7 @@ use crate::model::{ProfileId, name_of};
 use crate::pages::header::page_state;
 use crate::pages::profiles::section_label;
 use crate::pages::profiles_vm::changes;
-use crate::protocol::{Change, DeviceKind, LinkStatus, Profiles, Reply, Request};
+use crate::protocol::{DeviceKind, Edit, LinkStatus, Profiles, Reply, Request};
 use crate::session::Session;
 use crate::session::notices::Notice;
 use crate::theme::ActivePalette as _;
@@ -126,7 +126,7 @@ fn confirm(save: &Entity<Save>, window: &mut Window, cx: &mut App) -> bool {
         .and_then(|d| d.reply.onboard)
         .map(|on| on.slot);
     // `default` has its slot already.
-    let change = (this.slots.is_some() && current != Some(slot)).then(|| Change::SetOnboardSlot {
+    let change = (this.slots.is_some() && current != Some(slot)).then(|| Edit::SetOnboardSlot {
         profile: id.clone(),
         slot: Some(slot),
     });
@@ -179,12 +179,12 @@ fn left(name: &str, done: Option<&Done>) -> Option<String> {
 async fn write(
     session: &Entity<Session>,
     id: ProfileId,
-    change: Option<Change>,
+    change: Option<Edit>,
     handle: &DialogHandle,
     cx: &mut AsyncWindowContext,
 ) -> Option<Done> {
     if let Some(change) = change {
-        let set = session.update(cx, |s, cx| s.request_quiet(Request::Change(change), cx));
+        let set = session.update(cx, |s, cx| s.request_quiet(Request::Edit(change), cx));
         if let Err(error) = set.await {
             let why = format!(
                 "The slot wasn't set, so nothing was written: {}",

@@ -108,6 +108,7 @@ impl Daemon for FakeLink {
                 name: "Default".into(),
                 parent: None,
                 apps: Vec::new(),
+                running_apps: Vec::new(),
                 auto_switch: true,
                 onboard: None,
             }],
@@ -116,6 +117,7 @@ impl Daemon for FakeLink {
                 reason: ActiveReason::Default,
             },
             settings: AppSettings::default(),
+            history: HistoryStatus::default(),
         })
     }
 
@@ -327,6 +329,7 @@ async fn state_goes_before_the_reply() {
             heard[..],
             [
                 Inbound::Update(Update::Profiles(_)),
+                Inbound::Update(Update::History(_)),
                 Inbound::Update(Update::Config(_)),
                 Inbound::Reply { id: 1, .. }
             ]

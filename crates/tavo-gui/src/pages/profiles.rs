@@ -20,7 +20,7 @@ use crate::dialogs::{delete_profile, new_profile, scan_games};
 use crate::model::{
     Edit, OnboardState, ProfileId, ProfileSummary, model_key, name_of, profile_labels,
 };
-use crate::protocol::{Change, DeviceKind, LinkWhen, ProfileDetail, Profiles, Request};
+use crate::protocol::{DeviceKind, LinkWhen, ProfileDetail, Profiles, Request};
 use crate::session::Session;
 use crate::theme::ActivePalette as _;
 use crate::widgets::{
@@ -300,12 +300,12 @@ impl ProfilesPage {
                     let picked = WHEN.iter().find(|(_, l)| *l == label.as_ref());
                     if let Some(&(new, _)) = picked.filter(|(new, _)| *new != when) {
                         this.commit_name(window, cx);
-                        let change = Change::SetLinkWhen {
+                        let change = Edit::SetLinkWhen {
                             profile: profile.clone(),
                             app: linked.clone(),
                             when: new,
                         };
-                        this.send(Request::Change(change), window, cx);
+                        this.send(Request::Edit(change), window, cx);
                     }
                 });
                 Link {
@@ -358,8 +358,8 @@ impl ProfilesPage {
             .update(cx, |input, cx| input.set_value(filled, window, cx));
         if name != was {
             self.named = Some((profile.clone(), name.clone()));
-            let change = Change::RenameProfile { profile, name };
-            self.send(Request::Change(change), window, cx);
+            let change = Edit::RenameProfile { profile, name };
+            self.send(Request::Edit(change), window, cx);
         }
     }
 
@@ -374,8 +374,8 @@ impl ProfilesPage {
         };
         if Some(at) != parents.current {
             let parent = parents.rows[at].0.clone();
-            let change = Change::SetParent { profile, parent };
-            self.send(Request::Change(change), window, cx);
+            let change = Edit::SetParent { profile, parent };
+            self.send(Request::Edit(change), window, cx);
         }
     }
 
@@ -397,7 +397,7 @@ impl ProfilesPage {
         let (mouse, settings) = (row.mouse.clone(), row.reset.clone());
         let request = |this: &Self, profile, cx: &App| {
             let mouse = mouse.or_else(|| this.mouse(cx))?;
-            Some(Request::Change(Change::SetMouse {
+            Some(Request::Edit(Edit::SetMouse {
                 profile,
                 mouse,
                 settings,
@@ -409,7 +409,7 @@ impl ProfilesPage {
     fn disable_lighting(&mut self, off: bool, window: &mut Window, cx: &mut Context<Self>) {
         let request = |this: &Self, profile: ProfileId, cx: &App| {
             let setting = lighting_off_setting(this.profiles(cx)?, &profile, off);
-            Some(Request::Change(Change::SetMouse {
+            Some(Request::Edit(Edit::SetMouse {
                 mouse: this.mouse(cx)?,
                 profile,
                 settings: vec![setting],
@@ -549,7 +549,8 @@ impl ProfilesPage {
                 if page_state(this.session.read(cx).state(), None, &profile).read_only {
                     return;
                 }
-                let link = Edit::LinkApp { profile, app };
+                let when = LinkWhen::Focus;
+                let link = Edit::LinkApp { profile, app, when };
                 this.send(Request::Edit(link), window, cx);
             });
         })
@@ -691,7 +692,7 @@ impl ProfilesPage {
             .disabled(read_only)
             .on_change(cx.listener(|page, &on: &bool, window, cx| {
                 let change = |_: &Self, profile, _: &App| {
-                    Some(Request::Change(Change::SetAutoSwitch {
+                    Some(Request::Edit(Edit::SetAutoSwitch {
                         profile,
                         enabled: !on,
                     }))
@@ -714,7 +715,7 @@ impl ProfilesPage {
             .on_change(cx.listener(|page, &on: &bool, window, cx| {
                 let change = |_: &Self, id, _: &App| {
                     let profile = on.then_some(id);
-                    Some(Request::Change(Change::SetLightingLock { profile }))
+                    Some(Request::Edit(Edit::SetLightingLock { profile }))
                 };
                 page.act(change, window, cx);
             }));
@@ -1083,7 +1084,7 @@ mod tests {
     use crate::fake::FakeDaemon;
     use crate::model::{Edit, Opening, ProfileId, View};
     use crate::pages::testing::{self, click, leave_field, press, sent, type_over};
-    use crate::protocol::{Change, Envelope, Inbound, LinkWhen, MouseSetting, Request};
+    use crate::protocol::{Envelope, Inbound, LinkWhen, MouseSetting, Request};
 
     /// Clicks a row's control, whose id is its name and index.
     fn click_row(window: AnyWindowHandle, row: (&'static str, usize), cx: &mut TestAppContext) {
@@ -1122,12 +1123,12 @@ mod tests {
         ProfileId::new(id).unwrap()
     }
 
-    fn change(change: Change) -> Request {
-        Request::Change(change)
+    fn change(change: Edit) -> Request {
+        Request::Edit(change)
     }
 
     fn mouse(profile: &str, setting: MouseSetting) -> Request {
-        change(Change::SetMouse {
+        change(Edit::SetMouse {
             profile: id(profile),
             mouse: "g502-lightspeed".into(),
             settings: vec![setting],
@@ -1215,7 +1216,7 @@ mod tests {
         click_row(page.window, ("link-when", 0usize), cx);
         press(page.window, "down", cx);
         press(page.window, "enter", cx);
-        let when = change(Change::SetLinkWhen {
+        let when = change(Edit::SetLinkWhen {
             profile: id("shooter"),
             app: SHOOTER_EXE.into(),
             when: LinkWhen::Running,
@@ -1244,7 +1245,7 @@ mod tests {
         let mut page = open(cx);
         assert!(!page.checked("lock-lighting", cx));
         page.click("lock-lighting", cx);
-        let lock = |profile| change(Change::SetLightingLock { profile });
+        let lock = |profile| change(Edit::SetLightingLock { profile });
         assert_eq!(page.sent(), [lock(Some(id("shooter")))]);
         page.report(lock(Some(id("shooter"))), cx);
         assert!(page.checked("lock-lighting", cx));
@@ -1292,7 +1293,7 @@ mod tests {
         let mut page = open(cx);
         // The rows are Browser, Default, Desktop, Games, Racing, Strategy; Games is picked.
         page.pick("profile-parent", "up", cx);
-        let parent = Change::SetParent {
+        let parent = Edit::SetParent {
             profile: id("shooter"),
             parent: id("desktop"),
         };
@@ -1303,7 +1304,7 @@ mod tests {
     fn the_switches_send_never_switch_and_pin(cx: &mut TestAppContext) {
         let mut page = open(cx);
         page.click("never-switch", cx);
-        let never = Change::SetAutoSwitch {
+        let never = Edit::SetAutoSwitch {
             profile: id("shooter"),
             enabled: false,
         };
@@ -1319,7 +1320,7 @@ mod tests {
     fn a_name_goes_once_to_the_profile_it_was_typed_for(cx: &mut TestAppContext) {
         let mut page = open(cx);
         let rename = |name: &str| {
-            change(Change::RenameProfile {
+            change(Edit::RenameProfile {
                 profile: id("shooter"),
                 name: name.into(),
             })
@@ -1362,7 +1363,7 @@ mod tests {
         assert!(!page.shows("profile-browser", cx), "still folded");
         // Desktop, which the chevron selected, is still the one shown.
         page.click("never-switch", cx);
-        let never = Change::SetAutoSwitch {
+        let never = Edit::SetAutoSwitch {
             profile: id("desktop"),
             enabled: false,
         };
@@ -1381,7 +1382,7 @@ mod tests {
         // The detail stays on the profile it was on.
         assert!(!page.shows("profile-shooter", cx));
         page.click("never-switch", cx);
-        let never = Change::SetAutoSwitch {
+        let never = Edit::SetAutoSwitch {
             profile: id("shooter"),
             enabled: false,
         };

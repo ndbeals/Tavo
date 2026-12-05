@@ -183,6 +183,7 @@ impl TavoApiServer for DaemonRpc {
                 name: p.name.clone(),
                 parent: p.parent.clone(),
                 apps: p.apps.clone(),
+                running_apps: p.running_apps.clone(),
                 auto_switch: p.auto_switch,
                 onboard: onboard.get(id).copied(),
             })
@@ -191,6 +192,7 @@ impl TavoApiServer for DaemonRpc {
             profiles,
             active: self.engine.active(),
             settings: config.settings.clone(),
+            history: *self.store.history().borrow(),
         })
     }
 
@@ -218,16 +220,23 @@ impl TavoApiServer for DaemonRpc {
             .map_err(|e| ErrorCode::Refused.error(e))
     }
 
+    // Each waits until its change is published, so a client that reads right after sees it.
     async fn config_edit(&self, edit: Edit) -> RpcResult<()> {
-        apply_edit(&self.store, edit).await.map_err(store_error)
+        let result = apply_edit(&self.store, edit).await;
+        self.store.published().await;
+        result.map_err(store_error)
     }
 
     async fn config_undo(&self) -> RpcResult<Option<String>> {
-        self.store.undo().await.map_err(store_error)
+        let result = self.store.undo().await;
+        self.store.published().await;
+        result.map_err(store_error)
     }
 
     async fn config_redo(&self) -> RpcResult<Option<String>> {
-        self.store.redo().await.map_err(store_error)
+        let result = self.store.redo().await;
+        self.store.published().await;
+        result.map_err(store_error)
     }
 
     async fn config_problems(&self) -> RpcResult<ConfigStatus> {
@@ -247,12 +256,18 @@ impl TavoApiServer for DaemonRpc {
         // subscribed before the snapshot, so nothing falls between the two
         let mut rx = self.devices.subscribe();
         let mut snapshot = self.devices.snapshot(&topics);
-        if topics.contains(&Topic::Profiles) {
+        let profiles = topics.contains(&Topic::Profiles);
+        let (mut config, mut history) = (self.store.config(), self.store.history());
+        if profiles {
             snapshot.push(Event::ActiveProfile {
                 active: self.engine.active(),
             });
             let status = config_problems(&self.store, &self.engine).await;
             snapshot.push(Event::ConfigProblems { status });
+            config.mark_unchanged();
+            snapshot.push(Event::ConfigChanged);
+            let status = *history.borrow_and_update();
+            snapshot.push(Event::History { status });
         }
         // The snapshot may wait for room (a fresh subscriber is reading), but never past shutdown.
         for event in snapshot {
@@ -272,6 +287,11 @@ impl TavoApiServer for DaemonRpc {
                     Err(RecvError::Lagged(_)) => return Err(lagged()),
                     Err(RecvError::Closed) => return Ok(()),
                 },
+                // A store that has stopped has nothing more to say: its branch is left out.
+                Ok(()) = config.changed(), if profiles => Event::ConfigChanged,
+                Ok(()) = history.changed(), if profiles => {
+                    Event::History { status: *history.borrow_and_update() }
+                }
                 () = sink.closed() => return Ok(()),
                 () = self.shutdown.cancelled() => return Err(shutting_down()),
             };
@@ -338,7 +358,7 @@ mod tests {
 
     use tavo_hidpp::fixtures::reply;
     use tavo_hidpp::frame;
-    use tavo_ipc::{ConfigSeverity, ConfigStatus, Event, Paths};
+    use tavo_ipc::{ConfigSeverity, ConfigStatus, Event, HistoryStatus, Paths};
     use serde_json::{Value, json};
     use tokio::sync::{broadcast, watch};
 
@@ -509,6 +529,78 @@ mod tests {
             response["result"], "Linked game.exe to default",
             "{response}"
         );
+        rig.store.shutdown().await;
+    }
+
+    /// Reads events until one `wanted` takes.
+    async fn event_where(
+        sub: &mut jsonrpsee::core::server::Subscription,
+        wanted: impl Fn(&Event) -> bool,
+    ) -> Event {
+        let found = async {
+            loop {
+                let (event, _) = sub.next::<Event>().await.unwrap().unwrap();
+                if wanted(&event) {
+                    return event;
+                }
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(10), found)
+            .await
+            .expect("no such event")
+    }
+
+    #[tokio::test]
+    async fn hand_edit_emits_config_changed() {
+        let rig = profiles_rig().await;
+        let mut sub = rig
+            .module
+            .subscribe_unbounded("subscribe", [vec![Topic::Profiles]])
+            .await
+            .unwrap();
+        // The snapshot ends with both.
+        event_where(&mut sub, |e| *e == Event::ConfigChanged).await;
+        let nothing = HistoryStatus::default();
+        let history = event_where(&mut sub, |e| matches!(e, Event::History { .. })).await;
+        assert_eq!(history, Event::History { status: nothing });
+        let settings = rig._dir.path().join("config").join("settings.toml");
+        std::fs::write(&settings, "version = 1\nauto_switch = false\n").unwrap();
+        event_where(&mut sub, |e| *e == Event::ConfigChanged).await;
+        let response = request(&rig.module, "profiles.list", json!([])).await;
+        let reply = &response["result"];
+        assert_eq!(reply["settings"]["auto_switch"], false, "{response}");
+        assert_eq!(reply["history"]["can_undo"], true, "{response}");
+        rig.store.shutdown().await;
+    }
+
+    /// Through the JSON the pipe carries.
+    #[tokio::test]
+    async fn a_batch_reset_is_one_undo_step() {
+        let rig = profiles_rig().await;
+        let set = |settings: Value| {
+            json!([{"type": "set_mouse", "profile": "default", "mouse": "g502-lightspeed",
+                    "settings": settings}])
+        };
+        let both = set(json!([{"report_rate": 500}, {"shift": 400}]));
+        let response = request(&rig.module, "config.edit", both).await;
+        assert_eq!(response["result"], Value::Null, "{response}");
+        let reset = set(json!([
+            {"report_rate": null},
+            {"shift": null},
+            {"lighting_off": null},
+            {"default_stage": null},
+        ]));
+        let response = request(&rig.module, "config.edit", reset).await;
+        assert_eq!(response["result"], Value::Null, "{response}");
+        let mice = || {
+            rig.store.config().borrow().profiles[&ProfileId::default_id()]
+                .mice
+                .clone()
+        };
+        assert!(mice().is_empty());
+        request(&rig.module, "config.undo", json!([])).await;
+        let mouse = mice()["g502-lightspeed"].clone();
+        assert_eq!((mouse.report_rate, mouse.dpi.shift), (Some(500), Some(400)));
         rig.store.shutdown().await;
     }
 

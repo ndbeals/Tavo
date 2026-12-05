@@ -418,7 +418,7 @@ mod tests {
     use crate::model::{
         ButtonAction, MacroDef, MouseButton, ProfileId, Route, Step, model_key, parse_combo,
     };
-    use crate::protocol::{Change, Inbound, MouseSetting, Profiles, Request, Update};
+    use crate::protocol::{Edit, Inbound, MouseSetting, Profiles, Request, Update};
 
     fn id(id: &str) -> ProfileId {
         ProfileId::new(id).unwrap()
@@ -434,7 +434,7 @@ mod tests {
 
     /// Gives `profile` a macro of its own called "Reload burst".
     fn own_reload(daemon: &mut FakeDaemon, profile: &str) {
-        daemon.handle(Request::Change(Change::SetMacro {
+        daemon.handle(Request::Edit(Edit::SetMacro {
             profile: id(profile),
             name: "Reload burst".into(),
             def: Some(MacroDef::Once { steps: Vec::new() }),
@@ -498,7 +498,7 @@ mod tests {
             gshift,
             action: Some(ButtonAction::Macro("Signature".into())),
         };
-        daemon.handle(Request::Change(Change::SetMouse {
+        daemon.handle(Request::Edit(Edit::SetMouse {
             profile: id("racing"),
             mouse: model_key("G502 LIGHTSPEED"),
             settings: vec![bind(4, false), bind(9, false), bind(4, true)],
