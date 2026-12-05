@@ -657,7 +657,7 @@ impl ProfilesPage {
             .flex()
             .flex_col()
             .gap(px(8.))
-            .child(section("SWITCH TO THIS PROFILE WHEN", cx))
+            .child(section_label("SWITCH TO THIS PROFILE WHEN", cx))
             .children(table)
             .child(div().flex().child(add))
             .child(
@@ -795,7 +795,7 @@ impl ProfilesPage {
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .child(section(heading, cx))
+                    .child(section_label(heading, cx))
                     .child(chip),
             )
             .child(
@@ -869,7 +869,7 @@ impl ProfilesPage {
             .pt(px(12.))
             .border_t_1()
             .border_color(p.border)
-            .child(section("ON THE MOUSE", cx))
+            .child(section_label("ON THE MOUSE", cx))
             .child(
                 div()
                     .flex()
@@ -948,7 +948,7 @@ impl ProfilesPage {
 }
 
 /// An 11/600 `muted_text` section label.
-fn section(label: impl Into<SharedString>, cx: &App) -> Div {
+pub(super) fn section_label(label: impl Into<SharedString>, cx: &App) -> Div {
     div()
         .text_size(px(11.))
         .line_height(px(14.))

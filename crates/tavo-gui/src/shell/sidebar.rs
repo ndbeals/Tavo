@@ -135,13 +135,13 @@ impl Shell {
         .map(|(view, icon, label)| {
             NavItem::new(icon, label)
                 .active(view == current)
-                .on_click(cx.listener(move |this, _, _, cx| this.show(view, cx)))
+                .on_click(cx.listener(move |this, _, window, cx| this.show(view, window, cx)))
         });
         let gear = Button::icon_only("settings", IconName::Settings)
             .marked(self.view == View::Settings)
             .lights_on_hover()
             .tooltip("Settings (Ctrl+,)")
-            .on_click(cx.listener(|this, _, _, cx| this.show(View::Settings, cx)));
+            .on_click(cx.listener(|this, _, window, cx| this.show(View::Settings, window, cx)));
         Sidebar::new(header, items.into(), gear)
     }
 }

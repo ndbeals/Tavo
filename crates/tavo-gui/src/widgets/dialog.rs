@@ -180,11 +180,13 @@ pub struct ConfirmSpec {
     pub confirm_label: SharedString,
     /// A solid `red` confirm button instead of the primary one, and Enter only on that button.
     pub destructive: bool,
+    /// Enter only on the confirm button, whatever it looks like.
+    pub enter_needs_focus: bool,
 }
 
 /// A 460 [`open_dialog`] that asks yes or no, the body in 13 `muted_text` right under the title.
-/// Resolves `true` once when confirmed (button or Enter, see [`ConfirmSpec::destructive`]), `false`
-/// otherwise.
+/// Resolves `true` once when confirmed (button or Enter, see [`ConfirmSpec::enter_needs_focus`]),
+/// `false` otherwise.
 pub fn confirm(window: &mut Window, cx: &mut App, spec: ConfirmSpec) -> Task<bool> {
     let ConfirmSpec {
         title,
@@ -192,6 +194,7 @@ pub fn confirm(window: &mut Window, cx: &mut App, spec: ConfirmSpec) -> Task<boo
         items,
         confirm_label,
         destructive,
+        enter_needs_focus,
     } = spec;
     let kind = if destructive {
         ButtonKind::Destructive
@@ -235,7 +238,7 @@ pub fn confirm(window: &mut Window, cx: &mut App, spec: ConfirmSpec) -> Task<boo
         body,
         left: Vec::new(),
         confirm: Some((confirm_label, kind)),
-        enter_needs_focus: destructive,
+        enter_needs_focus: destructive || enter_needs_focus,
         width: px(460.),
     };
     show(window, cx, spec, (px(2.), below))

@@ -72,6 +72,15 @@ fn main() -> ExitCode {
         widgets::set_material_icons(true, cx);
         widgets::init(cx);
         shell::bind_keys(cx);
+        #[cfg(feature = "fake")]
+        let log_dir = Some(std::path::PathBuf::from(r"D:\Example\tavo\logs"));
+        #[cfg(not(feature = "fake"))]
+        let log_dir = tavo_ipc::Paths::for_instance(&instance).map(|p| p.log_dir);
+        #[cfg(not(feature = "fake"))]
+        let log_dir = log_dir.ok();
+        if let Some(dir) = log_dir {
+            cx.set_global(pages::settings::LogDir(dir));
+        }
         // A fake build has no daemon to say where the config folder is.
         #[cfg(feature = "fake")]
         if let Some(dir) = std::env::var_os("TAVO_FAKE_THEMES_DIR") {

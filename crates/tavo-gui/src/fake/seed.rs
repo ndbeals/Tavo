@@ -338,6 +338,13 @@ pub(super) fn settings() -> Settings {
     }
 }
 
+/// "Copy diagnostic report".
+pub(super) const REPORT: &str = "tavo diagnostic report (made-up sample data)\n\
+    version: 0.1.0\n\
+    config problems: none\n\
+    recent log:\n\
+    INFO tavod: started\n";
+
 /// Screen 18b's three backups, newest first.
 pub(super) fn backups() -> Vec<Backup> {
     [("backup-3", 3), ("backup-2", 13), ("backup-1", 43)]

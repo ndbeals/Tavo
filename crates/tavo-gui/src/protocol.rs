@@ -68,6 +68,14 @@ pub enum Request {
     SaveToMouse(ProfileId),
     SetAutostart(bool),
     ShutdownDaemon,
+    /// Answered with [`Reply::Backups`].
+    Backups,
+    /// Puts a backup's files back, as one undo step.
+    RestoreBackup(String),
+    /// Forgets a device's learned battery curve.
+    ResetBatteryHistory(DeviceId),
+    /// Answered with [`Reply::Report`].
+    Diagnostics,
 }
 
 /// A change to the config, each one undo step. These become core `Edit` variants in D1.
@@ -191,6 +199,9 @@ pub enum Reply {
     /// The description of the step undone or redone; `None` when there was none.
     Stepped(Option<String>),
     Saved(SaveReply),
+    /// Newest first.
+    Backups(Vec<Backup>),
+    Report(String),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -267,7 +278,7 @@ pub struct ProfileDetail {
     pub saved_at: Option<SystemTime>,
 }
 
-/// One config backup. The requests that list and restore them come with Settings.
+/// One config backup.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Backup {
     pub name: String,

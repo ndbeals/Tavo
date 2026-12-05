@@ -22,10 +22,11 @@ use crate::pages::dpi::{DpiPage, OpenButtons};
 use crate::pages::lighting::LightingPage;
 use crate::pages::macros::MacrosPage;
 use crate::pages::profiles::ProfilesPage;
-use crate::protocol::{DeviceSwitcher, Request};
+use crate::pages::settings::SettingsPage;
+use crate::protocol::{DeviceSwitcher, IconStyle, Request};
 use crate::session::{Connection, Session};
 use crate::theme::ActivePalette as _;
-use crate::widgets::{IndexPath, SelectEvent, SelectState};
+use crate::widgets::{IndexPath, SelectEvent, SelectState, set_material_icons};
 
 actions!(shell, [Undo, Redo, OpenSettings]);
 
@@ -74,6 +75,8 @@ struct Picker {
 pub struct Shell {
     session: Entity<Session>,
     view: View,
+    /// The theme and icon set last applied from the settings.
+    look: Option<(String, IconStyle)>,
     dropdown_open: bool,
     /// Only a dev screen opens the battery tooltip without a hover.
     tooltip_open: bool,
@@ -83,6 +86,7 @@ pub struct Shell {
     lighting: Entity<LightingPage>,
     macros: Entity<MacrosPage>,
     profiles: Entity<ProfilesPage>,
+    settings: Entity<SettingsPage>,
     /// `None` makes the next sync set the picker again.
     shown: Option<Picker>,
     focus: FocusHandle,
@@ -107,11 +111,13 @@ impl Shell {
         let lighting = cx.new(|cx| LightingPage::new(session.clone(), window, cx));
         let macros = cx.new(|cx| MacrosPage::new(session.clone(), window, cx));
         let profiles = cx.new(|cx| ProfilesPage::new(session.clone(), window, cx));
+        let settings = cx.new(|cx| SettingsPage::new(session.clone(), window, cx));
         let subscriptions = [
-            cx.subscribe(&dpi, |this, _, _: &OpenButtons, cx| {
-                this.show(View::Buttons, cx)
+            cx.subscribe_in(&dpi, window, |this, _, _: &OpenButtons, window, cx| {
+                this.show(View::Buttons, window, cx)
             }),
             cx.observe_in(&session, window, |this, _, window, cx| {
+                this.apply_look(cx);
                 this.sync_picker(window, cx);
                 cx.notify();
             }),
@@ -131,6 +137,7 @@ impl Shell {
         let mut shell = Shell {
             session,
             view: opening.view,
+            look: None,
             dropdown_open: opening.overlay == Overlay::DeviceDropdown,
             tooltip_open: opening.overlay == Overlay::BatteryTooltip,
             picker,
@@ -139,19 +146,46 @@ impl Shell {
             lighting,
             macros,
             profiles,
+            settings,
             shown: None,
             focus,
             #[cfg(any(test, feature = "fake"))]
             gallery,
             _subscriptions: subscriptions,
         };
+        shell.apply_look(cx);
         shell.sync_picker(window, cx);
+        if shell.view == View::Settings {
+            shell.settings.update(cx, |page, cx| page.opened(cx));
+        }
         shell
     }
 
-    fn show(&mut self, view: View, cx: &mut Context<Self>) {
+    fn show(&mut self, view: View, window: &mut Window, cx: &mut Context<Self>) {
+        if view != self.view {
+            self.settings.update(cx, |page, cx| match view {
+                View::Settings => page.opened(cx),
+                _ => page.leave(window, cx),
+            });
+        }
         self.view = view;
         cx.notify();
+    }
+
+    /// Applies the theme and icon set the settings name, when they change: on the first settings
+    /// heard, a pick on the Settings page, an undo or a hand edit.
+    fn apply_look(&mut self, cx: &mut Context<Self>) {
+        let Some(profiles) = &self.session.read(cx).state().profiles else {
+            return;
+        };
+        let gui = &profiles.settings.gui;
+        let wanted = (gui.theme.clone(), gui.icons);
+        if self.look.as_ref() == Some(&wanted) {
+            return;
+        }
+        crate::theme::select(&wanted.0, cx);
+        set_material_icons(wanted.1 == IconStyle::Material, cx);
+        self.look = Some(wanted);
     }
 
     fn select_device(&mut self, id: DeviceId, cx: &mut Context<Self>) {
@@ -264,6 +298,7 @@ impl Shell {
             View::Lighting => Some(("page-Lighting", self.lighting.clone().into())),
             View::Macros => Some(("page-Macros", self.macros.clone().into())),
             View::Profiles => Some(("page-Profiles", self.profiles.clone().into())),
+            View::Settings => Some(("page-Settings", self.settings.clone().into())),
             _ => None,
         };
         if let Some((id, page)) = built {
@@ -322,7 +357,9 @@ impl Render for Shell {
             .track_focus(&self.focus)
             .on_action(cx.listener(|this, _: &Undo, window, cx| this.undo(window, cx)))
             .on_action(cx.listener(|this, _: &Redo, window, cx| this.redo(window, cx)))
-            .on_action(cx.listener(|this, _: &OpenSettings, _, cx| this.show(View::Settings, cx)))
+            .on_action(cx.listener(|this, _: &OpenSettings, window, cx| {
+                this.show(View::Settings, window, cx)
+            }))
             .child(self.title_bar(cx))
             .child(
                 div()

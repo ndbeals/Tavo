@@ -399,6 +399,7 @@ impl Gallery {
                     },
                     confirm_label: if destructive { "Delete" } else { "Quit G HUB" }.into(),
                     destructive,
+                    enter_needs_focus: false,
                 };
                 let task = confirm(window, cx, spec);
                 report(task, window, cx);

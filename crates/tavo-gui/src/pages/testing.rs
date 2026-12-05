@@ -1,7 +1,10 @@
 //! What the pages' window tests share.
 
 use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::{AnyWindowHandle, AppContext as _, TestAppContext};
+use gpui_kit::{
+    AnyWindowHandle, AppContext as _, Bounds, Pixels, Size, TestAppContext, WindowBounds,
+    WindowOptions,
+};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 use crate::fake::FakeDaemon;
@@ -20,9 +23,23 @@ pub fn open(
     UnboundedReceiver<Envelope>,
     UnboundedSender<Inbound>,
 ) {
+    open_on(&FakeDaemon::seeded(), opening, None, cx)
+}
+
+/// [`open`] on `daemon`'s state, in a window of `size` if given.
+pub fn open_on(
+    daemon: &FakeDaemon,
+    opening: Opening,
+    size: Option<Size<Pixels>>,
+    cx: &mut TestAppContext,
+) -> (
+    AnyWindowHandle,
+    UnboundedReceiver<Envelope>,
+    UnboundedSender<Inbound>,
+) {
     let (outbound, requests) = unbounded_channel();
     let (replies, inbound) = unbounded_channel();
-    for message in FakeDaemon::seeded().snapshot() {
+    for message in daemon.snapshot() {
         replies.send(message).unwrap();
     }
     let window = cx.update(|cx| {
@@ -31,7 +48,16 @@ pub fn open(
         crate::theme::init(cx);
         crate::widgets::init(cx);
         let session = cx.new(|cx| Session::new(Connection { outbound, inbound }, cx));
-        gpui_kit::open_window(Default::default(), cx, |window, cx| {
+        let options = WindowOptions {
+            window_bounds: size.map(|size| {
+                WindowBounds::Windowed(Bounds {
+                    origin: Default::default(),
+                    size,
+                })
+            }),
+            ..Default::default()
+        };
+        gpui_kit::open_window(options, cx, |window, cx| {
             cx.new(|cx| Shell::open(opening, session, window, cx))
         })
         .expect("open window")

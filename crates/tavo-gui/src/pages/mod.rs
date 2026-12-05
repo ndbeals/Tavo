@@ -11,5 +11,7 @@ pub mod macros;
 pub mod macros_vm;
 pub mod profiles;
 pub mod profiles_vm;
+pub mod settings;
+pub mod settings_vm;
 #[cfg(test)]
 mod testing;

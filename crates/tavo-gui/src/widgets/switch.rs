@@ -17,6 +17,7 @@ pub struct Switch {
     id: ElementId,
     on: bool,
     label: Option<SharedString>,
+    name: Option<SharedString>,
     disabled: bool,
     on_change: Option<ChangeHandler>,
 }
@@ -27,6 +28,7 @@ impl Switch {
             id: id.into(),
             on,
             label: None,
+            name: None,
             disabled: false,
             on_change: None,
         }
@@ -35,6 +37,12 @@ impl Switch {
     /// Also its accessible name; give one unless something else names it.
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
+        self
+    }
+
+    /// Its accessible name, where text beside it already says what it is.
+    pub fn name(mut self, name: impl Into<SharedString>) -> Self {
+        self.name = Some(name.into());
         self
     }
 
@@ -70,8 +78,8 @@ impl RenderOnce for Switch {
             .checked(on)
             .small()
             .disabled(disabled)
-            .when_some(self.label, |switch, label| {
-                switch.accessibility_label(label)
+            .when_some(self.name.or(self.label), |switch, name| {
+                switch.accessibility_label(name)
             })
             .when_some(self.on_change, |switch, handler| {
                 switch.on_change(move |on, window, cx| handler(on, window, cx))
