@@ -433,6 +433,7 @@ mod tests {
         detail.reply.onboard = Some(OnboardStatus {
             slot: 1,
             state: OnboardState::Unknown,
+            saved_at: None,
         });
         assert_eq!(slot_line(&detail, now), "On-board: slot 1");
     }

@@ -27,7 +27,7 @@ use crate::devices::DeviceManager;
 use crate::diagnostics;
 use crate::games;
 use crate::ghub::{self, Quitter};
-use crate::onboard::{onboard_slots, save};
+use crate::onboard::{last_written, onboard_slots, save};
 use crate::profiles::{ProfileEngine, config_problems};
 
 /// Serves the IPC API; `shutdown` is cancelled by `daemon.shutdown`.
@@ -56,6 +56,31 @@ impl DaemonRpc {
             started: Instant::now(),
             shutdown,
         }
+    }
+}
+
+impl DaemonRpc {
+    /// Each on-board profile's slot, its state (unknown until read) and when it was last saved.
+    fn onboard(&self, config: &Config) -> BTreeMap<ProfileId, OnboardStatus> {
+        let status = self.engine.onboard_status();
+        let sectors = self.engine.slot_sectors();
+        let files: Vec<String> = (std::fs::read_dir(self.devices.backup_dir()).into_iter())
+            .flatten()
+            .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+            .collect();
+        (onboard_slots(config).into_iter())
+            .map(|(id, slot)| {
+                let state = status.get(&id).copied().unwrap_or(OnboardState::Unknown);
+                let sector = sectors.get(usize::from(slot) - 1);
+                let saved_at = sector.and_then(|sector| last_written(&files, *sector));
+                let status = OnboardStatus {
+                    slot,
+                    state,
+                    saved_at,
+                };
+                (id, status)
+            })
+            .collect()
     }
 }
 
@@ -209,7 +234,7 @@ impl TavoApiServer for DaemonRpc {
 
     async fn profiles_list(&self) -> RpcResult<ProfilesReply> {
         let config = self.store.config().borrow().clone();
-        let onboard = onboard(&config, &self.engine.onboard_status());
+        let onboard = self.onboard(&config);
         let profiles = (config.profiles.iter())
             .map(|(id, p)| ProfileSummary {
                 id: id.clone(),
@@ -247,7 +272,7 @@ impl TavoApiServer for DaemonRpc {
         Ok(ProfileReply {
             unlocked_lighting: unlocked.into_iter().map(lighting).collect(),
             routes: self.engine.routes(&resolved),
-            onboard: onboard(&config, &self.engine.onboard_status()).remove(&id),
+            onboard: self.onboard(&config).remove(&id),
             resolved,
         })
     }
@@ -398,19 +423,6 @@ impl TavoApiServer for DaemonRpc {
             }
         }
     }
-}
-
-/// Each on-board profile's slot, with its state from `status` (unknown when it isn't there).
-fn onboard(
-    config: &Config,
-    status: &BTreeMap<ProfileId, OnboardState>,
-) -> BTreeMap<ProfileId, OnboardStatus> {
-    (onboard_slots(config).into_iter())
-        .map(|(id, slot)| {
-            let state = status.get(&id).copied().unwrap_or(OnboardState::Unknown);
-            (id, OnboardStatus { slot, state })
-        })
-        .collect()
 }
 
 /// A change that doesn't make sense, or a file that can't be changed now, is refused; anything

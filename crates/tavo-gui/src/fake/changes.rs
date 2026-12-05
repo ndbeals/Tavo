@@ -733,19 +733,20 @@ mod tests {
         let on = shooter.lighting_off.as_ref().unwrap();
         assert_eq!((on.value, on.from.as_str()), (false, "shooter"));
 
-        let slot = |slot, state| Some(OnboardStatus { slot, state });
-        assert_eq!(shooter.reply.onboard, slot(2, OnboardState::Saved));
+        let slot = |onboard: Option<OnboardStatus>| onboard.map(|o| (o.slot, o.state));
+        assert_eq!(slot(shooter.reply.onboard), Some((2, OnboardState::Saved)));
         assert_eq!(
             ago(shooter.saved_at.unwrap(), SystemTime::now()),
             "3 days ago"
         );
         let racing = &all.details[&id("racing")];
-        assert_eq!(racing.reply.onboard, slot(3, OnboardState::OutOfDate));
+        let out_of_date = Some((3, OnboardState::OutOfDate));
+        assert_eq!(slot(racing.reply.onboard), out_of_date);
         let summary = all.list.iter().find(|s| s.id == id("racing")).unwrap();
         assert_eq!(summary.onboard, racing.reply.onboard);
         assert_eq!(
-            all.details[&id("default")].reply.onboard,
-            slot(1, OnboardState::Saved)
+            slot(all.details[&id("default")].reply.onboard),
+            Some((1, OnboardState::Saved))
         );
 
         // Screen 15, as R2 and R3 have it.

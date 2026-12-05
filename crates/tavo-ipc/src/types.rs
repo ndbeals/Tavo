@@ -91,6 +91,9 @@ pub struct OnboardStatus {
     pub slot: u8,
     /// Whether the slot holds what `profile.save` would write now.
     pub state: OnboardState,
+    /// When the slot was last saved, in unix seconds; absent when no backup says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saved_at: Option<u64>,
 }
 
 /// How a slot on the mouse compares with the profile saved to it.
@@ -552,6 +555,7 @@ mod tests {
         let status = OnboardStatus {
             slot: 3,
             state: OnboardState::OutOfDate,
+            saved_at: None,
         };
         assert_eq!(
             serde_json::to_value(status).unwrap(),

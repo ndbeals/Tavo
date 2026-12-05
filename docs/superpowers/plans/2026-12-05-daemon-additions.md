@@ -181,3 +181,16 @@ Decisions:
 
 Unverified:
 - Never run against this PC's processes; how much a listing costs, and which paths an unelevated daemon can't read, are untried.
+
+## D12: When a slot was last saved
+
+Built:
+- `OnboardStatus.saved_at` (unix seconds): the newest `backup-sector<N>-<unix>.hex` of the slot's sector in the instance's backup folder (`onboard::last_written`). The window shows it. No new file, nothing in the config folder. Protocol stays 0.3.0.
+
+Decisions:
+- A save that failed after its backup counts, and so does `debug.bind` writing that sector.
+- With no mouse read since the daemon started, there is no sector, so no time.
+- The backup folder isn't kept per mouse: two mice with the same sector numbers would share the time.
+
+Unverified:
+- Nothing run against a mouse; whether the window's line matches a real save is untried.
