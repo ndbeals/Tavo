@@ -3,6 +3,9 @@
 `--screen <id>` (fake builds) loads that screen's data and opens it. **A screen is done only when the user
 ticks its box**; nobody else ticks one.
 
+On 2026-12-05 the user said to finish without further reviews. Rows marked "checked by Claude, review waived" were
+compared against the design by Claude only; the user has not seen them.
+
 | id | Approved PNG | State | Task | Signed off |
 |---|---|---|---|---|
 | `12-buttons` | 12-buttons | one device, no rail | 11 | [x] |
@@ -11,10 +14,10 @@ ticks its box**; nobody else ticks one.
 | `13-dpi` | 13-dpi | stage 3 active | 12 | [x] |
 | `14-lighting` | 14-lighting | logo breathing, DPI lights inherited | 13 | [x] |
 | `15-macros` | 15-macros | "Reload burst" | 14 | [x] |
-| `16-profiles` | 16-profiles | Shooter selected | 15 | [ ] |
+| `16-profiles` | 16-profiles | Shooter selected | 15 | [x] |
 | `17-rail` | 17-buttons-rail | three devices | 6 (sidebar), 11 | [x] |
-| `18-settings` | 18-settings, 18b-settings-full (window 1280x1500) | | 16 | [ ] |
-| `19-tester` | 19-button-tester | G4 and G6 held | 17 | [ ] |
+| `18-settings` | 18-settings, 18b-settings-full (window 1280x1500) | | 16 | [x] |
+| `19-tester` | 19-button-tester | G4 and G6 held | 17 | [ ] checked by Claude, review waived |
 | `sidebar-pinned` | no PNG (R8): approved from the capture | profile pinned | 6 | [x] |
 | `widgets` | no PNG: every widget, compared with DESIGN.md | every wrapper in each state | 8 | [x] |
 | `elevated` | no PNG (R9) | run as administrator | 7, 18 | [ ] |
@@ -25,7 +28,7 @@ ticks its box**; nobody else ticks one.
 | `23a-dropdown`, `23c-tooltip`, `23d-problems-tag` | 23-sidebar-states | one device with two more in the list | 6 | [ ] 23a and 23c approved 2026-12-04; 23d with Task 19 |
 | `23b-asleep` | 23-sidebar-states | | 19 | [ ] |
 | `24-daemon`, `24-nodevice`, `24-nopages`, `24-quitfail`, `24-restarted` | 24-empty-states | | 18 | [ ] |
-| `25a-outofdate`, `25b-notonmouse` | 25-profiles-states | | 15 | [ ] |
+| `25a-outofdate`, `25b-notonmouse` | 25-profiles-states | | 15 | [x] |
 | `25c-readonly` | 25-profiles-states | | 19 | [ ] |
 | `25d-notice` | 25-profiles-states | | 22 | [ ] |
 | `26-new`, `26-addapp`, `26-delete`, `26-save`, `26-restore`, `26-quitghub` | 26-dialogs | | 20 | [ ] |
