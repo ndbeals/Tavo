@@ -11,6 +11,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::button::bare;
+use crate::assets::MONO_FONT;
 use crate::theme::ActivePalette as _;
 
 type ChangeHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
@@ -18,12 +19,16 @@ type ChangeHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 /// A segmented control: 28 high, track `frame` with a `panel` hairline (radius 6), 24 segments (radius 4, 13/500), the
 /// active one `selected` with `accent` text, the others `muted_text`. Segment ids are
 /// `(id, label)`, so labels must differ. `on_change` gets the clicked index, also the active one's.
+/// [`Segmented::mono`] is for values: 12 mono, padding 12, a `panel` track. [`Segmented::muted`]
+/// shows a value that isn't set here: the active label in `text`, and nothing clicks.
 #[derive(IntoElement)]
 pub struct Segmented {
     id: ElementId,
     labels: Vec<SharedString>,
     selected: usize,
     disabled: bool,
+    mono: bool,
+    muted: bool,
     on_change: Option<ChangeHandler>,
 }
 
@@ -34,12 +39,24 @@ impl Segmented {
             labels: labels.to_vec(),
             selected,
             disabled: false,
+            mono: false,
+            muted: false,
             on_change: None,
         }
     }
 
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    pub fn mono(mut self) -> Self {
+        self.mono = true;
+        self
+    }
+
+    pub fn muted(mut self, muted: bool) -> Self {
+        self.muted = muted;
         self
     }
 
@@ -53,9 +70,16 @@ impl RenderOnce for Segmented {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let p = cx.palette().clone();
         let parent = Arc::new(self.id.clone());
+        let (mono, muted) = (self.mono, self.muted);
         let segments = self.labels.into_iter().enumerate().map(|(ix, label)| {
             let active = ix == self.selected;
-            let colors = if active {
+            let colors = if muted {
+                let (bg, fg) = match active {
+                    true => (p.selected, p.text),
+                    false => (transparent_black(), p.muted_text),
+                };
+                [bg, fg, bg, bg]
+            } else if active {
                 [p.selected, p.accent, p.selected, p.selected]
             } else {
                 [transparent_black(), p.muted_text, p.panel_hover, p.selected]
@@ -64,19 +88,22 @@ impl RenderOnce for Segmented {
             let handler = self.on_change.clone();
             bare(id, colors, transparent_black(), cx)
                 .h(px(24.))
-                .px(px(8.))
+                .px(px(if mono { 12. } else { 8. }))
                 .rounded(px(4.))
                 .toggled(active)
-                .disabled(self.disabled)
+                .disabled(self.disabled || muted)
                 .accessibility_label(label.clone())
-                .when_some(handler, |segment, handler| {
+                .when_some(handler.filter(|_| !muted), |segment, handler| {
                     segment.on_click(move |_, window, cx| handler(ix, window, cx))
                 })
                 .child(
                     div()
                         .text_size(px(13.))
                         .line_height(px(18.))
-                        .font_weight(FontWeight::MEDIUM)
+                        .map(|text| match mono {
+                            true => text.font_family(MONO_FONT).text_size(px(12.)),
+                            false => text.font_weight(FontWeight::MEDIUM),
+                        })
                         .child(label),
                 )
         });
@@ -91,8 +118,10 @@ impl RenderOnce for Segmented {
             .border_1()
             .border_color(p.panel)
             .gap(px(2.))
+            // Values: 2 at the sides and none between, as screen 13 has them.
+            .when(mono, |track| track.px(px(2.)).gap_0())
             .rounded(px(6.))
-            .bg(p.frame)
+            .bg(if mono { p.panel.opacity(0.6) } else { p.frame })
             .when(self.disabled, |track| track.opacity(0.5))
             .children(segments)
     }

@@ -46,6 +46,7 @@ pub enum ButtonKind {
     Destructive,
     Link,
     Quiet,
+    AccentGhost,
 }
 
 /// A button: 28 high, radius 6, 13/500, icon 15, padding 8.
@@ -54,6 +55,7 @@ pub enum ButtonKind {
 /// - secondary (the default): `panel`, `panel_hover` under the pointer
 /// - ghost: text only, `panel` on hover, `panel_hover` pressed
 /// - danger ghost: ghost with `red` text
+/// - accent ghost: ghost with `accent` text, `selected` under the pointer ("Change on Buttons")
 /// - destructive: solid `red` with `on_accent` text
 /// - link: underlined `accent` text, no padding
 /// - quiet: `muted_text` 13/400, `accent` under the pointer, no fill or padding, 18 high
@@ -196,6 +198,11 @@ impl Button {
         self
     }
 
+    pub fn accent_ghost(mut self) -> Self {
+        self.kind = ButtonKind::AccentGhost;
+        self
+    }
+
     pub fn quiet(mut self) -> Self {
         self.kind = ButtonKind::Quiet;
         self
@@ -267,9 +274,11 @@ impl RenderOnce for Button {
             ButtonKind::Destructive => [p.red, p.on_accent, p.red_hover, p.red_pressed],
             ButtonKind::Link => [none, p.accent, none, none],
             ButtonKind::Quiet => [none, p.muted_text, none, none],
+            ButtonKind::AccentGhost => [none, p.accent, p.selected, p.selected],
         };
         let icon_only = self.label.is_none();
-        if icon_only && matches!(self.kind, ButtonKind::Ghost) {
+        // A disabled ghost has no fill to show it by, so its text dims further.
+        if (icon_only || self.disabled) && matches!(self.kind, ButtonKind::Ghost) {
             colors[1] = p.muted_text;
         }
         if self.toggled {

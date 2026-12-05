@@ -23,6 +23,14 @@ const SCREENS: &[Screen] = &[
         setup: one_mouse,
     },
     Screen {
+        id: "13-dpi",
+        size: WINDOW,
+        setup: |daemon| Opening {
+            view: View::Dpi,
+            ..one_mouse(daemon)
+        },
+    },
+    Screen {
         id: "buttons-hostonly",
         size: WINDOW,
         setup: |daemon| {
