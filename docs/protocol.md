@@ -160,6 +160,16 @@ That's why repeat/toggle macros only work while G HUB runs. `tavod` now runs the
   - In host mode, getCurrentProfile returned `00 00` (no slot) and setCurrentProfile `[00 01]` failed with HID++ error 0x02 (invalid argument).
   - So the slot can only be selected in onboard mode. The daemon goes to onboard mode first and then selects the slot, both when switching to an on-board profile and at shutdown. The spec's order (slot, then mode) was wrong.
 
+- Which project 3 commands touch flash (2026-12-05):
+
+  | Command | Sent when | Flash? |
+  |---|---|---|
+  | memoryRead (0x8100 fn 5) | connect, reconnect, after a save; results cached | No. Reads don't wear flash (microcontroller flash is NOR; Logitech's exact chip unverified) |
+  | setOnboardMode (fn 1) | connect, shutdown, on-board switches | No: the mouse forgets host mode when switched off (H5) |
+  | spy remap table (0x8110 fn 4) | connect, profile switches, shutdown | No: RAM (H1) |
+  | setCurrentProfile (fn 3) | only when an on-board profile becomes or stops being active, at shutdown after one, or when a crash left the mouse on another slot | Unknown. The mouse's own profile button sends the same command |
+  | memoryWrite (fn 6/7/8) | only `tavo profile save` | Yes, once per sector, with a backup first |
+
 ### Hardware checks (project 3)
 
 Results:
