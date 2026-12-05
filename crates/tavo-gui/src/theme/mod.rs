@@ -1,7 +1,6 @@
 //! The window's colours: one [`Palette`], from the built-in theme or a theme file.
 
-// Re-exports nothing imports yet: the problems popover (Task 19) and the session (Task 24) do.
-// Remove this once they have.
+// Re-exports nothing imports yet: the session (Task 24) does. Remove this once it has.
 #![allow(unused_imports)]
 
 mod controller;

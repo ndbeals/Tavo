@@ -5,7 +5,10 @@ use std::collections::BTreeMap;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::header::{page_header, page_state, save_button};
+use super::header::{
+    asleep_hint, page_header, page_state, read_only_banner, read_only_body, refuses_edits,
+    save_button,
+};
 use super::lighting_vm::{
     PRESETS, accept_period, drawn_colour, effect_label, fields_for, hex_text, parse_rgb,
     with_effect, zone_effects, zone_title,
@@ -407,12 +410,16 @@ impl LightingPage {
             let name = name_of(&profiles.list, &target.profile);
             format!("Lighting is disabled in {name}.")
         });
-        let read_only = {
+        let (read_only, settings_refused) = {
             let session = self.session.read(cx);
-            page_state(session.state(), session.selected_device(), &target.profile).read_only
+            let state = session.state();
+            let may = page_state(state, session.selected_device(), &target.profile);
+            (may.read_only, refuses_edits(state, &["settings.toml"]))
         };
         let locked = locked.map(|message| {
             let unlock = Button::new("lighting-unlock", "Unlock")
+                // The lock is a setting, not the profile's.
+                .disabled(settings_refused)
                 .on_click(cx.listener(|page, _, window, cx| page.unlock(window, cx)));
             Banner::new(message).action(unlock)
         });
@@ -667,6 +674,8 @@ impl Render for LightingPage {
         let default = ProfileId::default_id();
         let profile = profiles.map_or(&default, |p| &p.active.id);
         let may = page_state(state, device, profile);
+        let broken = read_only_banner(state, profile).map(IntoElement::into_any_element);
+        let hint = asleep_hint(device, may, cx);
 
         let actions = vec![save_button(may).into_any_element()];
         let header = page_header("Lighting", line, actions, cx);
@@ -722,28 +731,35 @@ impl Render for LightingPage {
                     .flex()
                     .flex_col()
                     .gap(px(20.))
-                    .when(off, |cards| cards.opacity(0.5))
+                    // A read-only body is dimmed as a whole.
+                    .when(off && !may.read_only, |cards| cards.opacity(0.5))
                     .children(cards),
             );
-        div().size_full().flex().flex_col().child(header).child(
-            div()
-                .flex_1()
-                .min_h_0()
-                .flex()
-                .flex_col()
-                .gap(px(16.))
-                .p(px(16.))
-                .children(banners)
-                .child(
-                    div()
-                        .flex_1()
-                        .min_h_0()
-                        .flex()
-                        .gap(px(20.))
-                        .children(drawing)
-                        .child(cards),
-                ),
-        )
+        let body = div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .gap(px(20.))
+            .children(drawing)
+            .child(cards);
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(header)
+            .children(hint)
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .gap(px(16.))
+                    .p(px(16.))
+                    .children(broken)
+                    .children(banners)
+                    .child(read_only_body(body, may.read_only)),
+            )
     }
 }
 

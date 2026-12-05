@@ -11,6 +11,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::button::bare;
+use super::dimmed::self_dim;
 use crate::assets::MONO_FONT;
 use crate::theme::ActivePalette as _;
 
@@ -144,7 +145,7 @@ impl RenderOnce for Segmented {
             .when(fill, |track| track.w_full().px(px(2.)).gap_0())
             .rounded(px(6.))
             .bg(if mono { p.panel.opacity(0.6) } else { p.frame })
-            .when(self.disabled, |track| track.opacity(0.5))
+            .when(self_dim(self.disabled), |track| track.opacity(0.5))
             .children(segments)
     }
 }

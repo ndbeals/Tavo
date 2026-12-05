@@ -10,6 +10,7 @@ use gpui_kit::*;
 
 use super::Icon;
 use super::button::bare;
+use super::dimmed::self_dim;
 use crate::assets::MONO_FONT;
 use crate::theme::ActivePalette as _;
 
@@ -86,7 +87,7 @@ impl RenderOnce for Menu {
             })
             .flex_none()
             .disabled(self.disabled)
-            .when(self.disabled, |b| b.opacity(0.5))
+            .when(self_dim(self.disabled), |b| b.opacity(0.5))
             .accessibility_label(self.label)
             .child(label)
             .dropdown_menu(move |menu, _, _| {

@@ -7,7 +7,9 @@ use std::time::SystemTime;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::header::{page_header, page_state, save_button};
+use super::header::{
+    page_header, page_state, read_only_banner, read_only_body, refuses_edits, save_button,
+};
 use super::profiles_vm::{
     ChangeRow, Node, active_reason, lighting_off_setting, links, matches, parent_choices, pruned,
     rows, slot_line, tree,
@@ -614,6 +616,8 @@ impl ProfilesPage {
         let pinned = holds(app.map(|app| &app.pinned));
         let locked = holds(app.map(|app| &app.lighting_lock));
         let off = detail.lighting_off.as_ref().is_some_and(|off| off.value);
+        // The pin and the lock are settings, not the profile's.
+        let settings_refused = refuses_edits(self.session.read(cx).state(), &["settings.toml"]);
         let never = Switch::new("never-switch", !summary.auto_switch)
             .label("Never switch to this profile automatically")
             .disabled(read_only)
@@ -628,7 +632,7 @@ impl ProfilesPage {
             }));
         let pin = Switch::new("pin-profile", pinned)
             .label("Pin this profile (turn off automatic switching)")
-            .disabled(read_only)
+            .disabled(read_only || settings_refused)
             .on_change(cx.listener(|page, &on: &bool, window, cx| {
                 let change = |_: &Self, id, _: &App| {
                     let profile = on.then_some(id);
@@ -638,7 +642,7 @@ impl ProfilesPage {
             }));
         let lock = Switch::new("lock-lighting", locked)
             .label("Use this profile's lighting everywhere")
-            .disabled(read_only)
+            .disabled(read_only || settings_refused)
             .on_change(cx.listener(|page, &on: &bool, window, cx| {
                 let change = |_: &Self, id, _: &App| {
                     let profile = on.then_some(id);
@@ -778,6 +782,7 @@ impl ProfilesPage {
         let heading = format!("WHAT {} CHANGES", summary.name.to_uppercase());
         let inherited = Checkbox::new("show-inherited", self.inherited)
             .label("Show inherited settings too")
+            .disabled(read_only)
             .on_change(cx.listener(|page, &on: &bool, _, cx| {
                 page.inherited = on;
                 cx.notify();
@@ -898,6 +903,7 @@ impl ProfilesPage {
         let (summary, detail) = (summary.clone(), detail.clone());
         let session = self.session.read(cx);
         let read_only = page_state(session.state(), None, &summary.id).read_only;
+        let banner = read_only_banner(session.state(), &summary.id);
         let title = self.title_row(read_only, cx);
         let switching = self.switching(&summary, &detail, read_only, cx);
         let what = self.what_changes(&summary, &detail, read_only, columns, cx);
@@ -913,10 +919,19 @@ impl ProfilesPage {
                 .flex_col()
                 .gap(px(20.))
                 .p(px(20.))
-                .child(title)
-                .child(switching)
-                .child(what)
-                .child(mouse),
+                .children(banner)
+                .child(read_only_body(
+                    div()
+                        .flex_none()
+                        .flex()
+                        .flex_col()
+                        .gap(px(20.))
+                        .child(title)
+                        .child(switching)
+                        .child(what)
+                        .child(mouse),
+                    read_only,
+                )),
         )
     }
 

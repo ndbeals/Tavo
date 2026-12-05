@@ -1,14 +1,16 @@
 //! The app shell: title bar, device rail, sidebar and the page area. It draws what the session
 //! mirrors; its controls only send requests.
 
+pub mod problems;
 mod rail;
 mod sidebar;
 mod states;
-mod switcher;
+pub(crate) mod switcher;
 #[cfg(test)]
 mod tests;
 mod titlebar;
 
+use problems::Problem;
 use states::Blocked;
 use switcher::{Switcher, switcher_mode};
 
@@ -29,6 +31,13 @@ use crate::protocol::{DeviceSwitcher, IconStyle, LinkStatus, Request};
 use crate::session::{Connection, Session};
 use crate::theme::ActivePalette as _;
 use crate::widgets::{IndexPath, SelectEvent, SelectState, set_material_icons};
+
+/// Where a test looks to see what Tab reaches inside the page.
+#[cfg(test)]
+pub struct PageFocus(pub FocusHandle);
+
+#[cfg(test)]
+impl Global for PageFocus {}
 
 actions!(shell, [Undo, Redo, OpenSettings]);
 
@@ -83,6 +92,9 @@ pub struct Shell {
     dropdown_open: bool,
     /// Only a dev screen opens the battery tooltip without a hover.
     tooltip_open: bool,
+    problems_open: bool,
+    /// Taken by the problems popover as it opens, so that Tab goes on into it.
+    problems_focus: FocusHandle,
     picker: Entity<PickerState>,
     buttons: Entity<ButtonsPage>,
     dpi: Entity<DpiPage>,
@@ -94,6 +106,8 @@ pub struct Shell {
     /// `None` makes the next sync set the picker again.
     shown: Option<Picker>,
     focus: FocusHandle,
+    #[cfg(test)]
+    page_focus: FocusHandle,
     /// The `widgets` dev screen's page, when the window opened on it.
     #[cfg(any(test, feature = "fake"))]
     gallery: Option<Entity<crate::fake::Gallery>>,
@@ -135,6 +149,12 @@ impl Shell {
                 this.show(View::Buttons, window, cx)
             }),
             cx.observe_in(&session, window, |this, _, window, cx| {
+                // All fixed: it doesn't come back by itself with the next problem. Not before
+                // the first report, which a dev screen opens ahead of.
+                let heard = this.session.read(cx).state().config.is_some();
+                if heard && this.problem_list(cx).is_empty() {
+                    this.problems_open = false;
+                }
                 this.apply_look(cx);
                 this.sync_picker(window, cx);
                 // The tester has nothing to test once the pages are blocked. Only as that starts:
@@ -166,6 +186,8 @@ impl Shell {
             look: None,
             dropdown_open: opening.overlay == Overlay::DeviceDropdown,
             tooltip_open: opening.overlay == Overlay::BatteryTooltip,
+            problems_open: opening.overlay == Overlay::Problems,
+            problems_focus: cx.focus_handle(),
             picker,
             buttons,
             dpi,
@@ -176,6 +198,12 @@ impl Shell {
             tester,
             shown: None,
             focus,
+            #[cfg(test)]
+            page_focus: {
+                let handle = cx.focus_handle();
+                cx.set_global(PageFocus(handle.clone()));
+                handle
+            },
             #[cfg(any(test, feature = "fake"))]
             gallery,
             _subscriptions: subscriptions,
@@ -206,7 +234,66 @@ impl Shell {
             });
         }
         self.view = view;
+        self.problems_open = false;
         cx.notify();
+    }
+
+    /// What's wrong with the config files, as a daemon that is still there last said.
+    fn problem_list(&self, cx: &App) -> Vec<Problem> {
+        if self.blocked(cx).is_some_and(|b| b.daemon_absent()) {
+            return Vec::new();
+        }
+        let config = self.session.read(cx).state().config.as_ref();
+        config.map(problems::problems).unwrap_or_default()
+    }
+
+    fn open_problems(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.problems_open = true;
+        window.focus(&self.problems_focus, cx);
+        cx.notify();
+    }
+
+    fn close_problems(&mut self, cx: &mut Context<Self>) {
+        self.problems_open = false;
+        cx.notify();
+    }
+
+    /// 21: the popover beside the sidebar, over a backdrop that closes it.
+    fn problems_overlay(
+        &self,
+        switcher: Switcher,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
+        let list = self.problems_open.then(|| self.problem_list(cx))?;
+        if list.is_empty() {
+            return None;
+        }
+        let shell = cx.weak_entity();
+        let close = move |_: &mut Window, cx: &mut App| {
+            // The window is closing if the shell is gone.
+            let _ = shell.update(cx, |shell, cx| shell.close_problems(cx));
+        };
+        // 8 right of the rail and the sidebar.
+        let left = match switcher {
+            Switcher::Rail => 248.,
+            Switcher::Dropdown => 208.,
+        };
+        let popover = div()
+            .absolute()
+            .left(px(left))
+            .top(px(62.))
+            .occlude()
+            .track_focus(&self.problems_focus)
+            .child(problems::panel(list, close, cx));
+        Some(
+            div()
+                .id("problems-backdrop")
+                .absolute()
+                .inset_0()
+                .occlude()
+                .on_click(cx.listener(|this, _, _, cx| this.close_problems(cx)))
+                .child(popover),
+        )
     }
 
     /// Applies the theme and icon set the settings name, when they change: on the first settings
@@ -367,13 +454,10 @@ impl Shell {
                     .into_any_element();
             }
         };
-        div()
-            .id(id)
-            .test_support()
-            .flex_1()
-            .min_w_0()
-            .child(page)
-            .into_any_element()
+        let area = div().id(id).test_support().flex_1().min_w_0();
+        #[cfg(test)]
+        let area = area.track_focus(&self.page_focus);
+        area.child(page).into_any_element()
     }
 }
 
@@ -381,6 +465,7 @@ impl Render for Shell {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let switcher = self.switcher(cx);
         let page = self.page(cx);
+        let problems = self.problems_overlay(switcher, cx);
         let p = cx.palette();
         div()
             .size_full()
@@ -395,15 +480,22 @@ impl Render for Shell {
             .on_action(
                 cx.listener(|this, _: &OpenSettings, window, cx| this.open_settings(window, cx)),
             )
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                if this.problems_open && event.keystroke.key == "escape" {
+                    this.close_problems(cx);
+                }
+            }))
             .child(self.title_bar(cx))
             .child(
                 div()
                     .flex_1()
                     .min_h_0()
+                    .relative()
                     .flex()
                     .when(switcher == Switcher::Rail, |row| row.child(self.rail(cx)))
                     .child(self.sidebar(switcher, cx))
-                    .child(page),
+                    .child(page)
+                    .children(problems),
             )
     }
 }

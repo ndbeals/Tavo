@@ -10,7 +10,9 @@ use super::dpi_vm::{
     MAX_STAGES, StageRow, accept_dpi, delete_settings, new_stage, scale_position, shift_line,
     stage_rows,
 };
-use super::header::{page_header, page_state, save_button};
+use super::header::{
+    asleep_hint, page_header, page_state, read_only_banner, read_only_body, save_button,
+};
 use crate::assets::MONO_FONT;
 use crate::model::{ProfileId, inheritance, model_key, name_of};
 use crate::protocol::{
@@ -318,9 +320,11 @@ impl DpiPage {
             default: row.default,
         });
         let page = cx.weak_entity();
-        let scale = DpiScale::new(dots.collect()).on_click(move |stage, window, cx| {
-            // The window is closing if the page is gone.
-            let _ = page.update(cx, |page, cx| page.focus_stage(stage, window, cx));
+        let scale = DpiScale::new(dots.collect()).when(!read_only, |scale| {
+            scale.on_click(move |stage, window, cx| {
+                // The window is closing if the page is gone.
+                let _ = page.update(cx, |page, cx| page.focus_stage(stage, window, cx));
+            })
         });
 
         // A stage the shown profile lacks stays while it is typed in, or its value would be lost.
@@ -526,6 +530,7 @@ impl DpiPage {
             .child(
                 Button::new("change-on-buttons", "Change on Buttons")
                     .accent_ghost()
+                    .disabled(read_only)
                     .on_click(cx.listener(|page, _, window, cx| page.open_buttons(window, cx))),
             );
         let report = section()
@@ -589,6 +594,9 @@ impl Render for DpiPage {
         let default = ProfileId::default_id();
         let profile = profiles.map_or(&default, |p| &p.active.id);
         let may = page_state(state, device, profile);
+        let banner = read_only_banner(state, profile)
+            .map(|banner| div().flex_none().px(px(16.)).pt(px(16.)).child(banner));
+        let hint = asleep_hint(device, may, cx);
 
         let actions = vec![save_button(may).into_any_element()];
         let header = page_header("DPI & Report rate", line, actions, cx);
@@ -615,14 +623,21 @@ impl Render for DpiPage {
             })
             .children(stages.map(|stages| stages.min_w_0().when(!stacked, |s| s.flex_1())))
             .children(side);
-        div().size_full().flex().flex_col().child(header).child(
-            div()
-                .id("dpi-body")
-                .flex_1()
-                .min_h_0()
-                .overflow_y_scroll()
-                .child(columns),
-        )
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(header)
+            .children(hint)
+            .children(banner)
+            .child(
+                div()
+                    .id("dpi-body")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .child(read_only_body(columns, may.read_only)),
+            )
     }
 }
 

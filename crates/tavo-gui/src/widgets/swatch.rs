@@ -82,6 +82,8 @@ impl RenderOnce for Swatch {
             })
             .toggled(self.selected)
             .accessibility_label(format!("#{r:02X}{g:02X}{b:02X}"))
+            // One that does nothing is not a place for Tab.
+            .tab_stop(self.on_click.is_some())
             .when_some(self.on_click, |swatch, handler| swatch.on_click(handler))
     }
 }

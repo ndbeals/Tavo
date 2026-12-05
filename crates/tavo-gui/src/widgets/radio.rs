@@ -8,6 +8,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::button::bare;
+use super::dimmed::self_dim;
 use crate::theme::ActivePalette as _;
 
 type ChangeHandler = Box<dyn Fn(&bool, &mut Window, &mut App)>;
@@ -80,7 +81,7 @@ impl RenderOnce for Radio {
             .flex_none()
             .toggled(checked)
             .disabled(self.disabled)
-            .when(self.disabled, |radio| radio.opacity(0.5))
+            .when(self_dim(self.disabled), |radio| radio.opacity(0.5))
             .when_some(self.label, |radio, label| radio.accessibility_label(label))
             .when_some(self.on_change, |radio, handler| {
                 radio.on_click(move |_, window, cx| handler(&true, window, cx))

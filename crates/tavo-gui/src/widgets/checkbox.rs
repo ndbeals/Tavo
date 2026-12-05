@@ -5,6 +5,9 @@ use gpui_kit::component::checkbox::Checkbox as KitCheckbox;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use super::dimmed::undim;
+use crate::theme::ActivePalette as _;
+
 type ChangeHandler = Box<dyn Fn(&bool, &mut Window, &mut App)>;
 
 /// A checkbox (kit `Checkbox`): a 14 box, radius 4, `accent` when checked, `border` when not, and
@@ -48,14 +51,20 @@ impl Checkbox {
 }
 
 impl RenderOnce for Checkbox {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        // The kit mutes a disabled label.
+        let full = undim(self.disabled).then(|| cx.palette().text);
         KitCheckbox::new(self.id)
             .checked(self.checked)
             .disabled(self.disabled)
             .when_some(self.label, |checkbox, label| {
-                checkbox
-                    .accessibility_label(label.clone())
-                    .child(div().text_size(px(13.)).line_height(px(18.)).child(label))
+                checkbox.accessibility_label(label.clone()).child(
+                    div()
+                        .text_size(px(13.))
+                        .line_height(px(18.))
+                        .when_some(full, |label, colour| label.text_color(colour))
+                        .child(label),
+                )
             })
             .when_some(self.on_change, |checkbox, handler| {
                 checkbox.on_change(handler)
