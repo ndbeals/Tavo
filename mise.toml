@@ -69,6 +69,15 @@ run = "cargo run -p tavo-cli --"
 description = "Run the tray"
 run = "cargo run -p tavo-tray --"
 
+[tasks."run:gui"]
+description = "Run the window"
+run = "cargo run -p tavo-gui --"
+
+[tasks."run:gui:fake"]
+description = "Run the window on the fake daemon (instance dev, so it never takes the real window's lock)"
+env = { TAVO_INSTANCE = "dev" }
+run = "cargo run -p tavo-gui --features fake --"
+
 [tasks.schema]
 description = "Regenerate the JSON schema files"
 env = { TAVO_UPDATE_SCHEMA = "1" }

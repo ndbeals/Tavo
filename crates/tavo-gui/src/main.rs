@@ -1,0 +1,69 @@
+//! `tavo-gui`: the tavo window.
+#![windows_subsystem = "windows"]
+
+mod args;
+mod assets;
+
+use std::process::ExitCode;
+
+use gpui_kit::component::{ActiveTheme as _, TitleBar};
+use gpui_kit::*;
+
+use args::GuiArgs;
+
+fn main() -> ExitCode {
+    let args = GuiArgs::parse();
+    // Dev screens show the fake daemon's data, so only a fake build has them.
+    if !cfg!(feature = "fake")
+        && let Some(screen) = &args.screen
+    {
+        eprintln!("--screen {screen}: dev screens need a build with the fake feature");
+        return ExitCode::from(2);
+    }
+    application().with_assets(assets::AppAssets).run(|cx| {
+        gpui_kit::init(cx);
+        assets::load_fonts(cx);
+        let options = WindowOptions {
+            titlebar: Some(TitlebarOptions {
+                title: Some("tavo".into()),
+                ..TitleBar::title_bar_options()
+            }),
+            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
+                None,
+                size(px(1280.), px(760.)),
+                cx,
+            ))),
+            window_min_size: Some(size(px(960.), px(640.))),
+            ..TitleBar::window_options()
+        };
+        let (window, _) = open_window(options, cx, |_, cx| cx.new(|_| Placeholder))
+            .expect("failed to open the window");
+        quit_on_close(window, cx);
+    });
+    ExitCode::SUCCESS
+}
+
+/// Closing the window quits the app.
+fn quit_on_close(window: AnyWindowHandle, cx: &mut App) {
+    let id = window.window_id();
+    cx.on_window_closed(move |cx, closed| {
+        if closed == id {
+            cx.quit();
+        }
+    })
+    .detach();
+}
+
+/// The window until the shell exists: title bar and an empty page.
+struct Placeholder;
+
+impl Render for Placeholder {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(cx.theme().background)
+            .child(TitleBar::new())
+    }
+}
