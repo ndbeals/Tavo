@@ -8,6 +8,7 @@ use gpui_kit::component::input::{Input as KitInput, InputState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use super::input::focus_on_press;
 use crate::assets::MONO_FONT;
 use crate::theme::ActivePalette as _;
 
@@ -53,7 +54,6 @@ impl RenderOnce for NumberField {
         let (muted, fill) = (cx.palette().muted_text, cx.palette().background);
         // Screen 14 stands a right-aligned value well off its unit.
         let apart = px(if self.right { 14. } else { 0. });
-        let state = self.state.clone();
         let input = KitInput::new(&self.state)
             // Midnight Ink; the kit tints its fields.
             .bg(fill)
@@ -69,13 +69,6 @@ impl RenderOnce for NumberField {
                     .child(unit);
                 input.suffix(unit)
             });
-        // On the unit or the padding the kit focuses its frame, which takes no text. This
-        // runs after it and hands focus to the value. A disabled field stops the press first.
-        div()
-            .w_full()
-            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                state.update(cx, |state, cx| state.focus(window, cx));
-            })
-            .child(input)
+        focus_on_press(&self.state, input)
     }
 }

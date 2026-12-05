@@ -2,16 +2,19 @@
 
 use std::rc::Rc;
 
-use gpui_kit::component::switch::Switch as KitSwitch;
-use gpui_kit::component::{Disableable as _, Sizable as _};
+use gpui_kit::base::{Switch as BaseSwitch, SwitchThumb, SwitchTrack, spring};
+use gpui_kit::component::{ActiveTheme as _, ThemeStyled as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use crate::theme::ActivePalette as _;
+
 type ChangeHandler = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
 
-/// A switch (kit `Switch`, small): 28x16, `accent` when on, `border` when off, and an optional
-/// 13 `label` 10 to its right that clicks too. `on_change` gets the new value; the caller passes
-/// it back in.
+/// A switch (28x16): `accent` with a `background` knob when on, `border` with a `text` knob when
+/// off, and an optional 13 `label` 10 to its right that clicks too. `on_change` gets the new value;
+/// the caller passes it back in. Built on the base switch, not the kit's: the kit has one knob
+/// colour for both states, and an off knob that dark can hardly be seen.
 #[derive(IntoElement)]
 pub struct Switch {
     id: ElementId,
@@ -58,10 +61,9 @@ impl Switch {
 }
 
 impl RenderOnce for Switch {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let (on, disabled) = (self.on, self.disabled);
         let text_id = ElementId::NamedChild(self.id.clone().into(), "label".into());
-        // The kit's own label is its 12.25 text.
         let text = self.label.clone().map(|label| {
             let handler = self.on_change.clone().filter(|_| !disabled);
             div()
@@ -74,16 +76,63 @@ impl RenderOnce for Switch {
                 })
                 .child(label)
         });
-        let switch = KitSwitch::new(self.id)
+        let focus = window
+            .use_keyed_state(self.id.clone(), cx, |_, cx| cx.focus_handle())
+            .read(cx)
+            .clone();
+        // The knob rests 2 inside the 28 track and slides to 2 inside its other end.
+        let travel = if on { px(12.) } else { px(0.) };
+        let slide = spring(
+            (self.id.clone(), "knob"),
+            travel,
+            cx.theme().motion_tokens().spring_move,
+            window,
+            cx,
+        );
+        let p = cx.palette();
+        let track = if on { p.accent } else { p.border };
+        let knob = match (on, disabled) {
+            (true, _) => p.background,
+            (false, false) => p.text,
+            // A light knob at full strength would look as if it worked.
+            (false, true) => p.text.opacity(0.5),
+        };
+        // Only the track fades when disabled: element opacity would show it through the knob.
+        let track = if disabled { track.opacity(0.5) } else { track };
+        let focused = focus.is_focused(window);
+        let switch = BaseSwitch::new(self.id.clone())
             .checked(on)
-            .small()
             .disabled(disabled)
+            .track_focus(&focus)
             .when_some(self.name.or(self.label), |switch, name| {
                 switch.accessibility_label(name)
             })
             .when_some(self.on_change, |switch, handler| {
-                switch.on_change(move |on, window, cx| handler(on, window, cx))
-            });
+                switch.on_change(move |on, _, window, cx| handler(&on, window, cx))
+            })
+            .child(
+                SwitchTrack::new((self.id.clone(), "track"))
+                    .w(px(28.))
+                    .h(px(16.))
+                    .flex_shrink_0()
+                    .rounded_full_style(cx)
+                    .flex()
+                    .items_center()
+                    // A 1px border and 1px padding: the focus ring tints the border.
+                    .border_1()
+                    .border_color(transparent_black())
+                    .p(px(1.))
+                    .bg(track)
+                    .when(focused, |track| track.focus_ring_style(window, cx))
+                    .child(
+                        SwitchThumb::new(on)
+                            .size(px(12.))
+                            .relative()
+                            .left(slide)
+                            .rounded_full_style(cx)
+                            .bg(knob),
+                    ),
+            );
         div()
             .flex()
             .items_center()
