@@ -58,7 +58,7 @@ impl RailItem {
 }
 
 /// The rail: a 40 column in `frame` with a right hairline; 28 buttons 8 apart, radius 4, 16 icons in
-/// `muted_text`. Selected: `text` on `selected` with a 2 left edge in `accent`. Offline devices are
+/// `muted_text`, `text` on `selected` under the pointer (not offline ones). Selected: `text` on `selected` with a 2 left edge in `accent`. Offline devices are
 /// at 40%. Button ids are `("rail", index)`; the tooltip is the device's name.
 #[derive(IntoElement)]
 pub struct Rail {
@@ -82,9 +82,14 @@ impl Rail {
 }
 
 impl RenderOnce for Rail {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let p = cx.palette().clone();
-        let buttons = self.items.into_iter().enumerate().map(|(ix, item)| {
+        let mut buttons = Vec::new();
+        for (ix, item) in self.items.into_iter().enumerate() {
+            // An icon takes its colour when it renders, before gpui applies hover styles, so the
+            // rail remembers the pointer itself.
+            let hovered = window.use_keyed_state(("rail-hover", ix), cx, |_, _| false);
+            let lit = !item.selected && !item.offline && *hovered.read(cx);
             let (colors, edge) = if item.selected {
                 ([p.selected, p.text, p.selected, p.selected], p.accent)
             } else {
@@ -101,13 +106,23 @@ impl RenderOnce for Rail {
                 .when_some(handler, |button, handler| {
                     button.on_click(move |_, window, cx| handler(ix, window, cx))
                 })
-                .child(Icon::new(item.icon));
-            div()
+                .child(match lit {
+                    true => Icon::new(item.icon).color(p.text),
+                    false => Icon::new(item.icon),
+                });
+            let button = div()
                 .id(("rail-tip", ix))
+                .on_hover(move |over, _, cx| {
+                    hovered.update(cx, |hovered, cx| {
+                        *hovered = *over;
+                        cx.notify();
+                    });
+                })
                 .when(item.offline, |this| this.opacity(0.4))
                 .tooltip(mono_tooltip(item.name))
-                .child(button)
-        });
+                .child(button);
+            buttons.push(button);
+        }
         div()
             .id("rail")
             .test_support()

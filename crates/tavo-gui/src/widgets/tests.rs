@@ -11,7 +11,8 @@ use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, AssetSource as _, Background, Bounds, Context,
     ElementId, Entity, InputEvent as _, InteractiveElement as _, IntoElement, Keystroke,
     MouseDownEvent, MouseUpEvent, ParentElement as _, Pixels, Render, SharedString, Styled as _,
-    TestAppContext, TestSupportExt as _, Window, WindowBounds, WindowOptions, div, point, px, size,
+    Subscription, TestAppContext, TestSupportExt as _, Window, WindowBounds, WindowOptions, div,
+    point, px, size,
 };
 
 use super::icon::ICONS;
@@ -658,6 +659,77 @@ fn notice_is_380_wide_bottom_right_with_its_close_always_drawn(cx: &mut TestAppC
     cx.run_until_parked();
     let kits = bounds(window, "close", cx);
     assert_eq!(ours.center(), kits.center());
+}
+
+/// A folder with one child, and every selection the page would learn of.
+struct Tree {
+    state: Entity<TreeState>,
+    _selection: Subscription,
+}
+
+impl Render for Tree {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .w(px(300.))
+            .h(px(200.))
+            .child(ProfileTree::new(&self.state, |_, _, _| {
+                ProfileRow::default()
+            }))
+    }
+}
+
+/// Clicking a profile to see it must not fold its children away.
+#[gpui_kit::test]
+fn tree_label_selects_and_only_the_chevron_toggles(cx: &mut TestAppContext) {
+    let picked = Log::default();
+    let (window, state) = cx.update(|cx| {
+        start(cx);
+        let pick = record(&picked);
+        let games = TreeItem::new("games", "Games")
+            .expanded(true)
+            .child(TreeItem::new("shooter", "Shooter"));
+        let state = cx.new(|cx| TreeState::new(cx).items(vec![games]));
+        let tree = state.clone();
+        let window = gpui_kit::open_window(Default::default(), cx, move |_, cx| {
+            cx.new(|cx| Tree {
+                _selection: cx.observe(&tree, move |_, tree, cx| {
+                    if let Some(item) = tree.read(cx).selected_item() {
+                        pick(item.id.to_string());
+                    }
+                }),
+                state: tree,
+            })
+        })
+        .expect("open window")
+        .0;
+        (window, state)
+    });
+    cx.run_until_parked();
+    let selected = |cx: &mut TestAppContext| {
+        cx.update(|cx| {
+            state
+                .read(cx)
+                .selected_item()
+                .map(|item| item.id.to_string())
+        })
+    };
+
+    // The label, then the "0 set" at the other end of the row.
+    for spot in ["profile-games", "count-games"] {
+        click(window, spot, cx);
+        assert_eq!(selected(cx).as_deref(), Some("games"), "{spot}");
+        assert!(
+            shown(window, "profile-shooter", cx),
+            "{spot} folded the folder"
+        );
+    }
+    click(window, "profile-shooter", cx);
+    assert_eq!(picked.borrow().last().unwrap(), "shooter");
+
+    click(window, "chevron-games", cx);
+    assert!(!shown(window, "profile-shooter", cx));
+    click(window, "chevron-games", cx);
+    assert!(shown(window, "profile-shooter", cx));
 }
 
 #[test]

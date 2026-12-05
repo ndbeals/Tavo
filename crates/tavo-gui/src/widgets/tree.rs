@@ -32,8 +32,12 @@ const GUIDE: f32 = 14.;
 /// The profile tree (kit `tree()`): rows 28 high, 2 apart, radius 4, 13 text (`list_text` below
 /// the root), a 14 chevron on rows with children, each level 31 further in behind hairline guides,
 /// "N set" in 12 mono `muted_text` at the right. The selected row is the page list's (screen 16):
-/// `accent` 500 text on `selected` with a 2 left edge, from its indent on. `TreeState` holds the
-/// selection and what is expanded. It fills its container, which needs a height and must be on
+/// `accent` 500 text on `selected` with a 2 left edge, from its indent on.
+///
+/// A click on a row's name or "N set" only selects it; the chevron also expands or collapses. A
+/// page learns the selection with `cx.observe` on the `TreeState` and its `selected_item()` (there
+/// is no selection event). `set_items` clears the selection, and expansion is whatever the new
+/// items say, so a page restores both after calling it. It fills its container, which needs a height and must be on
 /// `background`: the selected row paints it over the kit's own full-width highlight.
 #[derive(IntoElement)]
 pub struct ProfileTree {
@@ -56,17 +60,25 @@ impl ProfileTree {
 impl RenderOnce for ProfileTree {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         let render = self.row;
+        let state = self.state.clone();
         div()
             .size_full()
-            .child(tree(&self.state, move |_, entry, selected, window, cx| {
+            .child(tree(&self.state, move |ix, entry, selected, window, cx| {
                 let row = render(entry, window, cx);
-                let line = line(entry, row, selected, cx);
+                let line = line(ix, &state, entry, row, selected, cx);
                 ListItem::new(entry.item().id.clone()).p_0().child(line)
             }))
     }
 }
 
-fn line(entry: &TreeEntry, row: ProfileRow, selected: bool, cx: &App) -> Div {
+fn line(
+    ix: usize,
+    state: &Entity<TreeState>,
+    entry: &TreeEntry,
+    row: ProfileRow,
+    selected: bool,
+    cx: &App,
+) -> Div {
     let p = cx.palette();
     let guides = (0..entry.depth()).map(|level| {
         div()
@@ -82,22 +94,23 @@ fn line(entry: &TreeEntry, row: ProfileRow, selected: bool, cx: &App) -> Div {
     } else {
         IconName::ChevronRight
     };
+    let toggle = entry.is_folder().then(|| {
+        div()
+            .id(SharedString::from(format!("chevron-{}", entry.item().id)))
+            .test_support()
+            .flex_none()
+            .child(Icon::new(chevron).size(px(14.)).color(p.muted_text))
+    });
     let name = div()
         .flex()
         .flex_1()
         .min_w_0()
         .items_center()
         .gap(px(6.))
-        .map(|name| {
-            if entry.is_folder() {
-                name.child(Icon::new(chevron).size(px(14.)).color(p.muted_text))
-            } else {
-                // A leaf's name stands 16 in, where a chevron and its gap would be.
-                name.pl(px(16.))
-            }
-        })
         .child(
             div()
+                .id(SharedString::from(format!("profile-{}", entry.item().id)))
+                .test_support()
                 .min_w_0()
                 .truncate()
                 .when(selected, |label| label.font_weight(FontWeight::MEDIUM))
@@ -109,13 +122,42 @@ fn line(entry: &TreeEntry, row: ProfileRow, selected: bool, cx: &App) -> Div {
         .when(row.active, |name| {
             name.child(div().size(px(6.)).flex_none().rounded_full().bg(p.green))
         });
+    // The kit selects and toggles on a click anywhere in the row; stopping the click here leaves
+    // that to the chevron, which has no handler of its own.
+    let state = state.clone();
+    let select = div()
+        .id(SharedString::from(format!("select-{}", entry.item().id)))
+        .flex()
+        .flex_1()
+        .min_w_0()
+        .h_full()
+        .items_center()
+        .gap(px(8.))
+        .pr(px(8.))
+        // A leaf's name stands 16 in, where a chevron and its gap would be.
+        .when(!entry.is_folder(), |select| select.pl(px(16.)))
+        .on_click(move |_, _, cx| {
+            cx.stop_propagation();
+            state.update(cx, |state, cx| state.set_selected_index(Some(ix), cx));
+        })
+        .child(name)
+        .child(
+            div()
+                .id(SharedString::from(format!("count-{}", entry.item().id)))
+                .test_support()
+                .flex_none()
+                .font_family(MONO_FONT)
+                .text_size(px(12.))
+                .text_color(p.muted_text)
+                .child(format!("{} set", row.set)),
+        );
     let content = div()
         .ml(px(entry.depth() as f32 * INDENT))
         .h(px(28.))
         .flex()
         .items_center()
-        .gap(px(8.))
-        .px(px(8.))
+        .gap(px(6.))
+        .pl(px(8.))
         .rounded(px(4.))
         .when(entry.depth() > 0, |content| content.text_color(p.list_text))
         .when(selected, |content| {
@@ -128,15 +170,8 @@ fn line(entry: &TreeEntry, row: ProfileRow, selected: bool, cx: &App) -> Div {
                 .border_color(p.accent)
                 .pl(px(6.))
         })
-        .child(name)
-        .child(
-            div()
-                .flex_none()
-                .font_family(MONO_FONT)
-                .text_size(px(12.))
-                .text_color(p.muted_text)
-                .child(format!("{} set", row.set)),
-        );
+        .children(toggle)
+        .child(select);
     div()
         .relative()
         .w_full()
