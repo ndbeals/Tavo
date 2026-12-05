@@ -589,7 +589,6 @@ impl Render for DpiPage {
         let default = ProfileId::default_id();
         let profile = profiles.map_or(&default, |p| &p.active.id);
         let may = page_state(state, device, profile);
-        let no_pages = device.is_some_and(|d| d.kind != DeviceKind::Mouse);
 
         let actions = vec![save_button(may).into_any_element()];
         let header = page_header("DPI & Report rate", line, actions, cx);
@@ -615,16 +614,7 @@ impl Render for DpiPage {
                 false => columns.items_start(),
             })
             .children(stages.map(|stages| stages.min_w_0().when(!stacked, |s| s.flex_1())))
-            .children(side)
-            // Task 18 draws the empty state.
-            .when(no_pages, |columns| {
-                columns.child(
-                    div()
-                        .text_size(px(13.))
-                        .text_color(p.muted_text)
-                        .child("tavo can't configure this device yet"),
-                )
-            });
+            .children(side);
         div().size_full().flex().flex_col().child(header).child(
             div()
                 .id("dpi-body")

@@ -72,15 +72,18 @@ pub(super) fn state_words(presence: Presence, now: SystemTime) -> String {
     }
 }
 
-/// One device in the rail or the dropdown.
-pub(super) fn item(device: &DeviceState, selected: bool, warn_at: u8) -> RailItem {
-    let icon = match device.kind {
+pub(super) fn kind_icon(kind: DeviceKind) -> IconName {
+    match kind {
         DeviceKind::Mouse => IconName::Mouse,
         DeviceKind::Keyboard => IconName::Keyboard,
         DeviceKind::Headset => IconName::Headphones,
         DeviceKind::Other => IconName::Usb,
-    };
-    let item = RailItem::new(icon, device.info.name.clone())
+    }
+}
+
+/// One device in the rail or the dropdown.
+pub(super) fn item(device: &DeviceState, selected: bool, warn_at: u8) -> RailItem {
+    let item = RailItem::new(kind_icon(device.kind), device.info.name.clone())
         .selected(selected)
         .offline(matches!(device.presence, Presence::Offline { .. }))
         .state(state_words(device.presence, SystemTime::now()));

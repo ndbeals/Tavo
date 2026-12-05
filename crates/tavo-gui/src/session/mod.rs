@@ -78,7 +78,6 @@ impl Session {
         }
     }
 
-    #[allow(dead_code)] // until the link states, Task 18
     pub fn link(&self) -> &LinkStatus {
         &self.link
     }

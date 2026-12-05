@@ -10,7 +10,7 @@ use gpui_kit::{
 use super::switcher::battery_tone;
 use super::{Shell, Switcher, bind_keys, open_root, switcher, switcher_mode};
 use crate::fake::FakeDaemon;
-use crate::model::{ActiveReason, HistoryStatus, Opening, Overlay, ProfileId, View};
+use crate::model::{ActiveReason, HistoryStatus, Opening, ProfileId};
 use crate::protocol::{DeviceKind, DeviceSwitcher, Inbound, Request, Update};
 use crate::session::Session;
 use crate::widgets::Tone;
@@ -45,10 +45,7 @@ fn open_with_shell(
             })),
             ..Default::default()
         };
-        let opening = Opening {
-            view: View::Buttons,
-            overlay: Overlay::None,
-        };
+        let opening = Opening::default();
         let (window, view) = gpui_kit::open_window(options, cx, |window, cx| {
             cx.new(|cx| Shell::open(opening, model, window, cx))
         })
@@ -273,10 +270,7 @@ fn shortcuts_follow_the_history(cx: &mut TestAppContext) {
         bind_keys(cx);
         let connection = crate::session::Connection { outbound, inbound };
         let session = cx.new(|cx| Session::new(connection, cx));
-        let opening = Opening {
-            view: View::Buttons,
-            overlay: Overlay::None,
-        };
+        let opening = Opening::default();
         gpui_kit::open_window(Default::default(), cx, |window, cx| {
             cx.new(|cx| Shell::open(opening, session, window, cx))
         })

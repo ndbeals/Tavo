@@ -54,6 +54,9 @@ fn main() -> ExitCode {
         }
     };
     let elevated = tavo_ipc::is_elevated();
+    // The elevated window's dev screen shows it without anything running as administrator.
+    #[cfg(feature = "fake")]
+    let elevated = elevated || args.screen.as_deref() == Some("elevated");
     // A dev screen (fake builds only) never hands off to an open window. An elevated window must
     // not be the one a normal launch raises.
     let listener = if args.screen.is_some() || elevated {

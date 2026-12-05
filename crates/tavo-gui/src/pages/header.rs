@@ -19,6 +19,8 @@ pub struct PageState {
     /// "Save to mouse" can run now: the mouse is awake and nothing else holds it. A profile
     /// without a slot can still be saved: the dialog asks for one.
     pub can_save: bool,
+    /// The mouse answers: it is awake and nothing else holds it.
+    pub live: bool,
 }
 
 /// Whether the daemon says the config file at `path`, under the config folder, takes no edits.
@@ -34,9 +36,11 @@ pub fn refuses_edits(state: &State, path: &[&str]) -> bool {
 pub fn page_state(state: &State, device: Option<&DeviceState>, profile: &ProfileId) -> PageState {
     let read_only = refuses_edits(state, &["profiles", &format!("{profile}.toml")]);
     let awake = device.is_some_and(|d| d.presence == Presence::Connected);
+    let live = awake && state.ghub == GhubState::NotRunning;
     PageState {
         read_only,
-        can_save: !read_only && awake && state.ghub == GhubState::NotRunning,
+        can_save: !read_only && live,
+        live,
     }
 }
 

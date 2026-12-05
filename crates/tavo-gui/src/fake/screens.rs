@@ -7,7 +7,7 @@ use jiff::tz::TimeZone;
 
 use super::{FakeDaemon, seed};
 use crate::model::{HistoryStatus, Opening, Overlay, ProfileId, Route, View};
-use crate::protocol::{DeviceKind, DeviceSwitcher};
+use crate::protocol::{DeviceKind, DeviceSwitcher, GhubState, LinkStatus};
 
 pub struct Screen {
     pub id: &'static str,
@@ -103,6 +103,82 @@ const SCREENS: &[Screen] = &[
         },
     },
     Screen {
+        id: "elevated",
+        size: WINDOW,
+        // `main` takes the elevated path for this id; nothing runs elevated.
+        setup: |_| Opening::default(),
+    },
+    Screen {
+        id: "connecting",
+        size: WINDOW,
+        setup: |daemon| linked(daemon, LinkStatus::Connecting),
+    },
+    Screen {
+        id: "stopped",
+        size: WINDOW,
+        setup: |daemon| {
+            let reason = "The tavo daemon was stopped".into();
+            linked(daemon, LinkStatus::Stopped { reason })
+        },
+    },
+    Screen {
+        id: "incompatible",
+        size: WINDOW,
+        setup: |daemon| linked(daemon, LinkStatus::Incompatible { daemon: "0".into() }),
+    },
+    Screen {
+        id: "20-ghub",
+        size: WINDOW,
+        setup: |daemon| ghub(daemon, GhubState::Running),
+    },
+    Screen {
+        id: "24-daemon",
+        size: WINDOW,
+        setup: |daemon| {
+            let failed = LinkStatus::Failed {
+                error: r"tavod exited: the pipe \\.\pipe\tavo is already in use".into(),
+                log_dir: r"%LOCALAPPDATA%\tavo\logs".into(),
+            };
+            linked(daemon, failed)
+        },
+    },
+    Screen {
+        id: "24-nodevice",
+        size: WINDOW,
+        setup: |daemon| {
+            daemon.devices.clear();
+            rail(daemon)
+        },
+    },
+    Screen {
+        id: "24-nopages",
+        size: WINDOW,
+        // The keyboard, picked in the rail.
+        setup: |daemon| {
+            let keyboard = daemon
+                .devices
+                .iter()
+                .find(|d| d.kind == DeviceKind::Keyboard);
+            Opening {
+                device: keyboard.map(|d| d.info.id.clone()),
+                ..rail(daemon)
+            }
+        },
+    },
+    Screen {
+        id: "24-quitfail",
+        size: WINDOW,
+        setup: |daemon| {
+            let why = "lghub_agent.exe didn't exit within 5 s".into();
+            ghub(daemon, GhubState::QuitFailed(why))
+        },
+    },
+    Screen {
+        id: "24-restarted",
+        size: WINDOW,
+        setup: |daemon| ghub(daemon, GhubState::Restarted),
+    },
+    Screen {
         id: "25a-outofdate",
         size: WINDOW,
         // Shooter inherits Default's macros: one fewer, and the slot is behind with no row of
@@ -192,6 +268,19 @@ fn rail(daemon: &mut FakeDaemon) -> Opening {
         can_redo: true,
     };
     Opening::default()
+}
+
+/// One mouse and no daemon to talk to.
+fn linked(daemon: &mut FakeDaemon, link: LinkStatus) -> Opening {
+    daemon.link = link;
+    one_mouse(daemon)
+}
+
+/// 20 and 24: G HUB holds the one mouse. Undo and redo are lit, as the sheets draw them.
+fn ghub(daemon: &mut FakeDaemon, ghub: GhubState) -> Opening {
+    daemon.ghub = ghub;
+    daemon.devices.retain(|d| d.kind == DeviceKind::Mouse);
+    rail(daemon)
 }
 
 /// 25: three devices, and undo and redo dim, as the sheet draws them.

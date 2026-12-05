@@ -412,9 +412,8 @@ mod tests {
             assert_eq!(asked(&mut requests), [testing_is(false)], "{exit}");
             assert!(label(window, "page-Tester", cx).is_none(), "{exit}");
         }
-        // A keyboard has no buttons to test.
-        click(window, "test-buttons", cx);
-        assert_eq!(asked(&mut requests), []);
+        // A keyboard has no pages, so nothing to test from.
+        assert!(label(window, "test-buttons", cx).is_none());
 
         click(window, ("rail", 0usize), cx);
         click(window, "test-buttons", cx);

@@ -44,10 +44,12 @@ pub enum Overlay {
 }
 
 /// What the window shows when it opens.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Opening {
     pub view: View,
     pub overlay: Overlay,
+    /// The device selected, if not the first one.
+    pub device: Option<DeviceId>,
 }
 
 impl Default for Opening {
@@ -55,6 +57,7 @@ impl Default for Opening {
         Opening {
             view: View::Buttons,
             overlay: Overlay::None,
+            device: None,
         }
     }
 }

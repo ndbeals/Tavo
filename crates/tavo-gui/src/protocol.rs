@@ -78,6 +78,8 @@ pub enum Request {
     ResetBatteryHistory(DeviceId),
     /// Answered with [`Reply::Report`].
     Diagnostics,
+    /// Closes G HUB's agent and tray app: only after a confirm.
+    QuitGhub,
     /// The button tester: while on, only left click reaches apps and presses keep coming.
     ButtonTest {
         id: DeviceId,

@@ -82,6 +82,7 @@ pub struct Button {
     marked: bool,
     lights: bool,
     mono: bool,
+    wide: bool,
     selected: bool,
     disabled: bool,
     loading: bool,
@@ -130,6 +131,7 @@ impl Button {
             marked: false,
             lights: false,
             mono: false,
+            wide: false,
             selected: false,
             disabled: false,
             loading: false,
@@ -231,6 +233,17 @@ impl Button {
     pub fn quiet(mut self) -> Self {
         self.kind = ButtonKind::Quiet;
         self
+    }
+
+    /// Padding 16: an empty state's primary action.
+    pub fn wide(mut self) -> Self {
+        self.wide = true;
+        self
+    }
+
+    /// The kind, for a wrapper that dresses its buttons by it.
+    pub(super) fn is_primary(&self) -> bool {
+        self.kind == ButtonKind::Primary
     }
 
     /// A 12 mono label ("reset" on a settings row).
@@ -376,6 +389,7 @@ impl RenderOnce for Button {
                 _ if quiet => b.h(px(18.)).px_0().flex_shrink(1.).min_w_0(),
                 _ if plain => b.h(px(20.)).rounded(px(2.)).px_0(),
                 _ if chip => b.h(px(20.)).rounded(px(2.)).px(px(6.)),
+                _ if self.wide => b.px(px(16.)),
                 _ => b.px(px(8.)),
             })
             .disabled(self.disabled)

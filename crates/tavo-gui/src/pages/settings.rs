@@ -36,12 +36,12 @@ pub struct Opened(#[cfg_attr(not(test), allow(dead_code))] pub Vec<PathBuf>);
 impl Global for Opened {}
 
 #[cfg(not(any(test, feature = "fake")))]
-fn open_folder(path: PathBuf, cx: &mut App) {
+pub fn open_folder(path: PathBuf, cx: &mut App) {
     cx.open_with_system(&path);
 }
 
 #[cfg(any(test, feature = "fake"))]
-fn open_folder(path: PathBuf, cx: &mut App) {
+pub fn open_folder(path: PathBuf, cx: &mut App) {
     cx.default_global::<Opened>().0.push(path);
 }
 
