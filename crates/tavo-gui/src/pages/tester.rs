@@ -87,8 +87,9 @@ impl TesterPage {
         if let Some(id) = self.testing.take() {
             // Off even after a refusal: a lost reply could still have turned it on.
             let request = Request::ButtonTest { id, on: false };
+            // Quiet: leaving the page asked for it, not the user.
             self.session
-                .update(cx, |session, cx| session.request(request, cx))
+                .update(cx, |session, cx| session.request_quiet(request, cx))
                 .detach();
         }
     }

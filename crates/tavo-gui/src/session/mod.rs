@@ -2,6 +2,9 @@
 //! are sent, never applied ahead of the daemon.
 
 mod client;
+#[cfg(any(test, not(feature = "fake")))]
+#[cfg_attr(test, allow(dead_code))] // tests never open a real pipe, so nothing calls that part
+pub mod ipc;
 pub mod notices;
 
 use std::time::SystemTime;
@@ -125,7 +128,8 @@ impl Session {
     }
 
     /// Sends `request` at once, even if the task is dropped, and resolves with the reply. A
-    /// refused or lost one is also a notice, whether or not anyone still waits for it.
+    /// refused one is also a notice, whether or not anyone still waits for it. Losing the
+    /// connection is one notice, however many were waiting.
     pub fn request(
         &mut self,
         request: Request,
@@ -135,14 +139,19 @@ impl Session {
             Request::SetAutostart(_) => "Couldn't change Start with Windows: ",
             _ => "",
         };
-        let reply = self.request_quiet(request, cx);
+        let reply = self.client.call(request, true);
         let (sender, receiver) = oneshot::channel();
         cx.spawn(async move |this, cx| {
             let result = reply.await;
             if let Err(error) = &result {
                 let text = format!("{what}{}", error.message);
                 // Fails only once the window is gone.
-                let _ = this.update(cx, |_, cx| cx.emit(Notice::WriteFailed(text)));
+                let _ = this.update(cx, |this, cx| {
+                    // A lost link was told as it was lost.
+                    if this.link == LinkStatus::Connected {
+                        cx.emit(Notice::WriteFailed(text));
+                    }
+                });
             }
             let _ = sender.send(result);
         })
@@ -164,13 +173,13 @@ impl Session {
         request: Request,
         cx: &mut Context<Self>,
     ) -> Task<Result<Reply, RequestError>> {
-        let reply = self.client.call(request);
+        let reply = self.client.call(request, false);
         cx.spawn(async move |_, _| reply.await)
     }
 
     fn apply(&mut self, message: Inbound, cx: &mut Context<Self>) {
         match message {
-            Inbound::Link(link) => self.link = link,
+            Inbound::Link(link) => self.relink(link, cx),
             Inbound::Reply { id, result } => return self.client.resolve(id, result),
             Inbound::Update(update) => match update {
                 Update::Buttons { id, pressed, at } => {
@@ -189,6 +198,14 @@ impl Session {
         cx.notify();
     }
 
+    fn relink(&mut self, link: LinkStatus, cx: &mut Context<Self>) {
+        let was = std::mem::replace(&mut self.link, link);
+        if was == LinkStatus::Connected && self.link != was && self.client.waiting() {
+            let text = "Lost connection to the tavo daemon".into();
+            cx.emit(Notice::WriteFailed(text));
+        }
+    }
+
     fn mirror(&mut self, update: Update) {
         match update {
             Update::Devices(devices) => self.state.devices = devices,
@@ -204,10 +221,10 @@ impl Session {
 
     /// The connection's other end is gone.
     fn closed(&mut self, cx: &mut Context<Self>) {
+        let reason = "The connection to the tavo daemon closed".into();
+        // Before the close, which forgets who waited.
+        self.relink(LinkStatus::Stopped { reason }, cx);
         self.client.close();
-        self.link = LinkStatus::Stopped {
-            reason: "The connection to the tavo daemon closed".into(),
-        };
         cx.notify();
     }
 }

@@ -4468,6 +4468,7 @@ dependencies = [
  "gpui-kit",
  "interprocess",
  "jiff",
+ "jsonrpsee",
  "tavo-core",
  "tavo-ipc",
  "rust-embed",
@@ -4475,6 +4476,9 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "tracing",
+ "tracing-appender",
+ "tracing-subscriber",
  "usage-rs",
 ]
 

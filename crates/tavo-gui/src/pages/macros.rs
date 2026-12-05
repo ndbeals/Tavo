@@ -58,6 +58,9 @@ pub struct MacrosPage {
     /// What the daemon last said of it. The editor runs ahead of that after an edit, and only
     /// news from the daemon takes it back.
     seen: Option<Card>,
+    /// Changes sent and not yet answered: until then the daemon's news is older than the editor,
+    /// and a change sends the whole macro.
+    unanswered: u32,
     editing: Option<Editing>,
     name: Entity<InputState>,
     value: Entity<InputState>,
@@ -108,6 +111,7 @@ impl MacrosPage {
             pending: None,
             card: None,
             seen: None,
+            unanswered: 0,
             editing: None,
             name,
             value,
@@ -166,7 +170,9 @@ impl MacrosPage {
                 def,
             })
         });
-        if news != self.seen || self.card.is_none() {
+        let key = |card: &Option<Card>| card.as_ref().map(|c| c.key.clone());
+        let ahead = self.unanswered > 0 && self.card.is_some() && key(&self.card) == key(&news);
+        if !ahead && (news != self.seen || self.card.is_none()) {
             self.seen = news.clone();
             self.fill(news, window, cx);
         }
@@ -532,11 +538,13 @@ impl MacrosPage {
         let reply = self.session.update(cx, |session, cx| {
             session.request(Request::Change(change), cx)
         });
-        // A refused change leaves the editor showing what was tried, so fill again after the
-        // reply.
+        self.unanswered += 1;
+        // A refused change leaves the editor showing what was tried, so fill again once all are
+        // answered.
         cx.spawn_in(window, async move |this, cx| {
             let refused = reply.await.is_err();
             this.update_in(cx, |this, window, cx| {
+                this.unanswered -= 1;
                 // Not if the user has picked another macro meanwhile.
                 if refused
                     && this.pending.is_some()

@@ -87,12 +87,12 @@ pub fn add_for_test(json: &str, cx: &mut App) {
 }
 
 /// Loads the themes in `dir`, creating it if needed, and follows changes to them.
-#[allow(dead_code)] // fake builds only until the session, Task 24, calls it
+#[cfg_attr(test, allow(dead_code))] // only a connection calls it
 pub fn watch(dir: PathBuf, cx: &mut App) {
     cx.global_mut::<Controller>().dir = Some(dir.clone());
     // The reload notifies the registry's observers, ours included.
     if let Err(err) = ThemeRegistry::watch_dir(dir, cx, |_| {}) {
-        eprintln!("couldn't watch the themes folder: {err}");
+        tracing::warn!("couldn't watch the themes folder: {err}");
     }
 }
 

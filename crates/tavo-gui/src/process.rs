@@ -136,7 +136,7 @@ pub fn raise_on_show(listener: Listener, window: AnyWindowHandle, cx: &mut App) 
 }
 
 /// The window has no console, so the error also goes to `tavo-gui.log` beside the daemon's logs.
-// shortcut: one line appended by hand; use a log subscriber once the window logs more than this.
+// By hand rather than through the subscriber: its files are dated, and the tests read this one.
 fn log_error(paths: &Paths, message: &str) {
     eprintln!("tavo-gui: {message}");
     let seconds = SystemTime::now()

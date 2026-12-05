@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use tokio::sync::oneshot;
 
 use crate::protocol::{Envelope, Inbound, Reply, Request, RequestError};
@@ -19,11 +19,10 @@ pub struct Connection {
 
 impl Connection {
     /// Connected to nothing: the session stays Connecting and every request fails.
-    // shortcut: all a build without `fake` has; the IPC connector (Task 24) replaces it.
-    #[cfg_attr(feature = "fake", allow(dead_code))] // a fake build connects to the fake
+    #[cfg(test)]
     pub fn none() -> Connection {
-        let (outbound, _) = unbounded_channel();
-        let (replies, inbound) = unbounded_channel();
+        let (outbound, _) = tokio::sync::mpsc::unbounded_channel();
+        let (replies, inbound) = tokio::sync::mpsc::unbounded_channel();
         // Left open for good: a closed channel reads as the daemon stopping.
         std::mem::forget(replies);
         Connection { outbound, inbound }
@@ -35,8 +34,9 @@ type Waiter = oneshot::Sender<Result<Reply, RequestError>>;
 pub(super) struct Client {
     outbound: UnboundedSender<Envelope>,
     next_id: u64,
-    /// `None` once the connection has closed: nothing more gets a reply.
-    pending: Option<HashMap<u64, Waiter>>,
+    /// `None` once the connection has closed: nothing more gets a reply. The flag marks a call
+    /// whose failure the session tells.
+    pending: Option<HashMap<u64, (Waiter, bool)>>,
 }
 
 impl Client {
@@ -52,6 +52,7 @@ impl Client {
     pub(super) fn call(
         &mut self,
         request: Request,
+        told: bool,
     ) -> impl Future<Output = Result<Reply, RequestError>> + 'static {
         self.next_id += 1;
         let id = self.next_id;
@@ -60,7 +61,7 @@ impl Client {
         if let Some(pending) = &mut self.pending
             && self.outbound.send(Envelope { id, request }).is_ok()
         {
-            pending.insert(id, waiter);
+            pending.insert(id, (waiter, told));
         }
         async move {
             reply.await.unwrap_or_else(|_| {
@@ -73,10 +74,15 @@ impl Client {
     }
 
     pub(super) fn resolve(&mut self, id: u64, result: Result<Reply, RequestError>) {
-        if let Some(waiter) = self.pending.as_mut().and_then(|p| p.remove(&id)) {
+        if let Some((waiter, _)) = self.pending.as_mut().and_then(|p| p.remove(&id)) {
             // Fails only if nobody waits for it any more.
             let _ = waiter.send(result);
         }
+    }
+
+    /// Whether a call the session tells the failure of still waits.
+    pub(super) fn waiting(&self) -> bool {
+        (self.pending.iter().flat_map(|p| p.values())).any(|(_, told)| *told)
     }
 
     /// Fails every call waiting for a reply, and every later one.

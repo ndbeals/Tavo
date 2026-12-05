@@ -78,7 +78,7 @@ pub fn load_fonts(cx: &mut App) {
         .filter_map(|p| Embedded::get(&p).map(|f| f.data))
         .collect();
     if let Err(err) = cx.text_system().add_fonts(fonts) {
-        eprintln!("couldn't register the fonts: {err}");
+        tracing::warn!("couldn't register the fonts: {err}");
     }
 }
 

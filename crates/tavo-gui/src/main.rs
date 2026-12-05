@@ -9,10 +9,11 @@ mod dialogs;
 mod fake;
 #[cfg(test)]
 mod guards;
+mod logging;
 mod model;
 mod pages;
 mod process;
-// The shell reads part of it; the pages and the IPC connection (Task 24) read and build the rest.
+// Some of it waits for the daemon tasks: the real connection doesn't build those parts yet.
 #[allow(dead_code)]
 mod protocol;
 mod session;
@@ -54,6 +55,17 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    // A fake build touches no real folder, so it logs to stderr.
+    #[cfg(feature = "fake")]
+    let log_to: Option<std::path::PathBuf> = None;
+    #[cfg(not(feature = "fake"))]
+    let log_to = tavo_ipc::Paths::for_instance(&instance)
+        .ok()
+        .map(|p| p.log_dir);
+    if let Err(e) = logging::init(log_to.as_deref(), args.log_level.as_deref()) {
+        // The window works without a log.
+        eprintln!("tavo-gui: {e}");
+    }
     let elevated = tavo_ipc::is_elevated();
     // The elevated window's dev screen shows it without anything running as administrator.
     #[cfg(feature = "fake")]
@@ -79,9 +91,7 @@ fn main() -> ExitCode {
         #[cfg(feature = "fake")]
         let log_dir = Some(std::path::PathBuf::from(r"D:\Example\tavo\logs"));
         #[cfg(not(feature = "fake"))]
-        let log_dir = tavo_ipc::Paths::for_instance(&instance).map(|p| p.log_dir);
-        #[cfg(not(feature = "fake"))]
-        let log_dir = log_dir.ok();
+        let log_dir = log_to;
         if let Some(dir) = log_dir {
             cx.set_global(pages::settings::LogDir(dir));
         }
@@ -112,7 +122,11 @@ fn main() -> ExitCode {
         #[cfg(feature = "fake")]
         let connect = |cx: &mut App| fake::connect(args.screen.as_deref(), cx);
         #[cfg(not(feature = "fake"))]
-        let connect = |_: &mut App| (session::Connection::none(), model::Opening::default());
+        let connect = |cx: &mut App| {
+            tracing::info!(instance = instance.name(), "opening the window");
+            let connection = session::ipc::connect(instance.clone(), cx);
+            (connection, model::Opening::default())
+        };
         let window = shell::open_root(options, elevated, connect, cx);
         quit_on_close(window, cx);
         if let Some(listener) = listener {

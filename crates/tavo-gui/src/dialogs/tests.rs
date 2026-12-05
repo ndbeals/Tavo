@@ -109,7 +109,7 @@ impl Window {
     fn fail(&self, envelope: &Envelope, message: &str, cx: &mut TestAppContext) {
         let error = RequestError {
             message: message.into(),
-            code: None,
+            code: Some(-32005),
         };
         self.reply(envelope.id, Err(error), cx);
     }
@@ -439,7 +439,7 @@ fn a_save_shows_its_warnings_or_error(cx: &mut TestAppContext) {
     });
     let refused = RequestError {
         message: "the mouse didn't answer".into(),
-        code: None,
+        code: Some(-32005),
     };
     for (result, shown) in [
         (Ok(warned), "G9: macros don't fit"),
@@ -460,6 +460,28 @@ fn a_save_shows_its_warnings_or_error(cx: &mut TestAppContext) {
         assert_eq!(w.sent(), []);
         cx.update(|cx| cx.refresh_windows());
     }
+}
+
+/// A lost connection mid-write: not "couldn't save", and Save comes back.
+#[gpui_kit::test]
+fn an_unanswered_save_says_it_may_have_happened(cx: &mut TestAppContext) {
+    let mut w = open(View::Profiles, cx);
+    w.ask_to_save(cx);
+    w.click("dialog-confirm", cx);
+    let held = w.take();
+    let lost = RequestError {
+        message: "Lost".into(),
+        code: None,
+    };
+    w.reply(held[0].id, Err(lost), cx);
+    assert!(w.labelled(
+        "Lost. The write may have happened: check the slot before saving again.",
+        cx
+    ));
+    w.click("dialog-confirm", cx);
+    assert_eq!(w.sent(), []);
+    w.ask_to_save(cx);
+    assert!(w.enabled("dialog-confirm", cx));
 }
 
 /// Cancel, Escape, a click outside, or the page being left: the late reply sends and reopens
