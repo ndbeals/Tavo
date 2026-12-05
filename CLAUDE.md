@@ -10,7 +10,7 @@ protocol notes: `docs/protocol.md`, `docs/g502-features.md`, `docs/re-workflow.m
 
 ## Architecture
 
-A headless **daemon** owns the mouse; the **CLI** (and later a GUI and tray) talk to it over IPC.
+A headless **daemon** owns the mouse; the **CLI**, the window (**GUI**) and the tray talk to it over IPC.
 
 | crate | kind | role | depends on |
 |---|---|---|---|
@@ -21,10 +21,13 @@ A headless **daemon** owns the mouse; the **CLI** (and later a GUI and tray) tal
 | `tavo-daemon` | bin `tavod` | device manager, G HUB guard, profile engine, button engine, RPC server | core, hidpp, config, ipc |
 | `tavo-cli` | bin `tavo` | CLI client | core, ipc |
 | `tavo-tray` | bin `tavo-tray` | tray icon: open the window, quit the daemon; started by the daemon | ipc |
+| `tavo-gui` | bin `tavo-gui` | the window (gpui-kit); feature `fake` swaps the daemon for a made-up one | core, ipc |
 
 Rules:
 
-- Only `tavo-daemon` links `tavo-hidpp` and `tavo-config`. The CLI and the tray link only `tavo-core` and `tavo-ipc`.
+- Only `tavo-daemon` links `tavo-hidpp` and `tavo-config`. The CLI, the tray and the window link only `tavo-core` and `tavo-ipc`.
+- `tavo-gui` reads `themes/*.json` itself, read-only (it only creates the folder); it still never links
+  `tavo-config`.
 - HID is `async-hid` (pinned `=0.5.3`) on tokio. `hidapi` is only the probe example's dev-dependency.
 - CLI flags use `usage-rs` 7 (`#[derive(Cli)]`), not clap.
 - Instance `dev` (`TAVO_INSTANCE=dev`) never opens real devices and keeps its pipe and data separate.
@@ -41,14 +44,18 @@ Rules:
 | `test` | nextest (passes with zero tests; skips `#[ignore]` tests) |
 | `fmt` / `lint` | rustfmt / clippy |
 | `schema` | regenerate `schema/*.json` from the IPC types |
-| `run:daemon` / `run:cli` / `run:tray` | run a binary; args after `--` go to it |
+| `run:daemon` / `run:cli` / `run:tray` / `run:gui` | run a binary; args after `--` go to it |
+| `run:gui:fake` | the window on the fake daemon (instance dev): no daemon, nothing real |
+| `gui:screens` | capture one dev screen of the window beside its design: `-- <id>` |
 
 Probe: `mise exec -- cargo run -p tavo-hidpp --example probe` (opens the real mouse; see below).
 
 ## Running it safely
 
 The default instance opens the real mouse. `run:daemon` starts it, and so can CLI commands such as
-`devices` or `daemon start`. Agents ask first, or set `TAVO_INSTANCE=dev` for daemon and CLI.
+`devices`, `daemon start` or `daemon restart`. A default-instance window starts the real daemon too. Agents ask
+first, or set `TAVO_INSTANCE=dev` for daemon, CLI and window. The window's "Start with Windows" always changes
+the default instance's task, whichever instance it runs on.
 
 - G HUB's `lghub_agent.exe` must not be running: the daemon refuses to open the mouse while it is.
 - The daemon keeps the mouse in host mode and may run as admin through the `tavo` scheduled task.
@@ -56,6 +63,7 @@ The default instance opens the real mouse. `run:daemon` starts it, and so can CL
   tray closes when the daemon stops, and `daemon stop` waits up to 3 s for it. Other instances get a tray only
   with `--tray`: `TAVO_INSTANCE=dev mise run run:daemon -- --tray`.
 - `tavo daemon stop` (and any daemon shutdown) still puts the mouse back in onboard mode.
+  `tavo daemon restart` stops it and starts it again. An open window never restarts a stopped daemon by itself.
 - Never run `#[ignore]` hardware tests, the probe, or the default-instance daemon without the user's OK.
 - Hardware tests run one at a time (`mouse-hardware` group in `.config/nextest.toml`), only with
   G HUB closed: `mise exec -- cargo nextest run -p tavo-hidpp --run-ignored only`.

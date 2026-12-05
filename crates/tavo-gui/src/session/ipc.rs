@@ -5,6 +5,7 @@
 //! to start, may start the daemon.
 
 use std::collections::BTreeMap;
+use std::io;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
@@ -12,7 +13,10 @@ use jsonrpsee::core::ClientError;
 use jsonrpsee::core::client::Subscription;
 use tavo_core::config::{Edit, ProfileId, Sourced, model_key};
 use tavo_core::{DeviceId, DeviceInfo, Lighting};
-use tavo_ipc::lifecycle::{CompatError, StartOptions, connect_or_start, ensure_compatible};
+use tavo_ipc::autostart::{autostart_task_exists, set_autostart};
+use tavo_ipc::lifecycle::{
+    CompatError, StartOptions, connect_or_start, daemon_exe, ensure_compatible,
+};
 use tavo_ipc::{
     Client, ConfigStatus, ConnectError, DevicesReply, ErrorCode, Event, HistoryStatus, Instance,
     TavoApiClient as _, Paths, ProfileReply, ProfilesReply, SaveReply, Topic,
@@ -31,6 +35,14 @@ use crate::protocol::{
 const RETRY: Duration = Duration::from_secs(1);
 const LOST: &str = "Lost connection to the tavo daemon";
 const STOPPED: &str = "The tavo daemon was stopped";
+
+/// Start with Windows, passed in so tests change nothing.
+#[derive(Clone, Copy)]
+struct Autostart {
+    /// Asks for administrator permission, so it can take as long as the user does.
+    set: fn(bool) -> io::Result<()>,
+    exists: fn() -> bool,
+}
 
 /// How the loop reaches a daemon.
 trait Connector {
@@ -81,7 +93,9 @@ pub fn connect(instance: Instance, cx: &mut gpui_kit::App) -> Connection {
             .build();
         match runtime {
             Ok(runtime) => {
-                runtime.block_on(run(Pipe { instance }, requests, out, Some(config_dir)));
+                let pipe = Pipe { instance };
+                let config_dir = Some(config_dir);
+                runtime.block_on(run(pipe, WINDOWS, requests, out, config_dir));
             }
             // Dropping the channels reads as a stopped daemon.
             Err(error) => tracing::error!(%error, "could not start the connection's runtime"),
@@ -133,6 +147,7 @@ enum End {
 
 async fn run<C: Connector>(
     mut connector: C,
+    autostart: Autostart,
     mut requests: UnboundedReceiver<Envelope>,
     out: UnboundedSender<Inbound>,
     mut config_dir: ConfigDir,
@@ -165,7 +180,7 @@ async fn run<C: Connector>(
                 while let Ok(envelope) = requests.try_recv() {
                     offline(envelope, &out);
                 }
-                match serve(daemon, &mut requests, &out, &mut config_dir).await {
+                match serve(daemon, autostart, &mut requests, &out, &mut config_dir).await {
                     End::Closed => return,
                     End::Lost => {
                         while let Ok(envelope) = requests.try_recv() {
@@ -217,6 +232,7 @@ fn lost(out: &UnboundedSender<Inbound>) {
 
 async fn serve(
     mut daemon: impl Daemon,
+    autostart: Autostart,
     requests: &mut UnboundedReceiver<Envelope>,
     out: &UnboundedSender<Inbound>,
     config_dir: &mut ConfigDir,
@@ -227,6 +243,10 @@ async fn serve(
     if !daemon.connected() {
         lost(out);
         return End::Lost;
+    }
+    // Reads the task list, off this thread; it changes nothing.
+    if let Ok(on) = tokio::task::spawn_blocking(autostart.exists).await {
+        update(out, Update::Autostart(on));
     }
     if let Some(dir) = mirror.config_dir.take()
         && let Some(heard) = config_dir.take()
@@ -257,6 +277,10 @@ async fn serve(
                 let Some(Envelope { id, request }) = envelope else {
                     return End::Closed;
                 };
+                if let Request::SetAutostart(on) = request {
+                    set_start_with_windows(autostart, on, id, out.clone());
+                    continue;
+                }
                 let result = mirror.handle(&daemon, request, out).await;
                 let gone = !daemon.connected();
                 // A failure is told from the lost link, so that goes first; after a request that
@@ -275,6 +299,23 @@ async fn serve(
             }
         }
     }
+}
+
+/// On a thread of its own: it waits for the user at the UAC prompt, and events keep coming.
+fn set_start_with_windows(autostart: Autostart, on: bool, id: u64, out: UnboundedSender<Inbound>) {
+    std::thread::spawn(move || {
+        let result = (autostart.set)(on);
+        // Whatever happened, the switch shows what the system holds now.
+        update(&out, Update::Autostart((autostart.exists)()));
+        let result = result.map(|()| Reply::Done).map_err(|error| {
+            tracing::warn!(%error, "could not change autostart");
+            RequestError {
+                message: error.to_string(),
+                code: Some(ErrorCode::Internal.code()),
+            }
+        });
+        reply(&out, id, result);
+    });
 }
 
 fn is_mouse(info: &DeviceInfo) -> bool {
@@ -512,6 +553,12 @@ fn detail(reply: ProfileReply, lock: Option<&ProfileId>, mouse: Option<&str>) ->
         reply,
     }
 }
+
+/// The scheduled task, which always runs the default instance's daemon.
+const WINDOWS: Autostart = Autostart {
+    set: |on| set_autostart(on, &daemon_exe(&StartOptions::default())),
+    exists: autostart_task_exists,
+};
 
 /// The real daemon, over its pipe.
 struct Pipe {

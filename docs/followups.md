@@ -5,7 +5,7 @@ Open items that exist nowhere else: not in a spec, a plan or a code comment. Rem
 ## Project 5: tray (built 2026-12-04, merged to main at `68d8143`)
 
 Design: `superpowers/specs/2026-12-04-tray-design.md`. Plan: `superpowers/plans/2026-12-04-tray.md`. It was built before
-projects 3 and 4 **(user, option A)**, so two parts are switched off until those land.
+projects 3 and 4 **(user, option A)**.
 
 ### When project 3 lands (daemon runs as admin)
 
@@ -25,14 +25,6 @@ Also new: `Paths.tray_lock_file` / `tray_pid_file` (`instance.rs`) and `lock::ac
 
 The tray connects with `tavo_ipc::connect` and calls only `daemon.shutdown`, so it's the simplest client for
 testing that a normal-user process can reach the admin daemon's pipe.
-
-### When project 4 lands (GUI)
-
-- **Open tavo turns on by itself** once `tavo-gui.exe` is next to `tavo-tray.exe` (or `TAVO_GUI_PATH` is set).
-  The tray finds the GUI once, at start, so restart the daemon after installing the GUI.
-- The GUI design (`superpowers/specs/2026-12-04-gui-design.md`, Non-goals) says settings that need the tray are shown
-  disabled "until it exists". It exists now.
-- The GUI's tray requirements (single-instance, `connect_or_start`, never admin) are already in the GUI design.
 
 ### Checks by hand, not done yet
 
@@ -218,6 +210,17 @@ With G HUB closed, and only with the user's OK to run the default instance:
   all of it.
 - Task 12 was built in parallel in a scratchpad worktree, because the sandbox refuses a second worktree under
   `.claude/worktrees/` from a session already inside one.
+
+## Project 4: window
+
+Design: `superpowers/specs/2026-12-04-gui-design.md`. Plan: `superpowers/plans/2026-12-04-gui-build.md`.
+
+- Macro recording is a stub: "Record" and "Delays: as recorded" are drawn disabled.
+- Theme file errors are shown nowhere: a broken file or a skipped key in `themes/*.json` only shows by its effect.
+- The tray looks for `tavo-gui.exe` once, at start: restart the daemon after first building or installing the
+  window.
+- "Start with Windows" in a window on another instance still registers the default instance's task, pointing at
+  the `tavod.exe` beside that window.
 
 ## Process
 
