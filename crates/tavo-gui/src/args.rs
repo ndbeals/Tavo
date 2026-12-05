@@ -12,7 +12,7 @@ pub struct GuiArgs {
     /// Log filter, e.g. "debug" (default: $RUST_LOG, else "info")
     #[usage(long)]
     pub log_level: Option<String>,
-    /// Open one dev screen instead of the app, e.g. "smoke" (fake builds only)
+    /// Open one dev screen instead of the app, e.g. "17-rail" (fake builds only)
     #[usage(long)]
     pub screen: Option<String>,
 }

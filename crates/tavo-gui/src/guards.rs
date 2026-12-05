@@ -85,9 +85,6 @@ fn pages_never_use_kit_components() {
         name.starts_with("widgets/")
             || name.starts_with("theme/")
             || matches!(name, "main.rs" | "assets.rs")
-            // Temporary: the kit smoke page exists to try the kit itself; it goes away once the
-            // user has checked it.
-            || name == "smoke.rs"
     };
     let bad: Vec<_> = sources()
         .into_iter()
