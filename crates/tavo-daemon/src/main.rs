@@ -231,6 +231,12 @@ async fn run(
         events.clone(),
         buttons,
     ));
+    #[cfg(windows)]
+    {
+        let (config, engine) = (store.config(), engine.clone());
+        let set = move |running| engine.set_running(running);
+        tokio::spawn(profiles::follow_running(config, procs_win::running, set));
+    }
     // Only the default instance has a mouse whose lights could follow the session.
     #[cfg(windows)]
     if hid {

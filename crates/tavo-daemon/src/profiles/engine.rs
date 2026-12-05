@@ -25,8 +25,8 @@ use tokio_util::sync::CancellationToken;
 use tracing::{info, warn};
 
 use super::{
-    Applied, Switcher, Target, Write, duplicate_links, effective, fallback_action, host_bindings,
-    linked, plan_writes, remap, route, supports, zones,
+    Applied, Process, Switcher, Target, Write, duplicate_links, effective, fallback_action,
+    host_bindings, linked, plan_writes, remap, route, running_linked, supports, zones,
 };
 use crate::buttons::{Bindings, ButtonEngine, DpiSink, DpiStages};
 use crate::config::Config;
@@ -72,6 +72,15 @@ struct Shared {
     tests: Vec<(DeviceId, ConnectionId)>,
     locked: bool,
     suspended: bool,
+    /// The processes some "while running" link fits, as [`follow_running`] last saw them.
+    running: Vec<Process>,
+}
+
+impl Shared {
+    fn choose(&mut self, config: &Config, focused: Option<&str>) -> ActiveProfile {
+        let (settings, profiles) = (&config.settings, &config.profiles);
+        (self.switcher).choose(settings, profiles, focused, &self.running)
+    }
 }
 
 impl Shared {
@@ -83,6 +92,43 @@ impl Shared {
             self.previous = Some(self.active.id.clone());
         }
         self.active = a;
+    }
+}
+
+/// How often the processes are listed while a "while running" link could match.
+// shortcut: polled; follow process start and exit events if 2 s is too slow or the listing costs
+// too much.
+const RUNNING_POLL: Duration = Duration::from_secs(2);
+
+/// Lists the processes every [`RUNNING_POLL`] while some profile has a "while running" link and
+/// switching is on, and not at all otherwise; hands `set` the ones a link fits.
+pub async fn follow_running(
+    mut config: watch::Receiver<Arc<Config>>,
+    list: impl Fn() -> Vec<Process> + Send + Sync + 'static,
+    set: impl Fn(Vec<Process>),
+) {
+    let list = Arc::new(list);
+    loop {
+        let now = config.borrow_and_update().clone();
+        let wanted = now.settings.app.auto_switch
+            && (now.profiles.values()).any(|p| p.auto_switch && !p.running_apps.is_empty());
+        let running = match wanted {
+            true => {
+                let list = list.clone();
+                // a listing that panicked just finds nothing this time
+                let listed = tokio::task::spawn_blocking(move || list()).await;
+                running_linked(&now.profiles, listed.unwrap_or_default())
+            }
+            false => Vec::new(),
+        };
+        set(running);
+        let changed = tokio::select! {
+            changed = config.changed() => changed,
+            () = tokio::time::sleep(RUNNING_POLL), if wanted => Ok(()),
+        };
+        if changed.is_err() {
+            return;
+        }
     }
 }
 
@@ -121,7 +167,7 @@ impl ProfileEngine {
         let mut switcher = Switcher::default();
         let active = {
             let c = config.borrow();
-            switcher.choose(&c.settings, &c.profiles, focus.borrow().as_deref())
+            switcher.choose(&c.settings, &c.profiles, focus.borrow().as_deref(), &[])
         };
         let shared = Arc::new(Mutex::new(Shared {
             switcher,
@@ -134,6 +180,7 @@ impl ProfileEngine {
             tests: Vec::new(),
             locked: false,
             suspended: false,
+            running: Vec::new(),
         }));
         let (saved, saved_rx) = mpsc::unbounded_channel();
         let picked = Arc::new(Notify::new());
@@ -255,12 +302,22 @@ impl ProfileEngine {
         let active = {
             let mut s = self.shared.lock().unwrap();
             s.switcher.pick(id);
-            let chosen = (s.switcher).choose(&config.settings, &config.profiles, focus.as_deref());
+            let chosen = s.choose(&config, focus.as_deref());
             s.set_active(chosen);
             s.active.clone()
         };
         self.picked.notify_one();
         Ok(active)
+    }
+
+    /// The running processes "while running" links go by.
+    pub fn set_running(&self, running: Vec<Process>) {
+        let mut s = self.shared.lock().unwrap();
+        if s.running != running {
+            s.running = running;
+            drop(s);
+            self.picked.notify_one();
+        }
     }
 
     /// The session was locked or unlocked, or the computer is suspending or has resumed.
@@ -765,7 +822,7 @@ impl Runner {
         let focus = self.focus.borrow_and_update().clone();
         let (active, app) = {
             let mut s = self.shared.lock().unwrap();
-            let chosen = (s.switcher).choose(&config.settings, &config.profiles, focus.as_deref());
+            let chosen = s.choose(&config, focus.as_deref());
             s.set_active(chosen);
             (s.active.clone(), s.app.clone())
         };

@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use tavo_core::config::{
@@ -1304,4 +1304,25 @@ async fn setting_off_does_nothing() {
     tokio::time::sleep(Duration::from_secs(1)).await;
     rig.engine.stop().await;
     assert_eq!(reds(&ctl), [255]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn no_polling_without_running_links() {
+    let without = config(vec![("cs2", profile(&["cs2.exe"], 2, 800))]);
+    let (config_tx, config_rx) = watch::channel(without);
+    let listed = Arc::new(AtomicUsize::new(0));
+    let count = listed.clone();
+    let list = move || {
+        count.fetch_add(1, Ordering::SeqCst);
+        Vec::new()
+    };
+    tokio::spawn(follow_running(config_rx, list, |_| {}));
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    assert_eq!(listed.load(Ordering::SeqCst), 0);
+
+    let mut chat = profile(&[], 2, 800);
+    chat.running_apps = vec!["chat.exe".into()];
+    config_tx.send(config(vec![("chat", chat)])).unwrap();
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    assert_eq!(listed.load(Ordering::SeqCst), 3, "at once, then every 2 s");
 }
