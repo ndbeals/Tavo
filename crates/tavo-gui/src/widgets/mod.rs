@@ -79,7 +79,10 @@ pub use button::{Button, ButtonKind};
 pub use card::Card;
 pub use checkbox::Checkbox;
 pub use device::{BatteryLine, DeviceBlock, DeviceDropdown, Tone};
-pub use dialog::{ConfirmSpec, DialogBody, DialogSpec, confirm, open_dialog};
+pub use dialog::{
+    ConfirmSpec, DialogBody, DialogConfirm, DialogHandle, DialogLive, DialogNow, DialogSpec,
+    close_dialogs, confirm, dialog_is_open, open_dialog,
+};
 pub use dimmed::Dimmed;
 pub use dpi_scale::{DpiScale, ScaleDot};
 pub use empty::EmptyState;
