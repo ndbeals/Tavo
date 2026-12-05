@@ -168,7 +168,9 @@ Results:
 - H2 (admin daemon + normal CLI, SendInput into an admin window): pending (run with the user)
 - H3 (tilt as G10/G11), 2026-12-04, probe `spy`: **confirmed.** Tilting the wheel left and right in host mode arrives as spy events G10 and G11 (one press and release per tilt, about 100–500 ms long).
 - H4 (first real `tavo profile save default`, the only flash write): pending (run with the user)
-- H5 (receiver device-connection report `10 01 41 PP FF ..` on switching the mouse off and on; link down = bit 6 of FF, per Linux hid-logitech-dj and Solaar): pending (run with the user)
+- H5 (receiver device-connection report `10 01 41 PP FF ..`, link down = bit 6 of FF), 2026-12-04/05: **confirmed.** Switching the mouse off logs `link changed up=false` within about 1 s, and switching it on logs `up=true` (5 power cycles over two runs). After reconnect the daemon re-takes host mode and spy events keep arriving.
+  - Bug found and fixed (`250b9cf`): the first slot-1 read right after reconnect can time out (seen once, 3 s after link-up), and it wasn't retried, so G6–G11 went dead. Now unknown buttons keep their factory remap entry and the read is retried every 5 s.
+  - Unexplained, seen once: in the admin (scheduled-task) run, tilt worked right after the reconnect but not about 10–40 s later. Not reproduced in 3 power cycles of a non-admin debug run, where spy events kept arriving the whole time. If it happens again, keep `tavod.log` and note the time.
 
 Note: `setSensorDpi` (0x2201 function 3) **does** work in onboard mode (our tool: 800 → 1600). It's temporary and writes no flash.
 
