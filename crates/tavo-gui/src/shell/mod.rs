@@ -18,6 +18,7 @@ use crate::model::{
     ActiveReason, DeviceId, Edit, Opening, Overlay, ProfileId, View, profile_labels,
 };
 use crate::pages::buttons::ButtonsPage;
+use crate::pages::dpi::{DpiPage, OpenButtons};
 use crate::protocol::{DeviceSwitcher, Request};
 use crate::session::{Connection, Session};
 use crate::theme::ActivePalette as _;
@@ -75,13 +76,14 @@ pub struct Shell {
     tooltip_open: bool,
     picker: Entity<PickerState>,
     buttons: Entity<ButtonsPage>,
+    dpi: Entity<DpiPage>,
     /// `None` makes the next sync set the picker again.
     shown: Option<Picker>,
     focus: FocusHandle,
     /// The `widgets` dev screen's page, when the window opened on it.
     #[cfg(any(test, feature = "fake"))]
     gallery: Option<Entity<crate::fake::Gallery>>,
-    _subscriptions: [Subscription; 3],
+    _subscriptions: [Subscription; 4],
 }
 
 impl Shell {
@@ -95,7 +97,11 @@ impl Shell {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         let buttons = cx.new(|cx| ButtonsPage::new(session.clone(), window, cx));
+        let dpi = cx.new(|cx| DpiPage::new(session.clone(), window, cx));
         let subscriptions = [
+            cx.subscribe(&dpi, |this, _, _: &OpenButtons, cx| {
+                this.show(View::Buttons, cx)
+            }),
             cx.observe_in(&session, window, |this, _, window, cx| {
                 this.sync_picker(window, cx);
                 cx.notify();
@@ -120,6 +126,7 @@ impl Shell {
             tooltip_open: opening.overlay == Overlay::BatteryTooltip,
             picker,
             buttons,
+            dpi,
             shown: None,
             focus,
             #[cfg(any(test, feature = "fake"))]
@@ -239,13 +246,18 @@ impl Shell {
                 .children(self.gallery.clone())
                 .into_any_element();
         }
-        if self.view == View::Buttons {
+        let built = match self.view {
+            View::Buttons => Some(("page-Buttons", AnyView::from(self.buttons.clone()))),
+            View::Dpi => Some(("page-DPI & Report rate", self.dpi.clone().into())),
+            _ => None,
+        };
+        if let Some((id, page)) = built {
             return div()
-                .id("page-Buttons")
+                .id(id)
                 .test_support()
                 .flex_1()
                 .min_w_0()
-                .child(self.buttons.clone())
+                .child(page)
                 .into_any_element();
         }
         let p = cx.palette();

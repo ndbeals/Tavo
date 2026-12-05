@@ -573,84 +573,13 @@ impl Render for ButtonsPage {
 #[cfg(test)]
 mod tests {
     use gpui_kit::test::TestWindowExt as _;
-    use gpui_kit::{AnyWindowHandle, AppContext as _, TestAppContext};
-    use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+    use gpui_kit::{AppContext as _, TestAppContext};
 
     // Not `super::*`: the module's `gpui_kit::*` would shadow `#[test]`.
     use crate::fake::FakeDaemon;
     use crate::model::{ButtonAction, Opening, ProfileId, model_key, parse_combo};
-    use crate::protocol::{Change, Envelope, Inbound, MouseSetting, Request};
-    use crate::session::{Connection, Session};
-    use crate::shell::Shell;
-
-    /// The window on the seeded daemon's state, with nothing answering: what it asks for, and
-    /// where a test may report more.
-    fn open(
-        cx: &mut TestAppContext,
-    ) -> (
-        AnyWindowHandle,
-        UnboundedReceiver<Envelope>,
-        UnboundedSender<Inbound>,
-    ) {
-        let (outbound, requests) = unbounded_channel();
-        let (replies, inbound) = unbounded_channel();
-        for message in FakeDaemon::seeded().snapshot() {
-            replies.send(message).unwrap();
-        }
-        let window = cx.update(|cx| {
-            gpui_kit::init(cx);
-            crate::assets::load_fonts(cx);
-            crate::theme::init(cx);
-            let session = cx.new(|cx| Session::new(Connection { outbound, inbound }, cx));
-            gpui_kit::open_window(Default::default(), cx, |window, cx| {
-                cx.new(|cx| Shell::open(Opening::default(), session, window, cx))
-            })
-            .expect("open window")
-            .0
-        });
-        // Focus listeners only run in the active window.
-        cx.update_window(window, |_, window, _| window.activate_window())
-            .unwrap();
-        cx.run_until_parked();
-        // A dropped sender would read as a stopped daemon, so the caller keeps it.
-        (window, requests, replies)
-    }
-
-    fn click(window: AnyWindowHandle, id: &'static str, cx: &mut TestAppContext) {
-        cx.update_window(window, |_, window, cx| window.click(id, cx))
-            .unwrap();
-        cx.run_until_parked();
-    }
-
-    fn press(window: AnyWindowHandle, key: &str, cx: &mut TestAppContext) {
-        cx.update_window(window, |_, window, cx| {
-            window.render_frame(cx);
-            window.press(key, cx);
-        })
-        .unwrap();
-        cx.run_until_parked();
-    }
-
-    /// Tabs out, and draws: focus listeners run with the next frame.
-    fn leave_field(window: AnyWindowHandle, cx: &mut TestAppContext) {
-        press(window, "tab", cx);
-        cx.update_window(window, |_, window, cx| window.render_frame(cx))
-            .unwrap();
-        cx.run_until_parked();
-    }
-
-    fn type_over(window: AnyWindowHandle, text: &str, cx: &mut TestAppContext) {
-        press(window, "ctrl-a", cx);
-        cx.update_window(window, |_, window, cx| window.input(text, cx))
-            .unwrap();
-        cx.run_until_parked();
-    }
-
-    fn sent(requests: &mut UnboundedReceiver<Envelope>) -> Vec<Request> {
-        std::iter::from_fn(|| requests.try_recv().ok())
-            .map(|envelope| envelope.request)
-            .collect()
-    }
+    use crate::pages::testing::{self, click, leave_field, press, sent, type_over};
+    use crate::protocol::{Change, Inbound, MouseSetting, Request};
 
     fn set_shooter(settings: Vec<MouseSetting>) -> Request {
         Request::Change(Change::SetMouse {
@@ -670,7 +599,7 @@ mod tests {
 
     #[gpui_kit::test]
     fn changing_action_sends_set_button(cx: &mut TestAppContext) {
-        let (window, mut requests, _daemon) = open(cx);
+        let (window, mut requests, _daemon) = testing::open(Opening::default(), cx);
         click(window, "button-action", cx);
         // "Off" is four rows under "DPI shift".
         for key in ["down", "down", "down", "down", "enter"] {
@@ -682,7 +611,7 @@ mod tests {
 
     #[gpui_kit::test]
     fn reset_sends_none(cx: &mut TestAppContext) {
-        let (window, mut requests, _daemon) = open(cx);
+        let (window, mut requests, _daemon) = testing::open(Opening::default(), cx);
         click(window, "button-reset", cx);
         let reset = vec![g6(None), MouseSetting::Shift(None)];
         assert_eq!(sent(&mut requests), [set_shooter(reset)]);
@@ -691,7 +620,7 @@ mod tests {
     /// Enter sends a snapped value once; leaving an untouched field sends nothing.
     #[gpui_kit::test]
     fn dpi_while_held_is_sent_on_enter(cx: &mut TestAppContext) {
-        let (window, mut requests, _daemon) = open(cx);
+        let (window, mut requests, _daemon) = testing::open(Opening::default(), cx);
         click(window, "button-value", cx);
         leave_field(window, cx);
         assert_eq!(sent(&mut requests), []);
@@ -707,7 +636,7 @@ mod tests {
 
     #[gpui_kit::test]
     fn leaving_the_field_sends_the_value(cx: &mut TestAppContext) {
-        let (window, mut requests, _daemon) = open(cx);
+        let (window, mut requests, _daemon) = testing::open(Opening::default(), cx);
         click(window, "button-value", cx);
         type_over(window, "900", cx);
         leave_field(window, cx);
@@ -717,7 +646,7 @@ mod tests {
 
     #[gpui_kit::test]
     fn picking_key_waits_for_the_key(cx: &mut TestAppContext) {
-        let (window, mut requests, _daemon) = open(cx);
+        let (window, mut requests, _daemon) = testing::open(Opening::default(), cx);
         click(window, "button-action", cx);
         // "Key" is five rows above "DPI shift".
         for key in ["up", "up", "up", "up", "up", "enter"] {
@@ -733,7 +662,7 @@ mod tests {
 
     #[gpui_kit::test]
     fn leaving_the_button_sends_the_typed_value_once(cx: &mut TestAppContext) {
-        let (window, mut requests, _daemon) = open(cx);
+        let (window, mut requests, _daemon) = testing::open(Opening::default(), cx);
         click(window, "button-value", cx);
         type_over(window, "900", cx);
         cx.update_window(window, |_, window, cx| {
@@ -747,7 +676,7 @@ mod tests {
 
     #[gpui_kit::test]
     fn reset_drops_what_was_being_typed(cx: &mut TestAppContext) {
-        let (window, mut requests, _daemon) = open(cx);
+        let (window, mut requests, _daemon) = testing::open(Opening::default(), cx);
         click(window, "button-value", cx);
         type_over(window, "900", cx);
         click(window, "button-reset", cx);
@@ -759,7 +688,7 @@ mod tests {
     /// A switch of profile while a value is being typed doesn't move where it goes.
     #[gpui_kit::test]
     fn typed_value_stays_with_its_profile(cx: &mut TestAppContext) {
-        let (window, mut requests, daemon) = open(cx);
+        let (window, mut requests, daemon) = testing::open(Opening::default(), cx);
         click(window, "button-value", cx);
         type_over(window, "900", cx);
         let mut other = FakeDaemon::seeded();

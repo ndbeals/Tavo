@@ -122,6 +122,7 @@ impl FakeDaemon {
     /// connection puts the request's there.
     pub fn handle(&mut self, request: Request) -> Vec<Inbound> {
         let before = self.active().id;
+        let held = self.bound(&before);
         let mut out = Vec::new();
         let result = match request {
             Request::UseProfile(id) => self.known(&id).map(|()| {
@@ -170,8 +171,11 @@ impl FakeDaemon {
                 Ok(Reply::Done)
             }
         };
+        // A switch jumps to the default stage. So does the daemon when what it runs on the mouse
+        // itself changes.
         let now = self.active().id;
-        if now != before && self.apply_dpi(&now) {
+        let rebound = self.bound(&now).is_some_and(|b| Some(b) != held);
+        if (now != before || rebound) && self.apply_dpi(&now) {
             out.push(Inbound::Update(Update::Devices(self.devices.clone())));
         }
         out.push(Inbound::Reply { id: 0, result });
@@ -335,6 +339,18 @@ impl FakeDaemon {
         }))
     }
 
+    /// What the daemon runs itself while `id` is active; `None` when the mouse runs an on-board
+    /// slot, which only a save changes.
+    fn bound(&self, id: &ProfileId) -> Option<Resolved> {
+        let mut resolved = resolve(&self.profiles, id, None);
+        // The report rate and lighting are written alone.
+        for m in resolved.mice.values_mut() {
+            m.report_rate = None;
+            m.lighting.clear();
+        }
+        resolved.onboard.is_none().then_some(resolved)
+    }
+
     /// Jumps each mouse to `id`'s default stage, as a switch does; whether any DPI changed.
     fn apply_dpi(&mut self, id: &ProfileId) -> bool {
         if self.settings.daemon.dpi_on_switch == DpiOnSwitch::KeepStage {
@@ -370,7 +386,7 @@ mod tests {
 
     use super::*;
     use crate::model::ago;
-    use crate::protocol::Presence;
+    use crate::protocol::{Change, MouseSetting, Presence};
 
     fn id(s: &str) -> ProfileId {
         ProfileId::new(s).unwrap()
@@ -457,6 +473,35 @@ mod tests {
             [r"D:\Games\ExampleShooter\ExampleShooter.exe"]
         );
         assert_eq!(p.details[&id("shooter")].running_apps, [r"D:\Games\Arena\"]);
+    }
+
+    /// The mouse runs an on-board slot by itself, so an edit reaches it only with a save.
+    #[test]
+    fn an_edit_moves_the_dpi_only_without_a_slot() {
+        let stage_2 = |profile, dpi| {
+            Request::Change(Change::SetMouse {
+                profile: id(profile),
+                mouse: model_key(seed::MOUSE),
+                settings: vec![MouseSetting::DpiStage {
+                    stage: 2,
+                    dpi: Some(dpi),
+                }],
+            })
+        };
+        let mut daemon = FakeDaemon::seeded();
+        // Shooter, on slot 2.
+        assert_eq!(dpi(&daemon.handle(stage_2("shooter", 2000))), None);
+
+        // Strategy has none: the daemon puts the mouse back on the default stage.
+        daemon.handle(Request::UseProfile(id("strategy")));
+        assert_eq!(dpi(&daemon.handle(stage_2("strategy", 1100))), Some(1100));
+        assert_eq!(dpi(&daemon.handle(Request::Undo)), Some(800));
+        let rate = Request::Change(Change::SetMouse {
+            profile: id("strategy"),
+            mouse: model_key(seed::MOUSE),
+            settings: vec![MouseSetting::ReportRate(Some(125))],
+        });
+        assert_eq!(dpi(&daemon.handle(rate)), None);
     }
 
     #[test]

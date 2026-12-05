@@ -2,4 +2,8 @@
 
 pub mod buttons;
 pub mod buttons_vm;
+pub mod dpi;
+pub mod dpi_vm;
 pub mod header;
+#[cfg(test)]
+mod testing;

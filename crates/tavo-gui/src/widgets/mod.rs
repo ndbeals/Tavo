@@ -35,7 +35,7 @@
 //! Colours come from `cx.palette()`. Theme `font.size` is 14 (the theme controller sets it), which
 //! makes the kit's controls 28 high; the wrappers set their own 13 text. Custom instead of the kit's:
 //! the segmented control, the title bar, the sidebar rows, the rail, the device block and dropdown,
-//! the card, setting row, swatch, banner and dialog card, and the number field (the kit's plain
+//! the card, setting row, swatch, banner and dialog card, the radio, the DPI scale, and the number field (the kit's plain
 //! input instead of its number input). Each says why. Call [`init`] once, before opening a dialog.
 
 // The pages are still to use some of these; remove the `allow` as they do.
@@ -47,6 +47,7 @@ mod card;
 mod checkbox;
 mod device;
 mod dialog;
+mod dpi_scale;
 mod empty;
 mod icon;
 mod input;
@@ -78,6 +79,7 @@ pub use card::Card;
 pub use checkbox::Checkbox;
 pub use device::{BatteryLine, DeviceBlock, DeviceDropdown, Tone};
 pub use dialog::{ConfirmSpec, DialogBody, DialogSpec, confirm, open_dialog};
+pub use dpi_scale::{DpiScale, ScaleDot};
 pub use empty::EmptyState;
 pub use gpui_kit::assets::IconName;
 // The kit state the wrappers take, so pages need nothing from `gpui_kit::component`.

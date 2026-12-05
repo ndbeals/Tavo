@@ -23,6 +23,13 @@ pub enum TagKind {
     Danger,
     /// `accent` on `selected`, 18 high, 11/600 ("Set in Shooter").
     SetHere,
+    /// Where a group of settings comes from, set here: a 22 high bordered box on `frame`, 12 mono
+    /// with a 6 `accent` dot.
+    SetIn,
+    /// The same, inherited: no dot, `muted_text`.
+    InheritedFrom,
+    /// "Active now": a 20 high box, 12 mono `green` on `success_tint`.
+    ActiveNow,
 }
 
 /// A pill (kit `Tag::custom`): 20 high, 12/500, padding 8, a 12 icon. `mono` makes the button tag:
@@ -59,6 +66,42 @@ impl Tag {
 impl RenderOnce for Tag {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let p = cx.palette();
+        // The boxed ones: square-cornered and mono, which the kit's tag isn't.
+        let boxed = |bg, fg| {
+            div()
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .h(px(22.))
+                .px(px(8.))
+                .rounded(px(4.))
+                .bg(bg)
+                .text_color(fg)
+                .font_family(MONO_FONT)
+                .text_size(px(12.))
+                .line_height(px(16.))
+        };
+        match self.kind {
+            TagKind::SetIn | TagKind::InheritedFrom => {
+                let here = self.kind == TagKind::SetIn;
+                let dot = || div().size(px(6.)).rounded_full().bg(p.accent);
+                return boxed(p.frame, if here { p.text } else { p.muted_text })
+                    .border_1()
+                    .border_color(p.panel)
+                    .when(here, |tag| tag.child(dot()))
+                    .child(self.text)
+                    .into_any_element();
+            }
+            TagKind::ActiveNow => {
+                return boxed(p.success_tint, p.green)
+                    .h(px(20.))
+                    .px(px(6.))
+                    .child(self.text)
+                    .into_any_element();
+            }
+            _ => {}
+        }
         let (bg, fg) = match self.kind {
             TagKind::Neutral => (p.panel, p.muted_text),
             TagKind::Accent => (p.accent_tint, p.accent),
@@ -66,6 +109,7 @@ impl RenderOnce for Tag {
             TagKind::Warning => (p.warning_tint, p.yellow),
             TagKind::Danger => (p.danger_tint, p.red),
             TagKind::SetHere => (p.selected, p.accent),
+            TagKind::SetIn | TagKind::InheritedFrom | TagKind::ActiveNow => unreachable!("boxed"),
         };
         let set_here = self.kind == TagKind::SetHere;
         KitTag::custom(bg, fg, transparent_black())
@@ -94,5 +138,6 @@ impl RenderOnce for Tag {
                 tag.child(Icon::new(icon).size(px(12.)))
             })
             .child(self.text)
+            .into_any_element()
     }
 }
