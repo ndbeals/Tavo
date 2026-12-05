@@ -222,8 +222,16 @@ pub fn media_name(m: Media) -> Option<&'static str> {
     MEDIA.iter().find(|e| e.1 == m.0).map(|e| e.0)
 }
 
-/// Set-1 scan code and extended flag for a HID keyboard usage.
+/// Set-1 scan code and extended flag for a HID keyboard usage, modifiers (`0xE0`-`0xE3`) included.
 pub fn scan_code(usage: u8) -> Option<(u16, bool)> {
+    // left Ctrl, Shift, Alt, Win: the modifier bits of a combo are typed as these keys
+    match usage {
+        0xE0 => return Some((0x1D, false)),
+        0xE1 => return Some((0x2A, false)),
+        0xE2 => return Some((0x38, false)),
+        0xE3 => return Some((0x5B, true)),
+        _ => {}
+    }
     KEYS.iter()
         .find(|k| k.1 == usage && k.2 != 0)
         .map(|k| (k.2, k.3))
