@@ -8,13 +8,13 @@ use jsonrpsee::core::server::TrySendError;
 use jsonrpsee::core::{RpcResult, SubscriptionError, SubscriptionResult};
 use jsonrpsee::types::ErrorObjectOwned;
 use jsonrpsee::{Extensions, PendingSubscriptionSink, RpcModule};
-use tavo_core::config::{ActiveProfile, Edit, ProfileId, resolve};
+use tavo_core::config::{ActiveProfile, Edit, ProfileId, ResolvedMouse, resolve};
 use tavo_core::{Battery, DeviceId, Lighting, Mode};
 use tavo_hidpp::HidppError;
 use tavo_ipc::{
-    Backup, ConfigStatus, DaemonInfo, DevicesReply, ErrorCode, Event, TavoApiServer, OnboardReply,
-    OnboardState, OnboardStatus, PROTOCOL_VERSION, ProfileReply, ProfileSummary, ProfilesReply,
-    SaveReply, Topic, openrpc_document,
+    Backup, ConfigStatus, DaemonInfo, DevicesReply, ErrorCode, Event, TavoApiServer,
+    MouseLighting, OnboardReply, OnboardState, OnboardStatus, PROTOCOL_VERSION, ProfileReply,
+    ProfileSummary, ProfilesReply, SaveReply, Topic, openrpc_document,
 };
 use tokio::sync::broadcast::error::RecvError;
 use tokio_util::sync::CancellationToken;
@@ -202,7 +202,16 @@ impl TavoApiServer for DaemonRpc {
         }
         let lock = config.settings.app.lighting_lock.as_ref();
         let resolved = resolve(&config.profiles, &id, lock);
+        let unlocked = resolve(&config.profiles, &id, None).mice;
+        let lighting = |(mouse, m): (String, ResolvedMouse)| {
+            let own = MouseLighting {
+                zones: m.lighting,
+                off: m.lighting_off,
+            };
+            (mouse, own)
+        };
         Ok(ProfileReply {
+            unlocked_lighting: unlocked.into_iter().map(lighting).collect(),
             routes: self.engine.routes(&resolved),
             onboard: onboard(&config, &self.engine.onboard_status()).remove(&id),
             resolved,
@@ -776,6 +785,35 @@ mod tests {
 
     /// With no mouse connected, a host-mode profile's mouse buttons are native (the remap table is
     /// taken to be full length) and the rest software; `default` is slot 1, its state unknown.
+    #[tokio::test]
+    async fn profile_get_gives_unlocked_lighting() {
+        let rig = profiles_rig().await;
+        let off = json!({"type": "set_mouse", "profile": "default", "mouse": "g502-lightspeed",
+                         "settings": [{"lighting_off": true}]});
+        let create = json!({"type": "create_profile", "id": "chill", "name": "Chill"});
+        let own = json!({"type": "set_mouse", "profile": "chill", "mouse": "g502-lightspeed",
+                         "settings": [{"lighting_off": false}]});
+        let lock = json!({"type": "set_lighting_lock", "profile": "default"});
+        for edit in [off, create, own, lock] {
+            let response = request(&rig.module, "config.edit", json!([edit])).await;
+            assert_eq!(response["result"], Value::Null, "{response}");
+        }
+        let response = request(&rig.module, "profile.get", json!(["chill"])).await;
+        let reply = &response["result"];
+        let mouse = |key: &str| reply[key]["g502-lightspeed"].clone();
+        assert_eq!(
+            mouse("unlocked_lighting")["off"],
+            json!({"value": false, "from": "chill"}),
+            "{response}"
+        );
+        assert_eq!(
+            reply["resolved"]["mice"]["g502-lightspeed"]["lighting_off"],
+            json!({"value": true, "from": "default"}),
+            "{response}"
+        );
+        rig.store.shutdown().await;
+    }
+
     #[tokio::test]
     async fn profile_get_has_routes() {
         let rig = profiles_rig().await;

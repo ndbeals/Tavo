@@ -66,7 +66,7 @@ row). Capture again with the pointer elsewhere; the script never moves it.
 - A10 "N of M settings": M is what the profile resolves, not the mock's 41.
 - A11 Record and Delays are dimmed (R4).
 - A12 The chip "Lighting lock · off" reads "Lighting · on" or "Lighting · off".
-- A13 Additions no screen shows: the pin button, "In profile" on Macros, two lighting switches on Profiles, the "Lighting lock" row in Settings, the lock banner on Lighting, the "Icons" row in Settings.
+- A13 Additions no screen shows: the pin button, "In profile" on Macros, two lighting switches on Profiles, the "Lighting lock" row in Settings, the lock banner on Lighting, the "Breathing isn't available on the mouse yet." line on a breathing zone's card, the "Icons" row in Settings.
 - A14 The page header is 55 high on every page; 13, 14, 15 and 16 draw it taller (approved 2026-12-05).
 - A15 Lighting's effect control is 28 high (14 draws 32) and the slider thumb is the kit's, larger than drawn (approved 2026-12-05).
 - A16 The select chevron is smaller than drawn; the kit fixes its size (approved 2026-12-05).

@@ -442,10 +442,23 @@ pub fn render_resolved(reply: &ProfileReply, color: bool) -> String {
         if let Some(s) = &m.report_rate {
             line(&mut out, format!("  report rate: {}", s.value), &s.from, "");
         }
+        if let Some(s) = &m.lighting_off {
+            let v = if s.value { "disabled" } else { "enabled" };
+            line(&mut out, format!("  lighting: {v}"), &s.from, "");
+        }
         for (zone, s) in &m.lighting {
             let v = match &s.value {
                 Lighting::Off => "off".to_owned(),
                 Lighting::Fixed { rgb } => to_hex(rgb),
+                Lighting::Cycle {
+                    period_ms,
+                    brightness,
+                } => format!("cycle {period_ms} ms {brightness}%"),
+                Lighting::Breathing {
+                    rgb,
+                    period_ms,
+                    brightness,
+                } => format!("breathing {} {period_ms} ms {brightness}%", to_hex(rgb)),
             };
             line(&mut out, format!("  lighting {zone}: {v}"), &s.from, "");
         }
@@ -500,6 +513,14 @@ fn problem_text(p: &ProfileProblem) -> String {
             zone,
         } => {
             format!("{profile} sets lighting zone {zone}, which {mouse} doesn't have")
+        }
+        ProfileProblem::UnsupportedEffect {
+            profile,
+            mouse,
+            zone,
+            effect,
+        } => {
+            format!("{profile} sets {effect:?} on zone {zone}, which can't be sent to {mouse}")
         }
         ProfileProblem::UnsupportedDpi {
             profile,
@@ -880,6 +901,7 @@ mod tests {
             resolved,
             routes: [("g502-lightspeed".to_owned(), routes)].into(),
             onboard: None,
+            unlocked_lighting: Default::default(),
         };
         let plain = render_resolved(&r, false);
         assert!(plain.contains("stage 1: 400 (from default)\n"), "{plain}");

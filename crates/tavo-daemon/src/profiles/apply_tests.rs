@@ -134,6 +134,16 @@ fn zones_skip_unknown() {
 }
 
 #[test]
+fn disabled_profile_applies_every_zone_off() {
+    let r = ResolvedMouse {
+        lighting_off: Some(src(true)),
+        lighting: BTreeMap::from([("primary".to_owned(), src(RED))]),
+        ..ResolvedMouse::default()
+    };
+    assert_eq!(zones(&r, &caps()), [(0, Lighting::Off), (1, Lighting::Off)]);
+}
+
+#[test]
 fn record_keeps_what_was_written() {
     let mut applied = Applied::default();
     applied.record(Write::Dpi(800));

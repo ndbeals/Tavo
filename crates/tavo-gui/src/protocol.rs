@@ -188,9 +188,6 @@ pub struct ProfileDetail {
     pub reply: ProfileReply,
     /// By zone key. Resolved without the app-wide lock: pages edit the profile's own.
     pub lighting: BTreeMap<String, Sourced<ZoneLighting>>,
-    /// Another profile's app-wide lock that `lighting` and `lighting_off` are resolved under: they
-    /// are that profile's, not this one's to edit. `None` once the daemon gives unlocked values (D5).
-    pub lighting_locked_by: Option<ProfileId>,
     /// "Disable lighting in this profile".
     pub lighting_off: Option<Sourced<bool>>,
     /// The "while running" links; the "in focus" ones are the summary's `apps`.

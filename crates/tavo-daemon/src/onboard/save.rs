@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use jsonrpsee::core::RpcResult;
 use tavo_core::Presence;
 use tavo_core::config::{
-    ProfileId, ProfileProblem, model_key, onboard_slot, resolve, slot_problems,
+    ProfileId, ProfileProblem, ResolvedMouse, model_key, onboard_slot, resolve, slot_problems,
 };
 use tavo_hidpp::HidppError;
 use tavo_ipc::{ErrorCode, SaveReply};
@@ -91,6 +91,12 @@ pub async fn save(
         .ok_or_else(|| refused("no connected mouse has on-board profiles".to_owned()))?;
     let key = model_key(&mouse.name);
     let used: Vec<u8> = slots.into_values().collect();
+    let lock = config.settings.app.lighting_lock.as_ref();
+    let disabled = (resolve(&config.profiles, id, lock).mice.get(&key))
+        .is_some_and(ResolvedMouse::lighting_disabled);
+    let kept = disabled.then(|| {
+        "disabling lighting isn't saved to the mouse: the slot keeps slot 1's lighting".to_owned()
+    });
     let saved = (devices.call(&mouse.id, |d| async move {
         let mut flash = d.flash.lock().await;
         let directory = d.device.profile_directory().await?;
@@ -121,6 +127,7 @@ pub async fn save(
             backups: backups.iter().map(|b| b.display().to_string()).collect(),
             warnings: (compiled.problems.iter())
                 .map(|p| problem_message(p, &config))
+                .chain(kept)
                 .collect(),
         }))
     }))

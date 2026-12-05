@@ -357,10 +357,10 @@ impl FakeDaemon {
                 routes: routes.collect(),
                 onboard: self.onboard(id),
                 resolved,
+                // The pages read `lighting`, which the fake keeps as the window's own type.
+                unlocked_lighting: BTreeMap::new(),
             },
             lighting,
-            // The fake resolves without the lock, as the daemon will from D5.
-            lighting_locked_by: None,
             lighting_off,
             running_apps: running_apps.unwrap_or_default(),
             saved_at: self.written.get(id).and_then(|w| w.at),

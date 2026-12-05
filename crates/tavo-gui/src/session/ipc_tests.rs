@@ -74,6 +74,7 @@ fn profile_reply(profile: ProfileId) -> ProfileReply {
         },
         routes: BTreeMap::new(),
         onboard: None,
+        unlocked_lighting: BTreeMap::new(),
     }
 }
 
@@ -421,15 +422,4 @@ async fn a_dev_window_cannot_change_autostart() {
         assert_eq!(reply, Some(Inbound::Reply { id: 1, result }));
     })
     .await;
-}
-
-#[test]
-fn lighting_is_read_only_under_a_lock_until_d5() {
-    let holder = id("desktop");
-    let held = detail(profile_reply(id("shooter")), Some(&holder), None);
-    assert_eq!(held.lighting_locked_by, Some(holder.clone()));
-    let own = detail(profile_reply(holder.clone()), Some(&holder), None);
-    assert_eq!(own.lighting_locked_by, None);
-    let free = detail(profile_reply(id("shooter")), None, None);
-    assert_eq!(free.lighting_locked_by, None);
 }

@@ -539,14 +539,11 @@ async fn profiles(
     mouse: Option<&str>,
 ) -> Result<(Profiles, HistoryStatus), RequestError> {
     let reply = daemon.profiles().await?;
-    // A lock on a profile that is gone holds nothing.
-    let lock = (reply.settings.app.lighting_lock.as_ref())
-        .filter(|lock| reply.profiles.iter().any(|p| p.id == **lock));
     let mut details = BTreeMap::new();
     for summary in &reply.profiles {
         match daemon.profile(summary.id.clone()).await {
             Ok(profile) => {
-                let mut detail = detail(profile, lock, mouse);
+                let mut detail = detail(profile, mouse);
                 detail.running_apps.clone_from(&summary.running_apps);
                 details.insert(summary.id.clone(), detail);
             }
@@ -565,24 +562,37 @@ async fn profiles(
     Ok((profiles, reply.history))
 }
 
-/// One profile as the pages read it, but for `running_apps`, which the list has. `lighting_off` and
-/// `saved_at` wait for D5 and D12.
-fn detail(reply: ProfileReply, lock: Option<&ProfileId>, mouse: Option<&str>) -> ProfileDetail {
-    let mut mice: Vec<_> = reply.resolved.mice.iter().collect();
+/// One profile as the pages read it, but for `running_apps`, which the list has. `saved_at` waits
+/// for D12. `mouse` is the connected mouse's model key, which edits go to.
+fn detail(reply: ProfileReply, mouse: Option<&str>) -> ProfileDetail {
+    let mut mice: Vec<_> = reply.unlocked_lighting.iter().collect();
     // The connected mouse's last, so its zones win over another model's of the same name.
     mice.sort_by_key(|(key, _)| Some(key.as_str()) == mouse);
+    // Only the connected mouse's disable counts; with none connected, any model's.
+    let lighting_off = (mice.iter().rev())
+        .filter(|(key, _)| mouse.is_none_or(|mouse| key.as_str() == mouse))
+        .find_map(|(_, settings)| settings.off.clone());
     let lighting = (mice.into_iter())
-        .flat_map(|(_, settings)| &settings.lighting)
+        .flat_map(|(_, settings)| &settings.zones)
         .map(|(zone, set)| {
-            let (effect, rgb) = match set.value {
-                Lighting::Off => (Effect::Off, [0; 3]),
-                Lighting::Fixed { rgb } => (Effect::Fixed, rgb),
+            let (effect, rgb, period_ms, brightness) = match set.value {
+                Lighting::Off => (Effect::Off, [0; 3], 0, 100),
+                Lighting::Fixed { rgb } => (Effect::Fixed, rgb, 0, 100),
+                Lighting::Cycle {
+                    period_ms,
+                    brightness,
+                } => (Effect::Cycle, [0; 3], period_ms, brightness),
+                Lighting::Breathing {
+                    rgb,
+                    period_ms,
+                    brightness,
+                } => (Effect::Breathing, rgb, period_ms, brightness),
             };
             let value = ZoneLighting {
                 effect,
                 rgb,
-                period_ms: 0,
-                brightness: 100,
+                period_ms,
+                brightness,
             };
             let from = set.from.clone();
             (zone.clone(), Sourced { value, from })
@@ -590,9 +600,7 @@ fn detail(reply: ProfileReply, lock: Option<&ProfileId>, mouse: Option<&str>) ->
         .collect();
     ProfileDetail {
         lighting,
-        // `profile.get` applies the lock until D5.
-        lighting_locked_by: lock.filter(|l| **l != reply.resolved.profile).cloned(),
-        lighting_off: None,
+        lighting_off,
         running_apps: Vec::new(),
         saved_at: None,
         reply,

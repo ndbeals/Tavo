@@ -15,7 +15,7 @@ use super::lighting_vm::{
 };
 use crate::assets::MONO_FONT;
 use crate::diagram::Diagram;
-use crate::model::{ProfileId, inheritance, model_key, name_of, zone_key};
+use crate::model::{LIGHTING_BRIGHTNESS, ProfileId, inheritance, model_key, name_of, zone_key};
 use crate::protocol::{
     DeviceKind, DeviceState, Edit, Effect, MouseSetting, ProfileDetail, Profiles, Request,
     ZoneLighting,
@@ -330,8 +330,8 @@ impl LightingPage {
             }
             SliderEvent::Release(value) => {
                 zone.dragging = false;
-                // The slider is held to 0-100.
-                let brightness = value.end().round() as u8;
+                // The slider is held to 0-100; 0 % isn't a brightness, `Off` is.
+                let brightness = (value.end().round() as u8).max(*LIGHTING_BRIGHTNESS.start());
                 match self.lighting(key).filter(|l| l.brightness != brightness) {
                     Some(current) => {
                         let lighting = ZoneLighting {
@@ -401,12 +401,6 @@ impl LightingPage {
         detail.is_some_and(|d| d.lighting_off.as_ref().is_some_and(|off| off.value))
     }
 
-    /// The profile whose lock the shown values are resolved under, so they aren't this one's.
-    fn locked_by(&self, cx: &App) -> Option<ProfileId> {
-        let (_, _, detail, _) = self.shown(cx)?;
-        detail.lighting_locked_by.clone()
-    }
-
     /// Why the cards' settings aren't on the mouse: another profile's lock, or lighting
     /// disabled here.
     fn banners(&self, cx: &mut Context<Self>) -> Vec<Banner> {
@@ -418,15 +412,9 @@ impl LightingPage {
         let holder = lock.filter(|lock| {
             **lock != target.profile && profiles.list.iter().any(|p| p.id == **lock)
         });
-        let held = self.locked_by(cx).is_some();
         let locked = holder.map(|holder| {
             let name = name_of(&profiles.list, holder);
-            match held {
-                true => format!("Lighting is locked to {name}, and its lighting is shown."),
-                false => {
-                    format!("Lighting is locked to {name}. These settings show once it's unlocked.")
-                }
-            }
+            format!("Lighting is locked to {name}. These settings show once it's unlocked.")
         });
         let disabled = self.off(cx).then(|| {
             let name = name_of(&profiles.list, &target.profile);
@@ -447,7 +435,7 @@ impl LightingPage {
         });
         let disabled = disabled.map(|message| {
             let enable = Button::new("lighting-enable", "Enable")
-                .disabled(read_only || held)
+                .disabled(read_only)
                 .on_click(cx.listener(|page, _, window, cx| page.enable(window, cx)));
             Banner::new(message).action(enable)
         });
@@ -670,7 +658,19 @@ impl LightingPage {
             .title(SharedString::from(zone_title(key).to_owned()))
             .header_suffix(header)
             .child(segmented)
-            .children(rows);
+            .children(rows)
+            // Its bytes aren't known, so the daemon stores it and sends nothing.
+            .children(
+                (shown
+                    .lighting
+                    .is_some_and(|l| l.effect == Effect::Breathing))
+                .then(|| {
+                    div()
+                        .text_size(px(12.))
+                        .text_color(p.muted_text)
+                        .child("Breathing isn't available on the mouse yet.")
+                }),
+            );
         let id = SharedString::from(format!("zone-{key}"));
         Some(
             div()
@@ -731,10 +731,9 @@ impl Render for LightingPage {
                 )
         });
         let keys: Vec<String> = self.zones.keys().cloned().collect();
-        let locked = self.locked_by(cx).is_some();
         let cards: Vec<AnyElement> = keys
             .iter()
-            .filter_map(|key| self.card(key, may.read_only || locked, cx))
+            .filter_map(|key| self.card(key, may.read_only, cx))
             .collect();
         let cards_id = match off {
             true => "lighting-cards-dimmed",
@@ -802,7 +801,7 @@ mod tests {
     use crate::model::{Opening, ProfileId, View, model_key};
     use crate::pages::testing::{self, click, press, sent, type_over};
     use crate::protocol::{
-        Edit, Effect, Envelope, Inbound, MouseSetting, Request, RequestError, Update, ZoneLighting,
+        Edit, Effect, Envelope, Inbound, MouseSetting, Request, RequestError, ZoneLighting,
     };
 
     fn open(
@@ -919,7 +918,7 @@ mod tests {
         })
         .unwrap();
         cx.run_until_parked();
-        assert_eq!(sent(&mut requests), [logo(0)]);
+        assert_eq!(sent(&mut requests), [logo(1)]);
     }
 
     /// An automatic switch in the middle of a drag or of typing doesn't move the edit.
@@ -1069,25 +1068,6 @@ mod tests {
         // Still the second change's colour.
         let third = zone("logo", Effect::Breathing, [0x7A, 0xA2, 0xF7], 4000, 80);
         assert_eq!(sent(&mut requests), [third]);
-    }
-
-    /// Under another profile's lock the real daemon gives that profile's lighting.
-    #[gpui_kit::test]
-    fn lighting_under_a_lock_is_read_only(cx: &mut TestAppContext) {
-        let (window, mut requests, daemon) = open(cx);
-        for message in FakeDaemon::seeded().snapshot() {
-            let Inbound::Update(Update::Profiles(mut profiles)) = message else {
-                continue;
-            };
-            let detail = profiles.details.get_mut(&id("shooter")).unwrap();
-            detail.lighting_locked_by = Some(id("racing"));
-            let update = Update::Profiles(profiles);
-            daemon.send(Inbound::Update(update)).unwrap();
-        }
-        cx.run_until_parked();
-        click_segment(window, "effect-logo", "Fixed", cx);
-        click(window, "preset-logo-1", cx);
-        assert_eq!(sent(&mut requests), []);
     }
 
     #[gpui_kit::test]

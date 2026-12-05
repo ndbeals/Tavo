@@ -24,7 +24,7 @@ use tracing::{info, warn};
 
 use super::{
     Applied, Switcher, Target, Write, duplicate_links, effective, fallback_action, host_bindings,
-    linked, plan_writes, remap, route, zones,
+    linked, plan_writes, remap, route, supports, zones,
 };
 use crate::buttons::{Bindings, ButtonEngine, DpiSink, DpiStages};
 use crate::config::Config;
@@ -340,12 +340,25 @@ fn unsupported(resolved: &Resolved, mouse: &DeviceInfo) -> Vec<ProfileProblem> {
     let caps = &mouse.capabilities;
     let mut out = Vec::new();
     for (zone, l) in &m.lighting {
-        if !caps.lighting.iter().any(|z| zone_key(&z.location) == *zone) {
-            out.push(ProfileProblem::UnsupportedZone {
+        match caps
+            .lighting
+            .iter()
+            .find(|z| zone_key(&z.location) == *zone)
+        {
+            None => out.push(ProfileProblem::UnsupportedZone {
                 profile: l.from.clone(),
                 mouse: key.clone(),
                 zone: zone.clone(),
-            });
+            }),
+            Some(found) if !supports(found, &l.value) => {
+                out.push(ProfileProblem::UnsupportedEffect {
+                    profile: l.from.clone(),
+                    mouse: key.clone(),
+                    zone: zone.clone(),
+                    effect: l.value.effect(),
+                });
+            }
+            Some(_) => {}
         }
     }
     for dpi in m.stages.values().chain(&m.shift) {

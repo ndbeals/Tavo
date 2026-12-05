@@ -1081,6 +1081,72 @@
               "type",
               "rgb"
             ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "cycle"
+              },
+              "period_ms": {
+                "type": "integer",
+                "format": "uint16",
+                "minimum": 0,
+                "maximum": 65535
+              },
+              "brightness": {
+                "type": "integer",
+                "format": "uint8",
+                "minimum": 0,
+                "maximum": 255
+              }
+            },
+            "required": [
+              "type",
+              "period_ms",
+              "brightness"
+            ],
+            "description": "Through all the colours, once every `period_ms`."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "breathing"
+              },
+              "rgb": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "uint8",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "period_ms": {
+                "type": "integer",
+                "format": "uint16",
+                "minimum": 0,
+                "maximum": 65535
+              },
+              "brightness": {
+                "type": "integer",
+                "format": "uint8",
+                "minimum": 0,
+                "maximum": 255
+              }
+            },
+            "required": [
+              "type",
+              "rgb",
+              "period_ms",
+              "brightness"
+            ],
+            "description": "One colour fading in and out. Stored, but not sent to a mouse: its bytes aren't known."
           }
         ]
       },
@@ -1957,11 +2023,19 @@
               }
             ],
             "description": "Its on-board slot and state; `None` for a host-mode profile."
+          },
+          "unlocked_lighting": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/MouseLighting"
+            },
+            "description": "Its own and inherited lighting by mouse model key, without the app-wide lighting lock that\n`resolved` applies."
           }
         },
         "required": [
           "resolved",
-          "routes"
+          "routes",
+          "unlocked_lighting"
         ],
         "description": "The reply to `profile.get`."
       },
@@ -1987,7 +2061,7 @@
           "macros": {
             "type": "object",
             "additionalProperties": {
-              "$ref": "#/components/schemas/Sourced5"
+              "$ref": "#/components/schemas/Sourced6"
             }
           },
           "onboard": {
@@ -2058,22 +2132,33 @@
               }
             ]
           },
+          "lighting_off": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Sourced3"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Under the lighting lock it's the lock holder's, or nobody's."
+          },
           "lighting": {
             "type": "object",
             "additionalProperties": {
-              "$ref": "#/components/schemas/Sourced3"
+              "$ref": "#/components/schemas/Sourced4"
             }
           },
           "buttons": {
             "type": "object",
             "additionalProperties": {
-              "$ref": "#/components/schemas/Sourced4"
+              "$ref": "#/components/schemas/Sourced5"
             }
           },
           "gshift": {
             "type": "object",
             "additionalProperties": {
-              "$ref": "#/components/schemas/Sourced4"
+              "$ref": "#/components/schemas/Sourced5"
             },
             "description": "Only what G-Shift sets: overlay it on `buttons`."
           }
@@ -2127,7 +2212,7 @@
         "type": "object",
         "properties": {
           "value": {
-            "$ref": "#/components/schemas/Lighting"
+            "type": "boolean"
           },
           "from": {
             "$ref": "#/components/schemas/ProfileId"
@@ -2140,6 +2225,22 @@
         "description": "A value and the profile it came from."
       },
       "Sourced4": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "$ref": "#/components/schemas/Lighting"
+          },
+          "from": {
+            "$ref": "#/components/schemas/ProfileId"
+          }
+        },
+        "required": [
+          "value",
+          "from"
+        ],
+        "description": "A value and the profile it came from."
+      },
+      "Sourced5": {
         "type": "object",
         "properties": {
           "value": {
@@ -2317,7 +2418,7 @@
         "type": "boolean",
         "description": "The only value `gshift` takes in a file: `{ gshift = true }`."
       },
-      "Sourced5": {
+      "Sourced6": {
         "type": "object",
         "properties": {
           "value": {
@@ -2654,6 +2755,35 @@
             "properties": {
               "type": {
                 "type": "string",
+                "const": "unsupported_effect"
+              },
+              "profile": {
+                "$ref": "#/components/schemas/ProfileId"
+              },
+              "mouse": {
+                "type": "string"
+              },
+              "zone": {
+                "type": "string"
+              },
+              "effect": {
+                "$ref": "#/components/schemas/LightingEffect"
+              }
+            },
+            "required": [
+              "type",
+              "profile",
+              "mouse",
+              "zone",
+              "effect"
+            ],
+            "description": "`profile` sets an effect a connected mouse (by model key) can't show on that zone, or that\nisn't sent to mice yet."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
                 "const": "unsupported_dpi"
               },
               "profile": {
@@ -2879,6 +3009,33 @@
           "not_onboard"
         ],
         "description": "How a button's binding runs, as `profile show` reports it."
+      },
+      "MouseLighting": {
+        "type": "object",
+        "properties": {
+          "zones": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Sourced4"
+            },
+            "description": "By zone key."
+          },
+          "off": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Sourced3"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether every zone is to be off."
+          }
+        },
+        "required": [
+          "zones"
+        ],
+        "description": "One mouse model's resolved lighting."
       },
       "SaveReply": {
         "type": "object",

@@ -300,10 +300,29 @@ impl Device {
 
     /// setZoneEffect takes the effect's index in the zone's list, not its ID.
     pub async fn set_lighting(&self, zone: u8, lighting: Lighting) -> Result<(), HidppError> {
-        let (want, [r, g, b]) = match lighting {
-            Lighting::Off => (LightingEffect::Off, [0; 3]),
-            Lighting::Fixed { rgb } => (LightingEffect::Fixed, rgb),
-        };
+        lighting.check().map_err(refused)?;
+        let want = lighting.effect();
+        // The 10 effect bytes (docs/protocol.md)
+        let mut bytes = [0u8; 10];
+        match lighting {
+            // [r][g][b][02 as G HUB sends]
+            Lighting::Off => bytes[3] = 0x02,
+            Lighting::Fixed { rgb } => bytes[..4].copy_from_slice(&[rgb[0], rgb[1], rgb[2], 0x02]),
+            // [00 x5][period ms, big-endian][intensity %]
+            Lighting::Cycle {
+                period_ms,
+                brightness,
+            } => {
+                bytes[5..7].copy_from_slice(&period_ms.to_be_bytes());
+                bytes[7] = brightness;
+            }
+            // Never guessed: it has to be checked on the mouse first.
+            Lighting::Breathing { .. } => {
+                return Err(refused(
+                    "breathing lighting's bytes aren't known".to_owned(),
+                ));
+            }
+        }
         let effect = self
             .capabilities
             .lighting
@@ -311,10 +330,11 @@ impl Device {
             .find(|z| z.index == zone)
             .and_then(|z| z.effects.iter().position(|e| *e == want))
             .ok_or_else(|| refused(format!("zone {zone} has no {want:?} effect")))?;
-        // [zone][effect index][r][g][b][02 as G HUB sends]; byte 12 (persist) stays 0: RAM only, no flash
-        self.call(COLOR_LED_EFFECTS, 3, &[zone, effect as u8, r, g, b, 0x02])
-            .await
-            .map(drop)
+        // [zone][effect index][10 effect bytes][persist]; persist stays 0: RAM only, no flash
+        let mut params = [0u8; 13];
+        params[..2].copy_from_slice(&[zone, effect as u8]);
+        params[2..12].copy_from_slice(&bytes);
+        self.call(COLOR_LED_EFFECTS, 3, &params).await.map(drop)
     }
 
     /// `percent` is always None: the daemon fills it from a curve.
@@ -523,6 +543,43 @@ mod tests {
         let mut want = vec![0u8; 20];
         want[..10].copy_from_slice(&hex("1101073b0001ff000002"));
         assert_eq!(ctl.writes().last(), Some(&want));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn cycle_encodes_like_the_capture() {
+        let (dev, ctl) = open_g502(vec![reply(0x07, 3, &[], &[])]).await;
+        // G HUB's startup write to the primary zone: 16000 ms at 40 % (docs/protocol.md)
+        let cycle = Lighting::Cycle {
+            period_ms: 16_000,
+            brightness: 40,
+        };
+        dev.set_lighting(0, cycle).await.unwrap();
+        let mut want = vec![0u8; 20];
+        want[..14].copy_from_slice(&hex("1101073b000200000000003e8028"));
+        assert_eq!(ctl.writes().last(), Some(&want));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn persist_byte_is_zero() {
+        let (dev, ctl) = open_g502(vec![reply(0x07, 3, &[], &[]); 3]).await;
+        let cycle = Lighting::Cycle {
+            period_ms: 20_000,
+            brightness: 100,
+        };
+        let fixed = Lighting::Fixed { rgb: [255; 3] };
+        for lighting in [Lighting::Off, fixed, cycle] {
+            dev.set_lighting(0, lighting).await.unwrap();
+            // 4 header bytes, then params; param 12 is persist
+            assert_eq!(ctl.writes().last().unwrap()[16], 0);
+        }
+        let before = ctl.writes().len();
+        let breathing = Lighting::Breathing {
+            rgb: [255; 3],
+            period_ms: 4000,
+            brightness: 80,
+        };
+        assert!(refused(dev.set_lighting(0, breathing).await));
+        assert_eq!(ctl.writes().len(), before);
     }
 
     #[tokio::test(start_paused = true)]

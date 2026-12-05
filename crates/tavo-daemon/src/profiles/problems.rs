@@ -5,6 +5,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use tavo_config::{KeyPath, Seg, locate};
+use tavo_core::LightingEffect;
 use tavo_core::config::{ProfileId, ProfileProblem};
 use tavo_ipc::{ConfigDiagnostic, ConfigSeverity, ConfigStatus, Event};
 use tokio::sync::broadcast::{self, error::RecvError};
@@ -164,6 +165,21 @@ fn describe(problem: &ProfileProblem, config: &Config) -> (Option<FileKey>, KeyP
             profile(id),
             key(&["mice", mouse, "lighting", zone]),
             format!("a connected {mouse} has no {zone} zone"),
+        ),
+        ProfileProblem::UnsupportedEffect {
+            profile: id,
+            mouse,
+            zone,
+            effect,
+        } => (
+            profile(id),
+            key(&["mice", mouse, "lighting", zone, "effect"]),
+            match effect {
+                LightingEffect::Breathing => {
+                    "breathing isn't sent to the mouse yet: the zone is left as it is".to_owned()
+                }
+                _ => format!("a connected {mouse} can't do this effect on its {zone} zone"),
+            },
         ),
         ProfileProblem::UnsupportedDpi {
             profile: id,

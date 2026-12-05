@@ -2,13 +2,13 @@
 
 use std::collections::BTreeMap;
 
-use tavo_core::Lighting;
 use tavo_core::config::{ButtonAction, Dpi, MouseSettings, is_valid_id};
+use tavo_core::{LIGHTING_BRIGHTNESS, LIGHTING_PERIOD_MS, Lighting};
 
 use crate::types::read_buttons;
 use crate::{
     Field, FileType, ID_RULE, KeyKind, Node, Presence, ReadCx, Seg, Shape, StrKind, TableShape,
-    Value, parse_str, read_choice, read_map, read_table,
+    Value, Values, parse_str, read_choice, read_map, read_table,
 };
 
 const DPI_DOC: &str = "The mouse's DPI settings: its stages and the stage it starts on.";
@@ -24,8 +24,15 @@ const GSHIFT_DOC: &str = "What each button does while a G-Shift button is held, 
 const STAGES_DOC: &str = "Each DPI stage, by its number from 1, and the DPI it has.";
 const DEFAULT_STAGE_DOC: &str = "The number of the stage the mouse starts on.";
 const SHIFT_DOC: &str = "The DPI to use while the shift button is held.";
-const EFFECT_DOC: &str = "What the light does: `off` for no light, or `fixed` for one colour.";
-const RGB_DOC: &str = "The colour, as #rrggbb. It's needed for `fixed` and not allowed otherwise.";
+const LIGHTING_OFF_DOC: &str = "`true` turns every light zone off while this profile is active, \
+                                and keeps what `lighting` sets.";
+const EFFECT_DOC: &str = "What the light does: `off`, `fixed`, `cycle` or `breathing`.";
+const RGB_DOC: &str = "The colour, as #rrggbb. It's needed for `fixed` and `breathing` and not \
+                       allowed otherwise.";
+const PERIOD_DOC: &str = "How long one round takes, in milliseconds. It's needed for `cycle` and \
+                          `breathing` and not allowed otherwise.";
+const BRIGHTNESS_DOC: &str = "The brightness in percent. It's needed for `cycle` and `breathing` \
+                              and not allowed otherwise.";
 
 const STAGE_RULE: &str = "not a DPI stage: use a number from 1 to 255";
 const RGB_RULE: &str = "not a colour: use # and six hex digits, like #ff8800";
@@ -127,6 +134,12 @@ impl FileType for MouseSettings {
                         presence: Presence::Optional,
                     },
                     Field {
+                        name: "lighting_off",
+                        doc: LIGHTING_OFF_DOC.to_owned(),
+                        shape: bool::shape(),
+                        presence: Presence::Optional,
+                    },
+                    Field {
                         name: "lighting",
                         doc: LIGHTING_DOC.to_owned(),
                         shape: Shape::Map {
@@ -157,6 +170,9 @@ impl FileType for MouseSettings {
         if let Some(rate) = self.report_rate {
             entries.push(("report_rate".to_owned(), rate.to_value()));
         }
+        if let Some(off) = self.lighting_off {
+            entries.push(("lighting_off".to_owned(), off.to_value()));
+        }
         let lighting: Vec<_> = self
             .lighting
             .iter()
@@ -172,6 +188,7 @@ impl FileType for MouseSettings {
         read_table(node, cx, |table, cx| {
             let dpi = table.optional("dpi", cx, Dpi::from_node);
             let report_rate = table.optional("report_rate", cx, u16::from_node);
+            let lighting_off = table.optional("lighting_off", cx, bool::from_node);
             let lighting = table.optional("lighting", cx, |node, cx| {
                 read_id_map(node, cx, Lighting::from_node)
             });
@@ -180,6 +197,7 @@ impl FileType for MouseSettings {
             Some(MouseSettings {
                 dpi: dpi?.unwrap_or_default(),
                 report_rate: report_rate?,
+                lighting_off: lighting_off?,
                 lighting: lighting?.unwrap_or_default(),
                 buttons: buttons?.unwrap_or_default(),
                 gshift: gshift?.unwrap_or_default(),
@@ -205,6 +223,12 @@ fn buttons_value(buttons: &BTreeMap<String, ButtonAction>) -> Value {
 impl FileType for Lighting {
     fn shape() -> Shape {
         Shape::Named("Lighting", || {
+            let optional = |name, doc: &str, shape| Field {
+                name,
+                doc: doc.to_owned(),
+                shape,
+                presence: Presence::Optional,
+            };
             Shape::Table(TableShape {
                 fields: vec![
                     Field {
@@ -213,59 +237,111 @@ impl FileType for Lighting {
                         shape: Shape::Choice(vec![
                             ("off", "No light.".to_owned()),
                             ("fixed", "One colour, always on.".to_owned()),
+                            ("cycle", "Through all the colours.".to_owned()),
+                            (
+                                "breathing",
+                                "One colour fading in and out. Not sent to a mouse yet.".to_owned(),
+                            ),
                         ]),
                         presence: Presence::Required,
                     },
-                    Field {
-                        name: "rgb",
-                        doc: RGB_DOC.to_owned(),
-                        shape: Shape::Str(StrKind::Color),
-                        presence: Presence::Optional,
-                    },
+                    optional("rgb", RGB_DOC, Shape::Str(StrKind::Color)),
+                    optional(
+                        "period_ms",
+                        PERIOD_DOC,
+                        Values::<u16>::shape(&LIGHTING_PERIOD_MS),
+                    ),
+                    optional(
+                        "brightness",
+                        BRIGHTNESS_DOC,
+                        Values::<u8>::shape(&LIGHTING_BRIGHTNESS),
+                    ),
                 ],
             })
         })
     }
 
     fn to_value(&self) -> Value {
-        match self {
-            Lighting::Off => {
-                Value::Table(vec![("effect".to_owned(), Value::Str("off".to_owned()))])
-            }
-            Lighting::Fixed { rgb } => Value::Table(vec![
-                ("effect".to_owned(), Value::Str("fixed".to_owned())),
-                ("rgb".to_owned(), Value::Str(rgb_text(*rgb))),
-            ]),
+        let (effect, rgb, timing) = match *self {
+            Lighting::Off => ("off", None, None),
+            Lighting::Fixed { rgb } => ("fixed", Some(rgb), None),
+            Lighting::Cycle {
+                period_ms,
+                brightness,
+            } => ("cycle", None, Some((period_ms, brightness))),
+            Lighting::Breathing {
+                rgb,
+                period_ms,
+                brightness,
+            } => ("breathing", Some(rgb), Some((period_ms, brightness))),
+        };
+        let mut entries = vec![("effect".to_owned(), Value::Str(effect.to_owned()))];
+        if let Some(rgb) = rgb {
+            entries.push(("rgb".to_owned(), Value::Str(rgb_text(rgb))));
         }
+        if let Some((period_ms, brightness)) = timing {
+            entries.push(("period_ms".to_owned(), period_ms.to_value()));
+            entries.push(("brightness".to_owned(), brightness.to_value()));
+        }
+        Value::Table(entries)
     }
 
     fn from_node(node: &Node, cx: &mut ReadCx) -> Option<Self> {
         read_table(node, cx, |table, cx| {
-            let effect = table.required("effect", cx, |node, cx| {
-                read_choice(node, cx, [("off", "off"), ("fixed", "fixed")])
-            });
-            let rgb_node = table.get("rgb");
-            let rgb = rgb_node.map(|node| {
+            let choices = ["off", "fixed", "cycle", "breathing"].map(|e| (e, e));
+            let effect = table.required("effect", cx, |node, cx| read_choice(node, cx, choices));
+            // `None` for a missing or bad value; the bad one is already reported
+            let colour = matches!(effect, Some("fixed" | "breathing"));
+            let timed = matches!(effect, Some("cycle" | "breathing"));
+            let mut field = |key: &'static str, wanted: bool, why: &str| {
+                let node = table.get(key);
+                match node {
+                    Some(node) if effect.is_some() && !wanted => {
+                        cx.within(Seg::Key(key.to_owned()), |cx| cx.error(&node.span, why));
+                    }
+                    None if wanted => table.missing(key, cx, format!("missing `{key}`")),
+                    _ => {}
+                }
+                node
+            };
+            let rgb = field("rgb", colour, "only `fixed` and `breathing` have an `rgb`");
+            let period = field(
+                "period_ms",
+                timed,
+                "only `cycle` and `breathing` have a `period_ms`",
+            );
+            let brightness = field(
+                "brightness",
+                timed,
+                "only `cycle` and `breathing` have a `brightness`",
+            );
+            let rgb = rgb.and_then(|node| {
                 cx.within(Seg::Key("rgb".to_owned()), |cx| {
                     parse_str(node, cx, RGB_RULE, parse_rgb)
                 })
             });
-            let effect = effect?;
-            match (effect, rgb_node, rgb) {
-                ("off", None, _) => Some(Lighting::Off),
-                ("off", Some(node), _) => {
-                    cx.within(Seg::Key("rgb".to_owned()), |cx| {
-                        cx.error(&node.span, "only `fixed` has an `rgb`")
-                    });
-                    None
-                }
-                ("fixed", None, _) => {
-                    table.missing("rgb", cx, "missing `rgb`");
-                    None
-                }
-                ("fixed", Some(_), Some(Some(rgb))) => Some(Lighting::Fixed { rgb }),
-                // A bad colour is already reported.
-                _ => None,
+            let period_ms: Option<u16> = period.and_then(|node| {
+                cx.within(Seg::Key("period_ms".to_owned()), |cx| {
+                    LIGHTING_PERIOD_MS.read(node, cx)
+                })
+            });
+            let brightness: Option<u8> = brightness.and_then(|node| {
+                cx.within(Seg::Key("brightness".to_owned()), |cx| {
+                    LIGHTING_BRIGHTNESS.read(node, cx)
+                })
+            });
+            match effect? {
+                "off" => Some(Lighting::Off),
+                "fixed" => Some(Lighting::Fixed { rgb: rgb? }),
+                "cycle" => Some(Lighting::Cycle {
+                    period_ms: period_ms?,
+                    brightness: brightness?,
+                }),
+                _ => Some(Lighting::Breathing {
+                    rgb: rgb?,
+                    period_ms: period_ms?,
+                    brightness: brightness?,
+                }),
             }
         })
     }

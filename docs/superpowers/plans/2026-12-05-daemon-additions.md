@@ -79,3 +79,22 @@ Unverified (no hardware used):
 - A non-mouse appearing behind a receiver whose mouse is already open isn't seen until that receiver is opened again; its presence is followed only while the receiver is open.
 - The receiver's link-down report is still unconfirmed on the G502 (as before), so "asleep" is too.
 - Nothing run by hand.
+
+## D5: Lighting: cycle, breathing, disable
+
+Built:
+- `Lighting::Cycle` and `Lighting::Breathing` (file keys `effect`, `period_ms`, `brightness`); cycle is sent as `docs/protocol.md` records it. Persist is 00 on every effect write.
+- `lighting_off` on `MouseSettings` and `ResolvedMouse`: inherited, sends every zone as off, and under the lighting lock comes from the lock holder only.
+- `profile.get` gives `unlocked_lighting` (by mouse model key). The window shows and edits the profile's own lighting under a lock; the read-only cards and `lighting_locked_by` are gone.
+- `ProfileProblem::UnsupportedEffect` (a warning): an effect the zone doesn't list, and breathing. Neither is sent.
+- `profile.save` warns when the profile disables lighting. Protocol stays 0.3.0.
+
+Decisions:
+- A period is 500 to 20000 ms (the window's bounds) and a brightness 1 to 100 %. Outside them is a file error, a refused edit or a refused `device.set_lighting`. The window's slider sends 1 when dragged to 0.
+- A zone whose effect isn't sent keeps what the mouse already shows.
+
+Unverified:
+- **Pending hardware check (needs the user's OK, G HUB closed): breathing's effect bytes.** Capture them from G HUB, or try libratbag's layout with persist 00, record them in `docs/protocol.md`, then write the encoder, its test `breathing_encodes_as_recorded`, and drop the window's note.
+- Cycle is tested against the layout in `docs/protocol.md`, not sent to a mouse from our code. What intensity 0 does is unknown, so it is refused.
+- After a disable ends, a zone that no profile in the chain sets (or sets to breathing) stays off until the mouse is back on its slot's lighting (onboard mode or a power cycle, untried): slot 1's LED bytes aren't decoded.
+- Nothing run against a dev daemon or a mouse; the window was only captured as a fake build (screen 14).

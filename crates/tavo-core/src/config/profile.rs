@@ -38,6 +38,9 @@ pub struct MouseSettings {
     pub dpi: Dpi,
     #[serde(default)]
     pub report_rate: Option<u16>,
+    /// `true` turns every zone off and keeps the zones' settings.
+    #[serde(default)]
+    pub lighting_off: Option<bool>,
     /// Per zone, keyed by [`zone_key`].
     #[serde(default)]
     pub lighting: BTreeMap<String, Lighting>,
