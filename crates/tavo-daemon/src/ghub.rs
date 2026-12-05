@@ -116,6 +116,15 @@ impl Quitter {
         }
         let folder = self.procs.install_folder();
         let folder = folder.ok_or("couldn't find G HUB's install folder")?;
+        // Everything under the folder gets ended, so a relative or broad one is refused.
+        let named_lghub =
+            (folder.file_name()).is_some_and(|name| name.eq_ignore_ascii_case("LGHUB"));
+        if !folder.is_absolute() || !named_lghub {
+            return Err(format!(
+                "G HUB's install folder '{}' isn't a full path to an LGHUB folder",
+                folder.display()
+            ));
+        }
         let own = std::env::current_exe().ok();
         let own = own.as_deref().and_then(Path::parent);
         let deadline = Instant::now() + QUIT_WAIT;
@@ -176,6 +185,8 @@ mod tests {
         ended: Mutex<Vec<u32>>,
         /// Processes that don't go when ended.
         stuck: Vec<u32>,
+        /// The install folder, if not [`FOLDER`].
+        folder: Option<&'static str>,
     }
 
     impl Processes for Fake {
@@ -191,7 +202,7 @@ mod tests {
         }
 
         fn install_folder(&self) -> Option<PathBuf> {
-            Some(FOLDER.into())
+            Some(self.folder.unwrap_or(FOLDER).into())
         }
     }
 
@@ -254,6 +265,31 @@ mod tests {
         // An agent that can't be read is not ended, and G HUB isn't gone.
         let why = "lghub_agent.exe didn't exit within 5 s".to_owned();
         assert_eq!(run(fake(&["lghub_agent.exe"])).await, (Err(why), vec![]));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn only_an_absolute_lghub_folder_is_trusted() {
+        let in_folder = |folder, paths: &[&str]| Fake {
+            folder: Some(folder),
+            ..fake(paths)
+        };
+        let bad: [(&str, &[&str]); 4] = [
+            ("", &[r"C:\lghub_agent.exe"]),
+            ("LGHUB", &[r"LGHUB\lghub_agent.exe"]),
+            (r"C:\", &[r"C:\lghub_agent.exe", r"C:\Windows\explorer.exe"]),
+            (
+                r"D:\Apps",
+                &[r"D:\Apps\lghub_agent.exe", r"D:\Apps\game.exe"],
+            ),
+        ];
+        for (folder, paths) in bad {
+            let (result, ended) = run(in_folder(folder, paths)).await;
+            let why = format!("G HUB's install folder '{folder}' isn't a full path");
+            assert!(result.unwrap_err().starts_with(&why), "{folder}");
+            assert!(ended.is_empty(), "{folder}");
+        }
+        let normal = in_folder(r"x:\apps\lghub", &[r"X:\Apps\LGHUB\lghub_agent.exe"]);
+        assert_eq!(run(normal).await, (Ok(true), vec![1]));
     }
 
     #[tokio::test(start_paused = true)]
