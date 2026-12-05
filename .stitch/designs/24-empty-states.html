@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>tavo — Empty and blocked states</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "deeper-night": "#161720",
+            "primary-container": "#7aa2f7",
+            "on-secondary-fixed": "#161b2e",
+            "on-error-container": "#ffdad6",
+            "on-secondary": "#2b3044",
+            "midnight-ink": "#1a1b26",
+            "primary": "#aec6ff",
+            "on-tertiary-fixed": "#251a00",
+            "primary-fixed": "#d8e2ff",
+            "background": "#111318",
+            "on-primary-container": "#00367d",
+            "storm-slate": "#292e42",
+            "outline": "#8d909d",
+            "surface": "#111318",
+            "on-primary": "#002e6b",
+            "error": "#ffb4ab",
+            "secondary-container": "#43485d",
+            "outline-variant": "#434751",
+            "secondary-fixed": "#dde1fc",
+            "periwinkle-signal": "#7aa2f7",
+            "on-tertiary-fixed-variant": "#5a4300",
+            "glacier-cyan": "#7dcfff",
+            "lifted-slate": "#2d3349",
+            "on-surface": "#e2e2e9",
+            "on-tertiary": "#3f2e00",
+            "on-error": "#690005",
+            "surface-container-low": "#1a1b21",
+            "dusk-highlight": "#2C3045",
+            "tertiary-fixed-dim": "#f1c040",
+            "inverse-on-surface": "#2f3036",
+            "moonlit-lavender": "#c0caf5",
+            "error-container": "#93000a",
+            "surface-tint": "#aec6ff",
+            "tertiary-container": "#ca9d1c",
+            "on-surface-variant": "#c3c6d3",
+            "on-secondary-container": "#b3b7d1",
+            "on-secondary-fixed-variant": "#41465b",
+            "scroll-thumb": "#414868",
+            "spring-leaf": "#9ece6a",
+            "inverse-primary": "#305cac",
+            "surface-container-high": "#282a2f",
+            "twilight-edge": "#3d4462",
+            "on-primary-fixed": "#001a43",
+            "surface-variant": "#33353a",
+            "surface-dim": "#111318",
+            "surface-bright": "#37393f",
+            "secondary": "#c1c5df",
+            "primary-fixed-dim": "#aec6ff",
+            "surface-container": "#1e1f25",
+            "surface-container-highest": "#33353a",
+            "on-tertiary-container": "#4a3700",
+            "surface-container-lowest": "#0c0e13",
+            "faded-comet": "#565f89",
+            "secondary-fixed-dim": "#c1c5df",
+            "amber-lantern": "#e0af68",
+            "on-primary-fixed-variant": "#0c4393",
+            "tertiary": "#f1c040",
+            "tertiary-fixed": "#ffdf98",
+            "on-background": "#e2e2e9",
+            "inverse-surface": "#e2e2e9",
+            "neon-rose": "#f7768e"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "margin": "1rem",
+            "space-xs": "4px",
+            "space-md": "16px",
+            "space-xl": "24px",
+            "gutter": "1rem",
+            "space-lg": "20px",
+            "space-sm": "8px"
+          },
+          "fontFamily": {
+            "section-label": ["Inter"],
+            "headline-sm": ["Inter"],
+            "button": ["Inter"],
+            "numeric-data": ["JetBrains Mono"],
+            "body": ["Inter"],
+            "numeric-display": ["JetBrains Mono"]
+          },
+          "fontSize": {
+            "section-label": ["11px", { "lineHeight": "14px", "letterSpacing": "0.05em", "fontWeight": "600" }],
+            "headline-sm": ["15px", { "lineHeight": "20px", "fontWeight": "600" }],
+            "button": ["13px", { "lineHeight": "18px", "fontWeight": "500" }],
+            "numeric-data": ["12px", { "lineHeight": "16px", "fontWeight": "400" }],
+            "body": ["13px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "numeric-display": ["20px", { "lineHeight": "24px", "fontWeight": "500" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+      user-select: none;
+    }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+    }
+  
+</style>
+</head>
+<body class="bg-surface-container-lowest text-on-surface font-body text-body min-h-screen flex flex-col items-center gap-[32px] p-space-md antialiased">
+<div class="w-[1280px] text-[13px] text-moonlit-lavender font-semibold">1 · Daemon failed to start</div><div class="w-[1280px] h-[760px] bg-midnight-ink border border-storm-slate rounded-[6px] overflow-hidden flex flex-col">
+<!-- 1. Title Bar (34px, #161720, bottom hairline #292e42) -->
+<header class="bg-deeper-night dark:bg-deeper-night docked full-width top h-[34px] border-b border-storm-slate dark:border-storm-slate flex justify-between items-center w-full px-space-md shrink-0">
+<div class="flex items-center">
+<span class="text-headline-sm font-headline-sm text-moonlit-lavender dark:text-moonlit-lavender tracking-tight">tavo</span>
+</div>
+<div class="flex items-center gap-space-xs">
+<div class="flex items-center gap-[8px] mr-[12px]"><button type="button" aria-label="Undo" class="w-[26px] h-[24px] flex items-center justify-center rounded-[4px] text-[#565f89] hover:bg-dusk-highlight hover:text-moonlit-lavender transition-colors duration-150"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg></button><button type="button" aria-label="Redo" class="w-[26px] h-[24px] flex items-center justify-center rounded-[4px] text-[#565f89] hover:bg-dusk-highlight hover:text-moonlit-lavender transition-colors duration-150"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"/></svg></button></div><button aria-label="Minimize" class="w-[26px] h-[24px] flex items-center justify-center rounded-[4px] text-on-surface-variant hover:bg-dusk-highlight hover:text-moonlit-lavender transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[16px]" data-icon="minimize">minimize</span>
+</button>
+<button aria-label="Maximize" class="w-[26px] h-[24px] flex items-center justify-center rounded-[4px] text-on-surface-variant hover:bg-dusk-highlight hover:text-moonlit-lavender transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[15px]" data-icon="crop_square">crop_square</span>
+</button>
+<button aria-label="Close" class="w-[26px] h-[24px] flex items-center justify-center rounded-[4px] text-on-surface-variant hover:bg-dusk-highlight hover:text-moonlit-lavender transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[16px]" data-icon="close">close</span>
+</button>
+</div>
+</header>
+<!-- App Body -->
+<div class="flex flex-1 min-h-0"><!-- 2. Sidebar (200px, left, #161720, right hairline #292e42) -->
+<aside class="w-[200px] shrink-0 bg-[#161720] border-r border-[#292e42] flex flex-col" style="font-family:Inter,system-ui,sans-serif">
+<div class="px-[12px] pt-[12px] pb-[10px] border-b border-[#292e42]">
+<div class="text-[15px] font-semibold text-[#c0caf5] leading-[20px]">G502 LIGHTSPEED</div>
+<div class="flex items-center gap-[6px] mt-[2px] text-[13px]"><span class="material-symbols-outlined text-[15px] text-neon-rose">link_off</span><span class="text-neon-rose">Not connected</span></div>
+</div>
+<div class="px-[12px] pt-[10px] pb-[10px] border-b border-[#292e42] opacity-40 pointer-events-none">
+<div class="text-[11px] font-semibold tracking-[0.06em] uppercase text-[#565f89] mb-[6px]">Profile</div>
+<button type="button" class="w-full h-[28px] px-[8px] rounded-[6px] bg-[#1a1b26] border border-[#292e42] flex items-center gap-[6px] text-[13px] text-[#c0caf5] hover:border-[#3d4462]"><span class="w-[6px] h-[6px] rounded-full bg-[#9ece6a]"></span><span class="flex-1 text-left">Shooter</span><span class="material-symbols-outlined text-[16px] text-[#565f89]">expand_more</span></button>
+<div class="mt-[4px] text-[12px] text-[#565f89]">inherits from Games</div>
+</div>
+<nav class="flex flex-col gap-[2px] p-[8px] opacity-40 pointer-events-none">
+<button type="button" class="h-[30px] px-[10px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#a9b1d6] hover:bg-[#2C3045] hover:text-[#c0caf5]"><span class="material-symbols-outlined text-[17px] text-[#565f89]">mouse</span>Buttons</button>
+<button type="button" class="h-[30px] px-[10px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#a9b1d6] hover:bg-[#2C3045] hover:text-[#c0caf5]"><span class="material-symbols-outlined text-[17px] text-[#565f89]">speed</span>DPI &amp; Report rate</button>
+<button type="button" class="h-[30px] px-[10px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#a9b1d6] hover:bg-[#2C3045] hover:text-[#c0caf5]"><span class="material-symbols-outlined text-[17px] text-[#565f89]">light_mode</span>Lighting</button>
+<button type="button" class="h-[30px] px-[10px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#a9b1d6] hover:bg-[#2C3045] hover:text-[#c0caf5]"><span class="material-symbols-outlined text-[17px] text-[#565f89]">keyboard</span>Macros</button>
+<button type="button" class="h-[30px] px-[10px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#a9b1d6] hover:bg-[#2C3045] hover:text-[#c0caf5]"><span class="material-symbols-outlined text-[17px] text-[#565f89]">layers</span>Profiles</button>
+</nav>
+<div class="mt-auto p-[16px] flex items-center"><button type="button" aria-label="Settings" class="text-[#565f89] hover:text-[#c0caf5] transition-colors duration-150 flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button></div></aside>
+<!-- 3. Main Content Area (#1a1b26) -->
+<main class="flex-1 bg-midnight-ink flex flex-col min-w-0"><div class="flex-1 flex items-center justify-center"><div class="w-[460px] flex flex-col items-center text-center gap-space-sm">
+<span class="material-symbols-outlined text-[28px] text-neon-rose">error</span>
+<div class="text-headline-sm font-headline-sm text-moonlit-lavender">tavo couldn't start its background service.</div><div class="w-full px-space-sm py-[6px] rounded-[6px] bg-deeper-night border border-storm-slate font-numeric-data text-numeric-data text-left"><span class="text-neon-rose">tavod exited: the pipe \\.\pipe\tavo is already in use</span></div><div class="text-body text-faded-comet">Log: <span class="font-numeric-data text-numeric-data">%LOCALAPPDATA%\tavo\logs\tavod.log</span></div>
+<div class="flex items-center gap-space-sm mt-space-sm"><button type="button" class="h-[28px] px-space-md rounded-[6px] bg-periwinkle-signal text-midnight-ink text-button font-button">Retry</button><button type="button" class="h-[28px] px-space-sm rounded-[6px] text-moonlit-lavender text-button font-button hover:bg-storm-slate whitespace-nowrap">Open log folder</button></div></div></div></main>
+</div>
+</div>
+<div class="w-[1280px] text-[13px] text-moonlit-lavender font-semibold">2 · No device found</div><div class="w-[1280px] h-[760px] bg-midnight-ink border border-storm-slate rounded-[6px] overflow-hidden flex flex-col">
+<!-- 1. Title Bar (34px, #161720, bottom hairline #292e42) -->
+<header class="bg-deeper-night dark:bg-deeper-night docked full-width top h-[34px] border-b border-storm-slate dark:border-storm-slate flex justify-between items-center w-full px-space-md shrink-0">
+<div class="flex items-center">
+<span class="text-headline-sm font-headline-sm text-moonlit-lavender dark:text-moonlit-lavender tracking-tight">tavo</span>
+</div>
+<div class="flex items-center gap-space-xs">
+<div class="flex items-center gap-[8px] mr-[12px]"><button type="button" aria-label="Undo" class="w-[26px] h-[24px] flex items-center justify-center rounded-[4px] text-[#565f89] hover:bg-dusk-highlight hover:text-moonlit-lavender transition-colors duration-150"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg></button><button type="button" aria-label="Redo" class="w-[26px] h-[24px] flex items-center justify-center rounded-[4px] text-[#565f89] hover:bg-dusk-highlight hover:text-moonlit-lavender transition-colors duration-150"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"/></svg></button></div><button aria-label="Minimize" class="w-[26px] h-[24px] flex items-center justify-center rounded-[4px] text-on-surface-variant hover:bg-dusk-highlight hover:text-moonlit-lavender transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[16px]" data-icon="minimize">minimize</span>
+</button>
+<button aria-label="Maximize" class="w-[26px] h-[24px] flex items-center justify-center rounded-[4px] text-on-surface-variant hover:bg-dusk-highlight hover:text-moonlit-lavender transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[15px]" data-icon="crop_square">crop_square</span>
+</button>
+<button aria-label="Close" class="w-[26px] h-[24px] flex items-center justify-center rounded-[4px] text-on-surface-variant hover:bg-dusk-highlight hover:text-moonlit-lavender transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[16px]" data-icon="close">close</span>
+</button>
+</div>
+</header>
+<!-- App Body -->
+<div class="flex flex-1 min-h-0"><!-- 2. Sidebar (200px, left, #161720, right hairline #292e42) -->
+<aside class="w-[200px] shrink-0 bg-[#161720] border-r border-[#292e42] flex flex-col" style="font-family:Inter,system-ui,sans-serif">
+<div class="px-[12px] pt-[12px] pb-[10px] border-b border-[#292e42]">
+<div class="text-[15px] font-semibold text-[#c0caf5] leading-[20px]">tavo</div>
+<div class="flex items-center gap-[6px] mt-[2px] text-[13px]"><span class="text-faded-comet">No device</span></div>
+</div>
+<div class="px-[12px] pt-[10px] pb-[10px] border-b border-[#292e42] opacity-40 pointer-events-none">
+<div class="text-[11px] font-semibold tracking-[0.06em] uppercase text-[#565f89] mb-[6px]">Profile</div>
+<button type="button" class="w-full h-[28px] px-[8px] rounded-[6px] bg-[#1a1b26] border border-[#292e42] flex items-center gap-[6px] text-[13px] text-[#c0caf5] hover:border-[#3d4462]"><span class="w-[6px] h-[6px] rounded-full bg-[#9ece6a]"></span><span class="flex-1 text-left">Shooter</span><span class="material-symbols-outlined text-[16px] text-[#565f89]">expand_more</span></button>
+<div class="mt-[4px] text-[12px] text-[#565f89]">inherits from Games</div>
+</div>
+<nav class="flex flex-col gap-[2px] p-[8px] opacity-40 pointer-events-none">
+<button type="button" class="h-[30px] px-[10px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#a9b1d6] hover:bg-[#2C3045] hover:text-[#c0caf5]"><span class="material-symbols-outlined text-[17px] text-[#565f89]">mouse</span>Buttons</button>
+<button type="button" class="h-[30px] px-[10px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#a9b1d6] hover:bg-[#2C3045] hover:text-[#c0caf5]"><span class="material-symbols-outlined text-[17px] text-[#565f89]">speed</span>DPI &amp; Report rate</button>
+<button type="button" class="h-[30px] px-[10px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#a9b1d6] hover:bg-[#2C3045] hover:text-[#c0caf5]"><span class="material-symbols-outlined text-[17px] text-[#565f89]">light_mode</span>Lighting</button>
+<button type="button" class="h-[30px] px-[10px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#a9b1d6] hover:bg-[#2C3045] hover:text-[#c0caf5]"><span class="material-symbols-outlined text-[17px] text-[#565f89]">keyboard</span>Macros</button>
+<button type="button" class="h-[30px] px-[10px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#a9b1d6] hover:bg-[#2C3045] hover:text-[#c0caf5]"><span class="material-symbols-outlined text-[17px] text-[#565f89]">layers</span>Profiles</button>
+</nav>
+<div class="mt-auto p-[16px] flex items-center"><button type="button" aria-label="Settings" class="text-[#565f89] hover:text-[#c0caf5] transition-colors duration-150 flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button></div></aside>
+<!-- 3. Main Content Area (#1a1b26) -->
+<main class="flex-1 bg-midnight-ink flex flex-col min-w-0"><div class="flex-1 flex items-center justify-center"><div class="w-[460px] flex flex-col items-center text-center gap-space-sm">
+<span class="material-symbols-outlined text-[28px] text-faded-comet">usb</span>
+<div class="text-headline-sm font-headline-sm text-moonlit-lavender">No device found.</div><div class="text-body text-faded-comet">Plug in the receiver.</div>
+</div></div></main>
+</div>
+</div>
+<div class="w-[1280px] text-[13px] text-moonlit-lavender font-semibold">3 · Device with no pages (G915 TKL selected in the rail)</div><div class="w-[1280px] h-[760px] bg-midnight-ink border border-storm-slate rounded-[6px] overflow-hidden flex flex-col">
+<!-- 1. Title Bar (34px, #161720, bottom hairline #292e42) -->
+<header class="bg-deeper-night dark:bg-deeper-night docked full-width top h-[34px] border-b border-storm-slate dark:border-storm-slate flex justify-between items-center w-full px-space-md shrink-0">
+<div class="flex items-center">
+<span class="text-headline-sm font-headline-sm text-moonlit-lavender dark:text-moonlit-lavender tracking-tight">tavo</span>
+</div>
+<div class="flex items-center gap-space-xs">
+<div class="flex items-center gap-[8px] mr-[12px]"><button type="button" aria-label="Undo" class="w-[26px] h-[24px] flex items-center justify-center rounded-[4px] text-[#565f89] hover:bg-dusk-highlight hover:text-moonlit-lavender transition-colors duration-150"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg></button><button type="button" aria-label="Redo" class="w-[26px] h-[24px] flex items-center justify-center rounded-[4px] text-[#565f89] hover:bg-dusk-highlight hover:text-moonlit-lavender transition-colors duration-150"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"/></svg></button></div><button aria-label="Minimize" class="w-[26px] h-[24px] flex items-center justify-center rounded-[4px] text-on-surface-variant hover:bg-dusk-highlight hover:text-moonlit-lavender transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[16px]" data-icon="minimize">minimize</span>
+</button>
+<button aria-label="Maximize" class="w-[26px] h-[24px] flex items-center justify-center rounded-[4px] text-on-surface-variant hover:bg-dusk-highlight hover:text-moonlit-lavender transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[15px]" data-icon="crop_square">crop_square</span>
+</button>
+<button aria-label="Close" class="w-[26px] h-[24px] flex items-center justify-center rounded-[4px] text-on-surface-variant hover:bg-dusk-highlight hover:text-moonlit-lavender transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[16px]" data-icon="close">close</span>
+</button>
+</div>
+</header>
+<!-- App Body -->
+<div class="flex flex-1 min-h-0"><div class="w-[40px] shrink-0 bg-[#161720] border-r border-[#292e42] flex flex-col items-center py-[8px] gap-[8px]"><button type="button" title="G502 LIGHTSPEED" aria-label="G502 LIGHTSPEED" class="w-[28px] h-[28px] rounded-[4px] flex items-center justify-center text-[#565f89]"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/></svg></button><button type="button" title="G915 TKL" aria-label="G915 TKL" class="w-[28px] h-[28px] rounded-[4px] flex items-center justify-center bg-[#2C3045] text-[#c0caf5] border-l-2 border-[#7aa2f7]"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/><path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/></svg></button><button type="button" title="PRO X Headset" aria-label="PRO X Headset" class="w-[28px] h-[28px] rounded-[4px] flex items-center justify-center text-[#565f89] opacity-40"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></svg></button></div>
+<!-- 2. Sidebar (200px, left, #161720, right hairline #292e42) -->
+<aside class="w-[200px] shrink-0 bg-[#161720] border-r border-[#292e42] flex flex-col" style="font-family:Inter,system-ui,sans-serif">
+<div class="px-[12px] pt-[12px] pb-[10px] border-b border-[#292e42]">
+<div class="text-[15px] font-semibold text-[#c0caf5] leading-[20px]">G915 TKL</div>
+<div class="flex items-center gap-[6px] mt-[2px] text-[13px]"><span class="material-symbols-outlined text-[15px] text-amber-lantern">battery_3_bar</span><span class="text-amber-lantern" style="font-family:'JetBrains Mono',monospace;font-size:12px">41%</span><span class="text-[#565f89]">· Connected</span></div>
+</div>
+<div class="px-[12px] pt-[10px] pb-[10px] border-b border-[#292e42]">
+<div class="text-[11px] font-semibold tracking-[0.06em] uppercase text-[#565f89] mb-[6px]">Profile</div>
+<button type="button" class="w-full h-[28px] px-[8px] rounded-[6px] bg-[#1a1b26] border border-[#292e42] flex items-center gap-[6px] text-[13px] text-[#c0caf5] hover:border-[#3d4462]"><span class="w-[6px] h-[6px] rounded-full bg-[#9ece6a]"></span><span class="flex-1 text-left">Shooter</span><span class="material-symbols-outlined text-[16px] text-[#565f89]">expand_more</span></button>
+<div class="mt-[4px] text-[12px] text-[#565f89]">inherits from Games</div>
+</div>
+<nav class="flex flex-col gap-[2px] p-[8px]"><div class="px-[10px] py-[6px] text-[12px] text-faded-comet">No pages for this device</div></nav>
+<div class="mt-auto p-[16px] flex items-center"><button type="button" aria-label="Settings" class="text-[#565f89] hover:text-[#c0caf5] transition-colors duration-150 flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button></div></aside>
+<!-- 3. Main Content Area (#1a1b26) -->
+<main class="flex-1 bg-midnight-ink flex flex-col min-w-0"><div class="flex-1 flex items-center justify-center"><div class="w-[460px] flex flex-col items-center text-center gap-space-sm">
+<span class="material-symbols-outlined text-[28px] text-faded-comet">keyboard</span>
+<div class="text-headline-sm font-headline-sm text-moonlit-lavender">tavo can't configure this device yet.</div>
+</div></div></main>
+</div>
+</div>
+<div class="w-[1280px] text-[13px] text-moonlit-lavender font-semibold">4 · Quit G HUB failed</div><div class="w-[1280px] h-[760px] bg-midnight-ink border border-storm-slate rounded-[6px] overflow-hidden flex flex-col">
+<!-- 1. Title Bar (34px, #161720, bottom hairline #292e42) -->
+<header class="bg-deeper-night dark:bg-deeper-night docked full-width top h-[34px] border-b border-storm-slate dark:border-storm-slate flex justify-between items-center w-full px-space-md shrink-0">
+<div class="flex items-center">
+<span class="text-headline-sm font-headline-sm text-moonlit-lavender dark:text-moonlit-lavender tracking-tight">tavo</span>
+</div>
+<div class="flex items-center gap-space-xs">
+<div class="flex items-center gap-[8px] mr-[12px]"><button type="button" aria-label="Undo" class="w-[26px] h-[24px] flex items-center justify-center rounded-[4px] text-[#565f89] hover:bg-dusk-highlight hover:text-moonlit-lavender transition-colors duration-150"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg></button><button type="button" aria-label="Redo" class="w-[26px] h-[24px] flex items-center justify-center rounded-[4px] text-[#565f89] hover:bg-dusk-highlight hover:text-moonlit-lavender transition-colors duration-150"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"/></svg></button></div><button aria-label="Minimize" class="w-[26px] h-[24px] flex items-center justify-center rounded-[4px] text-on-surface-variant hover:bg-dusk-highlight hover:text-moonlit-lavender transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[16px]" data-icon="minimize">minimize</span>
+</button>
+<button aria-label="Maximize" class="w-[26px] h-[24px] flex items-center justify-center rounded-[4px] text-on-surface-variant hover:bg-dusk-highlight hover:text-moonlit-lavender transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[15px]" data-icon="crop_square">crop_square</span>
+</button>
+<button aria-label="Close" class="w-[26px] h-[24px] flex items-center justify-center rounded-[4px] text-on-surface-variant hover:bg-dusk-highlight hover:text-moonlit-lavender transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[16px]" data-icon="close">close</span>
+</button>
+</div>
+</header>
+<!-- App Body -->
+<div class="flex flex-1 min-h-0"><!-- 2. Sidebar (200px, left, #161720, right hairline #292e42) -->
+<aside class="w-[200px] shrink-0 bg-[#161720] border-r border-[#292e42] flex flex-col" style="font-family:Inter,system-ui,sans-serif">
+<div class="px-[12px] pt-[12px] pb-[10px] border-b border-[#292e42]">
+<div class="text-[15px] font-semibold text-[#c0caf5] leading-[20px]">G502 LIGHTSPEED</div>
+<div class="flex items-center gap-[6px] mt-[2px] text-[13px]"><span class="material-symbols-outlined text-[15px] text-amber-lantern">block</span><span class="text-amber-lantern">Blocked by G HUB</span></div>
+</div>
+<div class="px-[12px] pt-[10px] pb-[10px] border-b border-[#292e42] opacity-40 pointer-events-none">
+<div class="text-[11px] font-semibold tracking-[0.06em] uppercase text-[#565f89] mb-[6px]">Profile</div>
+<button type="button" class="w-full h-[28px] px-[8px] rounded-[6px] bg-[#1a1b26] border border-[#292e42] flex items-center gap-[6px] text-[13px] text-[#c0caf5] hover:border-[#3d4462]"><span class="w-[6px] h-[6px] rounded-full bg-[#9ece6a]"></span><span class="flex-1 text-left">Shooter</span><span class="material-symbols-outlined text-[16px] text-[#565f89]">expand_more</span></button>
+<div class="mt-[4px] text-[12px] text-[#565f89]">inherits from Games</div>
+</div>
+<nav class="flex flex-col gap-[2px] p-[8px] opacity-40 pointer-events-none">
+<button type="button" class="h-[30px] px-[10px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#a9b1d6] hover:bg-[#2C3045] hover:text-[#c0caf5]"><span class="material-symbols-outlined text-[17px] text-[#565f89]">mouse</span>Buttons</button>
+<button type="button" class="h-[30px] px-[10px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#a9b1d6] hover:bg-[#2C3045] hover:text-[#c0caf5]"><span class="material-symbols-outlined text-[17px] text-[#565f89]">speed</span>DPI &amp; Report rate</button>
+<button type="button" class="h-[30px] px-[10px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#a9b1d6] hover:bg-[#2C3045] hover:text-[#c0caf5]"><span class="material-symbols-outlined text-[17px] text-[#565f89]">light_mode</span>Lighting</button>
+<button type="button" class="h-[30px] px-[10px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#a9b1d6] hover:bg-[#2C3045] hover:text-[#c0caf5]"><span class="material-symbols-outlined text-[17px] text-[#565f89]">keyboard</span>Macros</button>
+<button type="button" class="h-[30px] px-[10px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#a9b1d6] hover:bg-[#2C3045] hover:text-[#c0caf5]"><span class="material-symbols-outlined text-[17px] text-[#565f89]">layers</span>Profiles</button>
+</nav>
+<div class="mt-auto p-[16px] flex items-center"><button type="button" aria-label="Settings" class="text-[#565f89] hover:text-[#c0caf5] transition-colors duration-150 flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button></div></aside>
+<!-- 3. Main Content Area (#1a1b26) -->
+<main class="flex-1 bg-midnight-ink flex flex-col min-w-0"><div class="flex-1 flex items-center justify-center"><div class="w-[460px] flex flex-col items-center text-center gap-space-sm">
+<span class="material-symbols-outlined text-[28px] text-neon-rose">error</span>
+<div class="text-headline-sm font-headline-sm text-moonlit-lavender">Couldn't quit G HUB.</div><div class="w-full px-space-sm py-[6px] rounded-[6px] bg-deeper-night border border-storm-slate font-numeric-data text-numeric-data text-left"><span class="text-neon-rose">lghub_agent.exe didn't exit within 5 s</span></div><div class="text-body text-faded-comet">G HUB is still running and controls the mouse.</div>
+<div class="flex items-center gap-space-sm mt-space-sm"><button type="button" class="h-[28px] px-space-md rounded-[6px] bg-periwinkle-signal text-midnight-ink text-button font-button">Try again</button><button type="button" class="h-[28px] px-space-sm rounded-[6px] text-moonlit-lavender text-button font-button hover:bg-storm-slate whitespace-nowrap">Check again</button></div></div></div></main>
+</div>
+</div>
+<div class="w-[1280px] text-[13px] text-moonlit-lavender font-semibold">5 · G HUB was started again by its updater</div><div class="w-[1280px] h-[760px] bg-midnight-ink border border-storm-slate rounded-[6px] overflow-hidden flex flex-col">
+<!-- 1. Title Bar (34px, #161720, bottom hairline #292e42) -->
+<header class="bg-deeper-night dark:bg-deeper-night docked full-width top h-[34px] border-b border-storm-slate dark:border-storm-slate flex justify-between items-center w-full px-space-md shrink-0">
+<div class="flex items-center">
+<span class="text-headline-sm font-headline-sm text-moonlit-lavender dark:text-moonlit-lavender tracking-tight">tavo</span>
+</div>
+<div class="flex items-center gap-space-xs">
+<div class="flex items-center gap-[8px] mr-[12px]"><button type="button" aria-label="Undo" class="w-[26px] h-[24px] flex items-center justify-center rounded-[4px] text-[#565f89] hover:bg-dusk-highlight hover:text-moonlit-lavender transition-colors duration-150"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg></button><button type="button" aria-label="Redo" class="w-[26px] h-[24px] flex items-center justify-center rounded-[4px] text-[#565f89] hover:bg-dusk-highlight hover:text-moonlit-lavender transition-colors duration-150"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"/></svg></button></div><button aria-label="Minimize" class="w-[26px] h-[24px] flex items-center justify-center rounded-[4px] text-on-surface-variant hover:bg-dusk-highlight hover:text-moonlit-lavender transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[16px]" data-icon="minimize">minimize</span>
+</button>
+<button aria-label="Maximize" class="w-[26px] h-[24px] flex items-center justify-center rounded-[4px] text-on-surface-variant hover:bg-dusk-highlight hover:text-moonlit-lavender transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[15px]" data-icon="crop_square">crop_square</span>
+</button>
+<button aria-label="Close" class="w-[26px] h-[24px] flex items-center justify-center rounded-[4px] text-on-surface-variant hover:bg-dusk-highlight hover:text-moonlit-lavender transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[16px]" data-icon="close">close</span>
+</button>
+</div>
+</header>
+<!-- App Body -->
+<div class="flex flex-1 min-h-0"><!-- 2. Sidebar (200px, left, #161720, right hairline #292e42) -->
+<aside class="w-[200px] shrink-0 bg-[#161720] border-r border-[#292e42] flex flex-col" style="font-family:Inter,system-ui,sans-serif">
+<div class="px-[12px] pt-[12px] pb-[10px] border-b border-[#292e42]">
+<div class="text-[15px] font-semibold text-[#c0caf5] leading-[20px]">G502 LIGHTSPEED</div>
+<div class="flex items-center gap-[6px] mt-[2px] text-[13px]"><span class="material-symbols-outlined text-[15px] text-amber-lantern">block</span><span class="text-amber-lantern">Blocked by G HUB</span></div>
+</div>
+<div class="px-[12px] pt-[10px] pb-[10px] border-b border-[#292e42] opacity-40 pointer-events-none">
+<div class="text-[11px] font-semibold tracking-[0.06em] uppercase text-[#565f89] mb-[6px]">Profile</div>
+<button type="button" class="w-full h-[28px] px-[8px] rounded-[6px] bg-[#1a1b26] border border-[#292e42] flex items-center gap-[6px] text-[13px] text-[#c0caf5] hover:border-[#3d4462]"><span class="w-[6px] h-[6px] rounded-full bg-[#9ece6a]"></span><span class="flex-1 text-left">Shooter</span><span class="material-symbols-outlined text-[16px] text-[#565f89]">expand_more</span></button>
+<div class="mt-[4px] text-[12px] text-[#565f89]">inherits from Games</div>
+</div>
+<nav class="flex flex-col gap-[2px] p-[8px] opacity-40 pointer-events-none">
+<button type="button" class="h-[30px] px-[10px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#a9b1d6] hover:bg-[#2C3045] hover:text-[#c0caf5]"><span class="material-symbols-outlined text-[17px] text-[#565f89]">mouse</span>Buttons</button>
+<button type="button" class="h-[30px] px-[10px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#a9b1d6] hover:bg-[#2C3045] hover:text-[#c0caf5]"><span class="material-symbols-outlined text-[17px] text-[#565f89]">speed</span>DPI &amp; Report rate</button>
+<button type="button" class="h-[30px] px-[10px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#a9b1d6] hover:bg-[#2C3045] hover:text-[#c0caf5]"><span class="material-symbols-outlined text-[17px] text-[#565f89]">light_mode</span>Lighting</button>
+<button type="button" class="h-[30px] px-[10px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#a9b1d6] hover:bg-[#2C3045] hover:text-[#c0caf5]"><span class="material-symbols-outlined text-[17px] text-[#565f89]">keyboard</span>Macros</button>
+<button type="button" class="h-[30px] px-[10px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#a9b1d6] hover:bg-[#2C3045] hover:text-[#c0caf5]"><span class="material-symbols-outlined text-[17px] text-[#565f89]">layers</span>Profiles</button>
+</nav>
+<div class="mt-auto p-[16px] flex items-center"><button type="button" aria-label="Settings" class="text-[#565f89] hover:text-[#c0caf5] transition-colors duration-150 flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button></div></aside>
+<!-- 3. Main Content Area (#1a1b26) -->
+<main class="flex-1 bg-midnight-ink flex flex-col min-w-0"><div class="flex-1 flex items-center justify-center"><div class="w-[460px] flex flex-col items-center text-center gap-space-sm">
+<span class="material-symbols-outlined text-[28px] text-amber-lantern">restart_alt</span>
+<div class="text-headline-sm font-headline-sm text-moonlit-lavender">G HUB was started again by its updater.</div><div class="text-body text-faded-comet">To stop that, set the <span class="text-moonlit-lavender">LGHUB Updater</span> service to Manual in Windows Services.</div>
+<div class="flex items-center gap-space-sm mt-space-sm"><button type="button" class="h-[28px] px-space-md rounded-[6px] bg-periwinkle-signal text-midnight-ink text-button font-button">Quit G HUB</button><button type="button" class="h-[28px] px-space-sm rounded-[6px] text-moonlit-lavender text-button font-button hover:bg-storm-slate whitespace-nowrap">Check again</button></div></div></div></main>
+</div>
+</div>
+</body></html>

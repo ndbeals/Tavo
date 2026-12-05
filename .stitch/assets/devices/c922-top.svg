@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-20.5 -20.5 1315 840">
+<g fill="none" stroke="currentColor" stroke-width="6" stroke-linejoin="round" stroke-linecap="round">
+  <path id="outline" d="M 861,799.5 L 418,799.5 L 388,794.5 L 371,784.5 L 357.5,769 L 346.5,749 L 337.5,720 L 327,538.5 L 259,537.5 L 204,528.5 L 58,524.5 L 30,519.5 L 23.5,506 L 24.5,495 L 19.5,489 L 8.5,421 L -0.5,300 L 5.5,159 L 18.5,66 L 28.5,24 L 49,15.5 L 219,8.5 L 265,-0.5 L 545,-0.5 L 1002,1.5 L 1061,12.5 L 1201,19.5 L 1244,26.5 L 1251.5,42 L 1249.5,49 L 1253.5,53 L 1261.5,98 L 1274.5,232 L 1274.5,309 L 1268.5,401 L 1256.5,488 L 1248.5,505 L 1247.5,522 L 1243,527.5 L 1232,530.5 L 1075,533.5 L 1012,541.5 L 949,541.5 L 941.5,700 L 932.5,743 L 918.5,770 L 902,788.5 L 887,795.5 L 861,799.5 Z"/>
+  <path id="body" d="M290 14 L995 14 Q1040 263 995 512 L290 512 Q245 263 290 14 Z"/>
+  <path id="grille-left" d="M228 35 L228 495"/>
+  <path id="grille-left-top" d="M38 34 L228 36"/>
+  <path id="grille-left-bottom" d="M30 497 L228 502"/>
+  <path id="grille-right" d="M1050 35 L1050 495"/>
+  <path id="grille-right-top" d="M1050 36 L1240 42"/>
+  <path id="grille-right-bottom" d="M1050 502 L1240 522"/>
+  <path id="lens-outer-ring" d="M637 59 Q776 77 789 268 Q776 459 637 477 Q498 459 485 268 Q498 77 637 59 Z"/>
+  <path id="lens-housing" d="M637 150 Q717 160 725 270 Q717 380 637 390 Q557 380 549 270 Q557 160 637 150 Z"/>
+  <path id="lens-barrel" d="M636 205 Q691 210 696 265 Q691 320 636 325 Q581 320 576 265 Q581 210 636 205 Z"/>
+  <path id="lens-glass" d="M636 228 Q668 230 670 264 Q668 300 636 302 Q604 300 602 264 Q604 230 636 228 Z"/>
+  <path id="lens-hex-bezel" d="M585 200 L690 200 L705 270 L690 340 L585 340 L570 270 Z"/>
+  <path id="mount-clip" d="M335 537 L945 537 L938 690 Q936 777 861 796 L419 796 Q344 777 342 690 L335 537 Z"/>
+</g>
+</svg>

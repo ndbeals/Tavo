@@ -1,0 +1,21 @@
+{
+ "model": "g430",
+ "note": "Coordinates are in each SVG's own space.",
+ "views": {
+  "top": {
+   "svg": "g430-top.svg",
+   "buttons": {},
+   "zones": [
+    {
+     "id": "ZONE_PRIMARY",
+     "renderings": [
+      {
+       "type": "path",
+       "d": "M 40 900 L 120 855 L 200 840 L 300 882 L 380 944 L 455 1000 L 455 1470 L 380 1478 L 300 1450 L 200 1410 L 120 1348 Z"
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>tavo — G502 LIGHTSPEED</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "midnight-ink": "#1a1b26",
+            "on-tertiary-fixed-variant": "#5a4300",
+            "primary-container": "#7aa2f7",
+            "surface-container-low": "#1a1b21",
+            "surface-container-lowest": "#0c0e13",
+            "secondary-container": "#43485d",
+            "surface-container": "#1e1f25",
+            "outline-variant": "#434751",
+            "on-secondary-fixed": "#161b2e",
+            "tertiary-fixed-dim": "#f1c040",
+            "surface-container-highest": "#33353a",
+            "tertiary": "#f1c040",
+            "on-secondary": "#2b3044",
+            "surface": "#111318",
+            "background": "#111318",
+            "on-primary": "#002e6b",
+            "primary-fixed": "#d8e2ff",
+            "on-tertiary-container": "#4a3700",
+            "outline": "#8d909d",
+            "scroll-thumb": "#414868",
+            "secondary": "#c1c5df",
+            "on-surface": "#e2e2e9",
+            "surface-variant": "#33353a",
+            "secondary-fixed": "#dde1fc",
+            "surface-container-high": "#282a2f",
+            "surface-dim": "#111318",
+            "primary-fixed-dim": "#aec6ff",
+            "twilight-edge": "#3d4462",
+            "on-tertiary": "#3f2e00",
+            "surface-tint": "#aec6ff",
+            "amber-lantern": "#e0af68",
+            "inverse-primary": "#305cac",
+            "error": "#ffb4ab",
+            "inverse-surface": "#e2e2e9",
+            "tertiary-fixed": "#ffdf98",
+            "on-primary-container": "#00367d",
+            "on-secondary-fixed-variant": "#41465b",
+            "on-primary-fixed-variant": "#0c4393",
+            "moonlit-lavender": "#c0caf5",
+            "error-container": "#93000a",
+            "storm-slate": "#292e42",
+            "faded-comet": "#565f89",
+            "surface-bright": "#37393f",
+            "on-error-container": "#ffdad6",
+            "secondary-fixed-dim": "#c1c5df",
+            "tertiary-container": "#ca9d1c",
+            "on-secondary-container": "#b3b7d1",
+            "lifted-slate": "#2d3349",
+            "glacier-cyan": "#7dcfff",
+            "on-primary-fixed": "#001a43",
+            "on-tertiary-fixed": "#251a00",
+            "deeper-night": "#161720",
+            "neon-rose": "#f7768e",
+            "spring-leaf": "#9ece6a",
+            "periwinkle-signal": "#7aa2f7",
+            "inverse-on-surface": "#2f3036",
+            "on-error": "#690005",
+            "primary": "#aec6ff",
+            "dusk-highlight": "#2C3045",
+            "on-background": "#e2e2e9",
+            "on-surface-variant": "#c3c6d3"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-md": "16px",
+            "space-xl": "24px",
+            "space-sm": "8px",
+            "space-lg": "20px",
+            "margin": "1rem",
+            "space-xs": "4px",
+            "gutter": "1rem"
+          },
+          "fontFamily": {
+            "numeric-display": ["JetBrains Mono"],
+            "button": ["Inter"],
+            "numeric-data": ["JetBrains Mono"],
+            "body": ["Inter"],
+            "headline-sm": ["Inter"],
+            "section-label": ["Inter"]
+          },
+          "fontSize": {
+            "numeric-display": ["20px", { "lineHeight": "24px", "fontWeight": "500" }],
+            "button": ["13px", { "lineHeight": "18px", "fontWeight": "500" }],
+            "numeric-data": ["12px", { "lineHeight": "16px", "fontWeight": "400" }],
+            "body": ["13px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "headline-sm": ["15px", { "lineHeight": "20px", "fontWeight": "600" }],
+            "section-label": ["11px", { "lineHeight": "14px", "letterSpacing": "0.05em", "fontWeight": "600" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+      user-select: none;
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #161720;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #414868;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #565f89;
+    }
+  </style>
+</head>
+<body class="bg-surface-container-lowest text-moonlit-lavender font-body text-body min-h-screen flex items-center justify-center p-space-md antialiased selection:bg-periwinkle-signal/30 selection:text-moonlit-lavender">
+<!-- Native Windows Desktop App Window (1280 x 760) -->
+<div class="w-[1280px] h-[760px] bg-midnight-ink border border-storm-slate flex flex-col overflow-hidden rounded-lg">
+<!-- 1. TopNavBar (Custom Title Bar, 34px) -->
+<header class="bg-deeper-night dark:bg-deeper-night h-[34px] border-b border-storm-slate dark:border-storm-slate flex justify-between items-center w-full px-space-md shrink-0 select-none">
+<div class="flex items-center">
+<span class="text-headline-sm font-headline-sm text-moonlit-lavender dark:text-moonlit-lavender tracking-tight">tavo</span>
+</div>
+<div class="flex items-center -mr-2">
+<button aria-label="Minimize" class="w-[34px] h-[34px] flex items-center justify-center text-on-surface-variant dark:text-on-surface-variant hover:bg-dusk-highlight dark:hover:bg-dusk-highlight hover:text-moonlit-lavender dark:hover:text-moonlit-lavender transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[16px]" data-icon="minimize">minimize</span>
+</button>
+<button aria-label="Maximize" class="w-[34px] h-[34px] flex items-center justify-center text-on-surface-variant dark:text-on-surface-variant hover:bg-dusk-highlight dark:hover:bg-dusk-highlight hover:text-moonlit-lavender dark:hover:text-moonlit-lavender transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[14px]" data-icon="crop_square">crop_square</span>
+</button>
+<button aria-label="Close" class="w-[34px] h-[34px] flex items-center justify-center text-on-surface-variant dark:text-on-surface-variant hover:bg-neon-rose/20 hover:text-neon-rose transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[16px]" data-icon="close">close</span>
+</button>
+</div>
+</header>
+<!-- Main App Shell -->
+<div class="flex-1 flex overflow-hidden">
+<!-- 2. SideNavBar (200px, left) -->
+<aside class="w-[200px] shrink-0 bg-[#161720] border-r border-[#292e42] flex flex-col" style="font-family:Inter,system-ui,sans-serif">
+<div class="px-[12px] pt-[12px] pb-[10px] border-b border-[#292e42]">
+<div class="text-[15px] font-semibold text-[#c0caf5] leading-[20px]">G502 LIGHTSPEED</div>
+<div class="flex items-center gap-[6px] mt-[2px] text-[13px]"><span class="material-symbols-outlined text-[15px] text-[#9ece6a]">battery_5_bar</span><span class="text-[#9ece6a]" style="font-family:'JetBrains Mono',monospace;font-size:12px">78%</span><span class="text-[#565f89]">· Connected</span></div>
+</div>
+<div class="px-[12px] pt-[10px] pb-[10px] border-b border-[#292e42]">
+<div class="text-[11px] font-semibold tracking-[0.06em] uppercase text-[#565f89] mb-[6px]">Profile</div>
+<button type="button" class="w-full h-[28px] px-[8px] rounded-[6px] bg-[#1a1b26] border border-[#292e42] flex items-center gap-[6px] text-[13px] text-[#c0caf5] hover:border-[#3d4462]"><span class="w-[6px] h-[6px] rounded-full bg-[#9ece6a]"></span><span class="flex-1 text-left">Shooter</span><span class="material-symbols-outlined text-[16px] text-[#565f89]">expand_more</span></button>
+<div class="mt-[4px] text-[12px] text-[#565f89]">inherits from Games</div>
+</div>
+<nav class="flex flex-col gap-[2px] p-[8px]">
+<button type="button" class="h-[30px] px-[10px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#a9b1d6] hover:bg-[#2C3045] hover:text-[#c0caf5]"><span class="material-symbols-outlined text-[17px] text-[#565f89]">mouse</span>Buttons</button>
+<button type="button" class="h-[30px] px-[10px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#a9b1d6] hover:bg-[#2C3045] hover:text-[#c0caf5]"><span class="material-symbols-outlined text-[17px] text-[#565f89]">speed</span>DPI &amp; Report rate</button>
+<button type="button" class="h-[30px] px-[10px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#a9b1d6] hover:bg-[#2C3045] hover:text-[#c0caf5]"><span class="material-symbols-outlined text-[17px] text-[#565f89]">light_mode</span>Lighting</button>
+<button type="button" class="h-[30px] px-[8px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#7aa2f7] bg-[#2C3045] border-l-2 border-[#7aa2f7]"><span class="material-symbols-outlined text-[17px]">keyboard</span>Macros</button>
+<button type="button" class="h-[30px] px-[10px] rounded-[4px] flex items-center gap-[8px] text-[13px] text-[#a9b1d6] hover:bg-[#2C3045] hover:text-[#c0caf5]"><span class="material-symbols-outlined text-[17px] text-[#565f89]">layers</span>Profiles</button>
+</nav>
+</aside>
+<!-- Main Content Area -->
+<main class="flex-1 flex flex-col bg-midnight-ink overflow-hidden">
+<!-- 3. Page Header -->
+<div class="px-space-md py-3 border-b border-storm-slate flex items-center justify-between shrink-0">
+<div>
+<h1 class="text-headline-sm font-headline-sm text-moonlit-lavender">Macros</h1>
+<p class="text-body font-body text-faded-comet mt-0.5">Shared by all profiles</p>
+</div>
+<button class="h-[28px] px-space-md rounded-[6px] bg-periwinkle-signal text-on-primary text-button font-button hover:bg-primary transition-colors duration-150 flex items-center" type="button">
+            + New macro
+          </button>
+</div>
+<!-- Split Pane: Macro List (260px) + Macro Editor -->
+<div class="flex-1 flex overflow-hidden">
+<!-- 4. Macro List (260px, hairline divider on right) -->
+<section aria-label="Macro list" class="w-[260px] border-r border-storm-slate flex flex-col bg-midnight-ink shrink-0 overflow-y-auto">
+<div class="flex flex-col py-space-xs" id="macro-list">
+<!-- Selected Row: Reload burst -->
+<button class="macro-item w-full text-left px-space-md py-1.5 flex flex-col justify-center bg-dusk-highlight border-l-2 border-periwinkle-signal transition-colors duration-150" data-macro="Reload burst" type="button">
+<div class="flex items-center justify-between w-full gap-2">
+<span class="text-body font-body text-periwinkle-signal truncate">Reload burst</span>
+<span class="text-section-label font-section-label text-periwinkle-signal/90 bg-periwinkle-signal/15 px-1.5 py-0.5 rounded-DEFAULT shrink-0">Repeat while held</span>
+</div>
+<span class="text-numeric-data font-numeric-data text-faded-comet mt-0.5">G9 in Shooter</span>
+</button>
+<!-- Row: Craft stack -->
+<button class="macro-item w-full text-left px-space-md h-[32px] flex items-center justify-between gap-2 hover:bg-dusk-highlight transition-colors duration-150" data-macro="Craft stack" type="button">
+<span class="text-body font-body text-moonlit-lavender truncate">Craft stack</span>
+<span class="text-section-label font-section-label text-faded-comet bg-storm-slate/60 px-1.5 py-0.5 rounded-DEFAULT shrink-0">Sequence</span>
+</button>
+<!-- Row: Hold sprint -->
+<button class="macro-item w-full text-left px-space-md h-[32px] flex items-center justify-between gap-2 hover:bg-dusk-highlight transition-colors duration-150" data-macro="Hold sprint" type="button">
+<span class="text-body font-body text-moonlit-lavender truncate">Hold sprint</span>
+<span class="text-section-label font-section-label text-faded-comet bg-storm-slate/60 px-1.5 py-0.5 rounded-DEFAULT shrink-0">Toggle</span>
+</button>
+<!-- Row: Ping spam -->
+<button class="macro-item w-full text-left px-space-md h-[32px] flex items-center justify-between gap-2 hover:bg-dusk-highlight transition-colors duration-150" data-macro="Ping spam" type="button">
+<span class="text-body font-body text-moonlit-lavender truncate">Ping spam</span>
+<span class="text-section-label font-section-label text-faded-comet bg-storm-slate/60 px-1.5 py-0.5 rounded-DEFAULT shrink-0">Repeat until stopped</span>
+</button>
+<!-- Row: Signature -->
+<button class="macro-item w-full text-left px-space-md h-[32px] flex items-center justify-between gap-2 hover:bg-dusk-highlight transition-colors duration-150" data-macro="Signature" type="button">
+<span class="text-body font-body text-moonlit-lavender truncate">Signature</span>
+<span class="text-section-label font-section-label text-faded-comet bg-storm-slate/60 px-1.5 py-0.5 rounded-DEFAULT shrink-0">Text</span>
+</button>
+</div>
+</section>
+<!-- 5. Macro Editor (rest of width) -->
+<section class="flex-1 flex flex-col p-space-md overflow-y-auto bg-midnight-ink">
+<!-- Top Row: Name input + Segmented control -->
+<div class="flex flex-wrap items-center gap-space-sm">
+<input aria-label="Macro name" class="h-[28px] w-[190px] bg-deeper-night border border-storm-slate rounded-[6px] px-space-sm text-body font-body text-moonlit-lavender focus:outline-none focus:border-periwinkle-signal transition-colors duration-150" id="macro-name-input" type="text" value="Reload burst"/>
+<!-- Segmented Control -->
+<div aria-label="Repeat mode" class="inline-flex items-center bg-deeper-night border border-storm-slate rounded-[6px] p-0.5 h-[28px]" id="repeat-segmented" role="group">
+<button class="seg-btn px-2 h-full rounded-[4px] text-section-label font-section-label text-on-surface-variant hover:text-moonlit-lavender transition-colors duration-150" type="button">No repeat</button>
+<button class="seg-btn px-2 h-full rounded-[4px] text-section-label font-section-label bg-dusk-highlight text-periwinkle-signal transition-colors duration-150" type="button">Repeat while held</button>
+<button class="seg-btn px-2 h-full rounded-[4px] text-section-label font-section-label text-on-surface-variant hover:text-moonlit-lavender transition-colors duration-150" type="button">Toggle</button>
+<button class="seg-btn px-2 h-full rounded-[4px] text-section-label font-section-label text-on-surface-variant hover:text-moonlit-lavender transition-colors duration-150" type="button">Repeat until stopped</button>
+<button class="seg-btn px-2 h-full rounded-[4px] text-section-label font-section-label text-on-surface-variant hover:text-moonlit-lavender transition-colors duration-150" type="button">Sequence</button>
+<button class="seg-btn px-2 h-full rounded-[4px] text-section-label font-section-label text-on-surface-variant hover:text-moonlit-lavender transition-colors duration-150" type="button">Text</button>
+</div>
+</div>
+<!-- Status Line -->
+<div class="flex items-center gap-space-sm mt-space-sm">
+<span class="inline-flex items-center px-2 py-0.5 rounded-DEFAULT bg-spring-leaf/15 border border-spring-leaf/30 text-spring-leaf text-section-label font-section-label">
+                Runs on the mouse
+              </span>
+<span class="text-body font-body text-faded-comet">Works without tavo running.</span>
+</div>
+<!-- Steps List -->
+<div class="mt-space-lg flex-1 flex flex-col min-h-0">
+<div class="text-section-label font-section-label text-faded-comet mb-space-xs">STEPS</div>
+<div class="border border-storm-slate rounded-[6px] bg-deeper-night overflow-hidden">
+<table class="w-full border-collapse font-numeric-data text-numeric-data">
+<tbody class="divide-y divide-storm-slate" id="steps-tbody">
+<tr class="h-[28px] hover:bg-dusk-highlight/60 transition-colors duration-150 group">
+<td class="w-[36px] pl-space-sm text-faded-comet select-none">1</td>
+<td class="px-space-sm">
+<div class="flex items-center gap-2 text-moonlit-lavender">
+<span class="material-symbols-outlined text-[14px] text-periwinkle-signal" data-icon="arrow_downward">arrow_downward</span>
+<span class="w-[84px] text-on-surface-variant">Key down</span>
+<span class="px-1.5 py-0.5 rounded-DEFAULT bg-storm-slate text-moonlit-lavender">R</span>
+</div>
+</td>
+<td class="w-[36px] pr-space-xs text-right">
+<button aria-label="Delete step 1" class="step-delete p-1 text-faded-comet hover:text-neon-rose opacity-70 group-hover:opacity-100 transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[15px]" data-icon="delete">delete</span>
+</button>
+</td>
+</tr>
+<tr class="h-[28px] hover:bg-dusk-highlight/60 transition-colors duration-150 group">
+<td class="w-[36px] pl-space-sm text-faded-comet select-none">2</td>
+<td class="px-space-sm">
+<div class="flex items-center gap-2 text-moonlit-lavender">
+<span class="material-symbols-outlined text-[14px] text-amber-lantern" data-icon="schedule">schedule</span>
+<span class="w-[84px] text-on-surface-variant">Delay</span>
+<span class="text-moonlit-lavender">40 ms</span>
+</div>
+</td>
+<td class="w-[36px] pr-space-xs text-right">
+<button aria-label="Delete step 2" class="step-delete p-1 text-faded-comet hover:text-neon-rose opacity-70 group-hover:opacity-100 transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[15px]" data-icon="delete">delete</span>
+</button>
+</td>
+</tr>
+<tr class="h-[28px] hover:bg-dusk-highlight/60 transition-colors duration-150 group">
+<td class="w-[36px] pl-space-sm text-faded-comet select-none">3</td>
+<td class="px-space-sm">
+<div class="flex items-center gap-2 text-moonlit-lavender">
+<span class="material-symbols-outlined text-[14px] text-periwinkle-signal" data-icon="arrow_upward">arrow_upward</span>
+<span class="w-[84px] text-on-surface-variant">Key up</span>
+<span class="px-1.5 py-0.5 rounded-DEFAULT bg-storm-slate text-moonlit-lavender">R</span>
+</div>
+</td>
+<td class="w-[36px] pr-space-xs text-right">
+<button aria-label="Delete step 3" class="step-delete p-1 text-faded-comet hover:text-neon-rose opacity-70 group-hover:opacity-100 transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[15px]" data-icon="delete">delete</span>
+</button>
+</td>
+</tr>
+<tr class="h-[28px] hover:bg-dusk-highlight/60 transition-colors duration-150 group">
+<td class="w-[36px] pl-space-sm text-faded-comet select-none">4</td>
+<td class="px-space-sm">
+<div class="flex items-center gap-2 text-moonlit-lavender">
+<span class="material-symbols-outlined text-[14px] text-amber-lantern" data-icon="schedule">schedule</span>
+<span class="w-[84px] text-on-surface-variant">Delay</span>
+<span class="text-moonlit-lavender">40 ms</span>
+</div>
+</td>
+<td class="w-[36px] pr-space-xs text-right">
+<button aria-label="Delete step 4" class="step-delete p-1 text-faded-comet hover:text-neon-rose opacity-70 group-hover:opacity-100 transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[15px]" data-icon="delete">delete</span>
+</button>
+</td>
+</tr>
+<tr class="h-[28px] hover:bg-dusk-highlight/60 transition-colors duration-150 group">
+<td class="w-[36px] pl-space-sm text-faded-comet select-none">5</td>
+<td class="px-space-sm">
+<div class="flex items-center gap-2 text-moonlit-lavender">
+<span class="material-symbols-outlined text-[14px] text-glacier-cyan" data-icon="mouse">mouse</span>
+<span class="w-[84px] text-on-surface-variant">Mouse down</span>
+<span class="px-1.5 py-0.5 rounded-DEFAULT bg-storm-slate text-moonlit-lavender">Left</span>
+</div>
+</td>
+<td class="w-[36px] pr-space-xs text-right">
+<button aria-label="Delete step 5" class="step-delete p-1 text-faded-comet hover:text-neon-rose opacity-70 group-hover:opacity-100 transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[15px]" data-icon="delete">delete</span>
+</button>
+</td>
+</tr>
+<tr class="h-[28px] hover:bg-dusk-highlight/60 transition-colors duration-150 group">
+<td class="w-[36px] pl-space-sm text-faded-comet select-none">6</td>
+<td class="px-space-sm">
+<div class="flex items-center gap-2 text-moonlit-lavender">
+<span class="material-symbols-outlined text-[14px] text-amber-lantern" data-icon="schedule">schedule</span>
+<span class="w-[84px] text-on-surface-variant">Delay</span>
+<span class="text-moonlit-lavender">20 ms</span>
+</div>
+</td>
+<td class="w-[36px] pr-space-xs text-right">
+<button aria-label="Delete step 6" class="step-delete p-1 text-faded-comet hover:text-neon-rose opacity-70 group-hover:opacity-100 transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[15px]" data-icon="delete">delete</span>
+</button>
+</td>
+</tr>
+<tr class="h-[28px] hover:bg-dusk-highlight/60 transition-colors duration-150 group">
+<td class="w-[36px] pl-space-sm text-faded-comet select-none">7</td>
+<td class="px-space-sm">
+<div class="flex items-center gap-2 text-moonlit-lavender">
+<span class="material-symbols-outlined text-[14px] text-glacier-cyan" data-icon="mouse">mouse</span>
+<span class="w-[84px] text-on-surface-variant">Mouse up</span>
+<span class="px-1.5 py-0.5 rounded-DEFAULT bg-storm-slate text-moonlit-lavender">Left</span>
+</div>
+</td>
+<td class="w-[36px] pr-space-xs text-right">
+<button aria-label="Delete step 7" class="step-delete p-1 text-faded-comet hover:text-neon-rose opacity-70 group-hover:opacity-100 transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[15px]" data-icon="delete">delete</span>
+</button>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<!-- Dim mono line -->
+<div class="mt-space-xs px-space-xs text-numeric-data font-numeric-data text-faded-comet">
+                repeats while the button is held
+              </div>
+<!-- Action Bar under table -->
+<div class="mt-space-sm flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<button class="h-[28px] px-space-md rounded-[6px] bg-storm-slate text-moonlit-lavender text-button font-button hover:bg-lifted-slate transition-colors duration-150 flex items-center gap-2" id="record-btn" type="button">
+<span class="w-2 h-2 rounded-full bg-neon-rose inline-block"></span>
+<span>Record</span>
+</button>
+<button class="h-[28px] px-space-sm rounded-[6px] text-on-surface-variant hover:bg-dusk-highlight hover:text-moonlit-lavender text-button font-button transition-colors duration-150 flex items-center gap-1" type="button">
+<span>+ Add step</span>
+<span class="material-symbols-outlined text-[15px]" data-icon="arrow_drop_down">arrow_drop_down</span>
+</button>
+</div>
+<select aria-label="Delay recording mode" style="padding-top:0;padding-bottom:0;line-height:26px" class="h-[28px] bg-deeper-night border border-storm-slate rounded-[6px] px-space-sm pr-7 text-body font-body text-moonlit-lavender focus:outline-none focus:border-periwinkle-signal">
+<option>Delays: as recorded</option>
+<option>Delays: fixed 20 ms</option>
+<option>Delays: none</option>
+</select>
+</div>
+</div>
+<!-- Footer Row -->
+<div class="mt-space-lg pt-space-md border-t border-storm-slate flex items-center justify-between shrink-0">
+<div class="flex items-center gap-space-sm">
+<span class="text-body font-body text-faded-comet">Used by</span>
+<button class="px-2 py-0.5 rounded-DEFAULT bg-deeper-night border border-storm-slate font-numeric-data text-numeric-data text-periwinkle-signal hover:border-periwinkle-signal transition-colors duration-150" type="button">
+                  G9 in Shooter
+                </button>
+</div>
+<button class="h-[28px] px-space-sm rounded-[6px] text-neon-rose hover:bg-neon-rose/10 text-button font-button transition-colors duration-150" type="button">
+                Delete macro
+              </button>
+</div>
+</section>
+</div>
+</main>
+</div>
+</div>
+<script>
+    // Segmented control active state
+    const segButtons = document.querySelectorAll('#repeat-segmented .seg-btn');
+    segButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        segButtons.forEach(b => {
+          b.classList.remove('bg-dusk-highlight', 'text-periwinkle-signal');
+          b.classList.add('text-on-surface-variant');
+        });
+        btn.classList.remove('text-on-surface-variant');
+        btn.classList.add('bg-dusk-highlight', 'text-periwinkle-signal');
+      });
+    });
+
+    // Macro list selection
+    const macroItems = document.querySelectorAll('#macro-list .macro-item');
+    const nameInput = document.getElementById('macro-name-input');
+    macroItems.forEach(item => {
+      item.addEventListener('click', () => {
+        macroItems.forEach(i => {
+          i.classList.remove('bg-dusk-highlight', 'border-l-2', 'border-periwinkle-signal');
+        });
+        item.classList.add('bg-dusk-highlight', 'border-l-2', 'border-periwinkle-signal');
+        const macroName = item.getAttribute('data-macro');
+        if (macroName && nameInput) {
+          nameInput.value = macroName;
+        }
+      });
+    });
+
+    // Step delete
+    document.querySelectorAll('.step-delete').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const row = btn.closest('tr');
+        if (row) row.remove();
+      });
+    });
+  </script>
+</body></html>

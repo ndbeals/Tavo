@@ -1,0 +1,16 @@
+{
+ "model": "g535",
+ "note": "Coordinates are in each SVG's own space.",
+ "views": {
+  "top": {
+   "svg": "g535-top.svg",
+   "buttons": {
+    "g535_g1_m1": {
+     "x": 2300,
+     "y": 2450
+    }
+   },
+   "zones": []
+  }
+ }
+}
