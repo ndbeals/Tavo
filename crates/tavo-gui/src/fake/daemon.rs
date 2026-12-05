@@ -124,7 +124,7 @@ impl FakeDaemon {
                 self.profiles_update(),
                 Update::Config(self.config.clone()),
                 Update::History(self.history),
-                Update::Autostart(self.autostart),
+                Update::Autostart(Some(self.autostart)),
             ]
             .map(Inbound::Update),
         );
@@ -169,7 +169,7 @@ impl FakeDaemon {
             }),
             Request::SetAutostart(on) => {
                 self.autostart = on;
-                out.push(Inbound::Update(Update::Autostart(on)));
+                out.push(Inbound::Update(Update::Autostart(Some(on))));
                 Ok(Reply::Done)
             }
             Request::ShutdownDaemon => {

@@ -44,6 +44,11 @@ struct Autostart {
     exists: fn() -> bool,
 }
 
+/// The task runs the default instance's daemon, so only that instance's window may change it.
+fn autostart_for(instance: &Instance, autostart: Autostart) -> Option<Autostart> {
+    instance.is_default().then_some(autostart)
+}
+
 /// How the loop reaches a daemon.
 trait Connector {
     type Daemon: Daemon;
@@ -95,7 +100,8 @@ pub fn connect(instance: Instance, cx: &mut gpui_kit::App) -> Connection {
             Ok(runtime) => {
                 let pipe = Pipe { instance };
                 let config_dir = Some(config_dir);
-                runtime.block_on(run(pipe, WINDOWS, requests, out, config_dir));
+                let autostart = autostart_for(&pipe.instance, WINDOWS);
+                runtime.block_on(run(pipe, autostart, requests, out, config_dir));
             }
             // Dropping the channels reads as a stopped daemon.
             Err(error) => tracing::error!(%error, "could not start the connection's runtime"),
@@ -147,7 +153,7 @@ enum End {
 
 async fn run<C: Connector>(
     mut connector: C,
-    autostart: Autostart,
+    autostart: Option<Autostart>,
     mut requests: UnboundedReceiver<Envelope>,
     out: UnboundedSender<Inbound>,
     mut config_dir: ConfigDir,
@@ -232,7 +238,7 @@ fn lost(out: &UnboundedSender<Inbound>) {
 
 async fn serve(
     mut daemon: impl Daemon,
-    autostart: Autostart,
+    autostart: Option<Autostart>,
     requests: &mut UnboundedReceiver<Envelope>,
     out: &UnboundedSender<Inbound>,
     config_dir: &mut ConfigDir,
@@ -244,9 +250,14 @@ async fn serve(
         lost(out);
         return End::Lost;
     }
-    // Reads the task list, off this thread; it changes nothing.
-    if let Ok(on) = tokio::task::spawn_blocking(autostart.exists).await {
-        update(out, Update::Autostart(on));
+    match autostart {
+        // Reads the task list, off this thread; it changes nothing.
+        Some(autostart) => {
+            if let Ok(on) = tokio::task::spawn_blocking(autostart.exists).await {
+                update(out, Update::Autostart(Some(on)));
+            }
+        }
+        None => update(out, Update::Autostart(None)),
     }
     if let Some(dir) = mirror.config_dir.take()
         && let Some(heard) = config_dir.take()
@@ -278,7 +289,10 @@ async fn serve(
                     return End::Closed;
                 };
                 if let Request::SetAutostart(on) = request {
-                    set_start_with_windows(autostart, on, id, out.clone());
+                    match autostart {
+                        Some(autostart) => set_start_with_windows(autostart, on, id, out.clone()),
+                        None => reply(out, id, Err(not_default())),
+                    }
                     continue;
                 }
                 let result = mirror.handle(&daemon, request, out).await;
@@ -301,12 +315,19 @@ async fn serve(
     }
 }
 
+fn not_default() -> RequestError {
+    RequestError {
+        message: "Only the default instance starts with Windows".into(),
+        code: Some(ErrorCode::NotAvailable.code()),
+    }
+}
+
 /// On a thread of its own: it waits for the user at the UAC prompt, and events keep coming.
 fn set_start_with_windows(autostart: Autostart, on: bool, id: u64, out: UnboundedSender<Inbound>) {
     std::thread::spawn(move || {
         let result = (autostart.set)(on);
         // Whatever happened, the switch shows what the system holds now.
-        update(&out, Update::Autostart((autostart.exists)()));
+        update(&out, Update::Autostart(Some((autostart.exists)())));
         let result = result.map(|()| Reply::Done).map_err(|error| {
             tracing::warn!(%error, "could not change autostart");
             RequestError {

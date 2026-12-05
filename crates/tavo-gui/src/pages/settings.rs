@@ -601,8 +601,9 @@ impl SettingsPage {
         let config = session.state().config.as_ref();
         let themes = config.map(|c| PathBuf::from(&c.config_dir).join("themes"));
         // The system's state, not a setting: it moves only when the daemon reports it.
-        let start = Switch::new("autostart", autostart)
+        let start = Switch::new("autostart", autostart == Some(true))
             .name("Start with Windows")
+            .disabled(autostart.is_none())
             .on_change(cx.listener(|this, &on: &bool, _, cx| {
                 this.send(Request::SetAutostart(on), cx).detach();
             }));
@@ -654,7 +655,10 @@ impl SettingsPage {
             .on_click(cx.listener(|this, _, window, cx| this.quit_daemon(window, cx)));
         vec![
             SettingRow::new("Start with Windows")
-                .hint("Asks for administrator permission once")
+                .hint(match autostart {
+                    Some(_) => "Asks for administrator permission once",
+                    None => "Only the default instance starts with Windows",
+                })
                 .control(start)
                 .control(shield)
                 .into_any_element(),
@@ -1264,7 +1268,7 @@ mod tests {
         page.click("autostart", cx);
         assert_eq!(page.sent(), [Request::SetAutostart(false)]);
         assert!(page.checked("autostart", cx), "moved on the click");
-        page.report(Update::Autostart(false), cx);
+        page.report(Update::Autostart(Some(false)), cx);
         assert!(!page.checked("autostart", cx));
     }
 
