@@ -353,23 +353,39 @@ async fn spy(client: &Client, id: DeviceId, seconds: u64) -> Result<()> {
     Ok(())
 }
 
+async fn start(instance: &Instance) -> Result<()> {
+    let client = connect_or_start(instance, &StartOptions::default()).await?;
+    let i = rpc(client.daemon_info().await)?;
+    println!("tavod running (pid {})", i.pid);
+    if !i.elevated {
+        print!("{}", render::NOT_ADMIN_HINT);
+    }
+    Ok(())
+}
+
+fn print_stopped(outcome: StopOutcome) {
+    match outcome {
+        StopOutcome::StoppedTrayOpen => {
+            println!("tavod stopped; the tray icon hasn't closed yet")
+        }
+        _ => println!("tavod stopped"),
+    }
+}
+
 async fn daemon(instance: &Instance, cmd: DaemonCommand) -> Result<()> {
     match cmd {
-        DaemonCommand::Start => {
-            let client = connect_or_start(instance, &StartOptions::default()).await?;
-            let i = rpc(client.daemon_info().await)?;
-            println!("tavod running (pid {})", i.pid);
-            if !i.elevated {
-                print!("{}", render::NOT_ADMIN_HINT);
-            }
-        }
+        DaemonCommand::Start => start(instance).await?,
         DaemonCommand::Stop => match stop_daemon(instance).await? {
-            StopOutcome::Stopped => println!("tavod stopped"),
-            StopOutcome::StoppedTrayOpen => {
-                println!("tavod stopped; the tray icon hasn't closed yet")
-            }
             StopOutcome::NotRunning => println!("tavod is not running"),
+            stopped => print_stopped(stopped),
         },
+        DaemonCommand::Restart => {
+            let stopped = stop_daemon(instance).await?;
+            if stopped != StopOutcome::NotRunning {
+                print_stopped(stopped);
+            }
+            start(instance).await?;
+        }
         DaemonCommand::Autostart(a) => {
             let enabled = match a.state.as_str() {
                 "on" => true,
