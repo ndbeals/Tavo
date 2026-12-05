@@ -1,12 +1,15 @@
 //! What the session and its connection (the fake daemon, later IPC) say to each other, and the
 //! types IPC lacks: they live here until their daemon task moves them.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::SystemTime;
 
-use tavo_core::config::{ActiveProfile, AppSettings, Edit, ProfileId};
+use tavo_core::config::{
+    ActiveProfile, AppSettings, ButtonAction, Edit, MacroDef, ProfileId, Sourced,
+};
 use tavo_core::{Battery, DeviceId, DeviceInfo};
-use tavo_ipc::{ConfigStatus, HistoryStatus, ProfileSummary};
+use tavo_ipc::{ConfigStatus, HistoryStatus, ProfileReply, ProfileSummary, SaveReply};
 
 /// A request on its way out; its reply carries the same id.
 #[derive(Debug, Clone, PartialEq)]
@@ -60,6 +63,126 @@ pub enum Request {
     Redo,
     Rescan,
     StartDaemon,
+    Change(Change),
+    /// Writes the profile to its on-board slot: flash, so only after a confirm.
+    SaveToMouse(ProfileId),
+    SetAutostart(bool),
+    ShutdownDaemon,
+}
+
+/// A change to the config, each one undo step. These become core `Edit` variants in D1.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Change {
+    /// A `None` inside a setting inherits it again.
+    SetMouse {
+        profile: ProfileId,
+        mouse: String,
+        settings: Vec<MouseSetting>,
+    },
+    SetMacro {
+        profile: ProfileId,
+        name: String,
+        def: Option<MacroDef>,
+    },
+    RenameMacro {
+        profile: ProfileId,
+        from: String,
+        to: String,
+    },
+    RenameProfile {
+        profile: ProfileId,
+        name: String,
+    },
+    SetParent {
+        profile: ProfileId,
+        parent: ProfileId,
+    },
+    DeleteProfile {
+        profile: ProfileId,
+    },
+    SetAutoSwitch {
+        profile: ProfileId,
+        enabled: bool,
+    },
+    /// Like `Edit::Pin`; `None` unlocks.
+    SetLightingLock {
+        profile: Option<ProfileId>,
+    },
+    SetOnboardSlot {
+        profile: ProfileId,
+        slot: Option<u8>,
+    },
+    LinkApp {
+        profile: ProfileId,
+        app: String,
+        when: LinkWhen,
+    },
+    SetLinkWhen {
+        profile: ProfileId,
+        app: String,
+        when: LinkWhen,
+    },
+    MoveMacro {
+        name: String,
+        from: ProfileId,
+        to: ProfileId,
+    },
+    CreateProfiles {
+        profiles: Vec<NewProfile>,
+    },
+    SetSettings(Box<Settings>),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum MouseSetting {
+    LightingOff(Option<bool>),
+    DpiStage {
+        stage: u8,
+        dpi: Option<u16>,
+    },
+    DefaultStage(Option<u8>),
+    Shift(Option<u16>),
+    ReportRate(Option<u16>),
+    Lighting {
+        zone: String,
+        lighting: Option<ZoneLighting>,
+    },
+    Button {
+        button: u8,
+        gshift: bool,
+        action: Option<ButtonAction>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct NewProfile {
+    pub id: ProfileId,
+    pub name: String,
+    pub parent: ProfileId,
+    pub apps: Vec<String>,
+}
+
+/// When an app link switches to its profile.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinkWhen {
+    Focus,
+    Running,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ZoneLighting {
+    pub effect: Effect,
+    pub rgb: [u8; 3],
+    pub period_ms: u16,
+    pub brightness: u8,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Effect {
+    Off,
+    Fixed,
+    Cycle,
+    Breathing,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -67,6 +190,7 @@ pub enum Reply {
     Done,
     /// The description of the step undone or redone; `None` when there was none.
     Stepped(Option<String>),
+    Saved(SaveReply),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -124,6 +248,32 @@ pub struct Profiles {
     /// The app behind the active profile.
     pub active_app: Option<String>,
     pub settings: Settings,
+    /// Every profile's settings, by id.
+    pub details: BTreeMap<ProfileId, ProfileDetail>,
+}
+
+/// One profile in full.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProfileDetail {
+    /// As `profile.get` gives it: resolved, routes, on-board state.
+    pub reply: ProfileReply,
+    /// By zone key. Resolved without the app-wide lock: pages edit the profile's own.
+    pub lighting: BTreeMap<String, Sourced<ZoneLighting>>,
+    /// "Disable lighting in this profile".
+    pub lighting_off: Option<Sourced<bool>>,
+    /// The "while running" links; the "in focus" ones are the summary's `apps`.
+    pub running_apps: Vec<String>,
+    /// When its on-board slot was last saved.
+    pub saved_at: Option<SystemTime>,
+}
+
+/// One config backup. The requests that list and restore them come with Settings.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Backup {
+    pub name: String,
+    pub taken: SystemTime,
+    pub settings: bool,
+    pub profiles: u32,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]

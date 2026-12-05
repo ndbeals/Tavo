@@ -1,29 +1,68 @@
 //! What the fake daemon holds, and how it answers requests.
 
 use std::collections::BTreeMap;
+use std::time::SystemTime;
 
 use tavo_core::config::{
-    ActiveProfile, ActiveReason, Edit, Profile, ProfileId, default_profile, model_key,
-    onboard_slot, resolve,
+    ActiveProfile, ActiveReason, ButtonAction, Profile, ProfileId, Resolved, Route, Sourced,
+    model_key, onboard_slot, resolve,
 };
 use tavo_ipc::{
-    ConfigStatus, ErrorCode, HistoryStatus, OnboardState, OnboardStatus, ProfileSummary,
+    ConfigStatus, ErrorCode, HistoryStatus, OnboardState, OnboardStatus, ProfileReply,
+    ProfileSummary, SaveReply,
 };
 
 use super::seed;
 use crate::protocol::{
-    DeviceKind, DeviceState, DpiOnSwitch, GhubState, Inbound, LinkStatus, Profiles, Reply, Request,
-    RequestError, Settings, Update,
+    Backup, DeviceKind, DeviceState, DpiOnSwitch, GhubState, Inbound, LinkStatus, ProfileDetail,
+    Profiles, Reply, Request, RequestError, Settings, Update, ZoneLighting,
 };
+
+/// A profile's settings core's `Profile` has no field for yet.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Extra {
+    // shortcut: by zone only, as `ProfileDetail` has no mouse key; one mouse until D5.
+    pub lighting: BTreeMap<String, ZoneLighting>,
+    pub lighting_off: Option<bool>,
+    /// The "while running" links.
+    pub running_apps: Vec<String>,
+}
+
+/// The config as one undo step keeps it.
+pub(super) type Snapshot = (
+    BTreeMap<ProfileId, Profile>,
+    BTreeMap<ProfileId, Extra>,
+    Settings,
+);
+
+/// What a profile would put on the mouse.
+type Content = (
+    Resolved,
+    BTreeMap<String, Sourced<ZoneLighting>>,
+    Option<Sourced<bool>>,
+);
+
+/// A profile's last save to the mouse.
+struct Written {
+    at: Option<SystemTime>,
+    content: Content,
+}
 
 /// A screen's setup changes these before the window connects.
 pub struct FakeDaemon {
     pub devices: Vec<DeviceState>,
     pub ghub: GhubState,
     pub profiles: BTreeMap<ProfileId, Profile>,
+    pub overlay: BTreeMap<ProfileId, Extra>,
     pub settings: Settings,
     pub config: ConfigStatus,
+    /// What undo and redo can do, as reported; a screen may light them with nothing behind.
     pub history: HistoryStatus,
+    pub(super) undo: Vec<(String, Snapshot)>,
+    pub(super) redo: Vec<(String, Snapshot)>,
+    written: BTreeMap<ProfileId, Written>,
+    #[allow(dead_code)] // until the backups list, Task 16
+    pub backups: Vec<Backup>,
     pub autostart: bool,
     /// The app in front.
     pub focused: Option<String>,
@@ -33,21 +72,30 @@ pub struct FakeDaemon {
 
 impl FakeDaemon {
     pub fn seeded() -> FakeDaemon {
-        FakeDaemon {
+        let mut daemon = FakeDaemon {
             devices: seed::devices(),
             ghub: GhubState::NotRunning,
             profiles: seed::profiles(),
-            settings: Settings::default(),
+            overlay: seed::overlay(),
+            settings: seed::settings(),
             config: ConfigStatus {
                 config_dir: r"D:\Example\tavo\config".into(),
                 problems: Vec::new(),
                 files: Vec::new(),
             },
             history: HistoryStatus::default(),
+            undo: Vec::new(),
+            redo: Vec::new(),
+            written: BTreeMap::new(),
+            backups: seed::backups(),
             autostart: true,
             focused: Some(seed::APP.into()),
             manual: None,
-        }
+        };
+        // Racing has a slot and no entry here: out of date.
+        daemon.save(&ProfileId::default_id(), None);
+        daemon.save(&seed::id("shooter"), Some(seed::ago(3 * 24 * 60)));
+        daemon
     }
 
     /// Everything a client learns on connecting.
@@ -78,12 +126,38 @@ impl FakeDaemon {
                 out.push(Inbound::Update(self.profiles_update()));
                 Reply::Done
             }),
-            Request::Edit(edit) => self.edit(edit).map(|()| {
-                out.push(Inbound::Update(self.profiles_update()));
+            Request::Edit(edit) => self.commit(|d| d.edit(edit)).map(|()| {
+                self.push_config(&mut out);
                 Reply::Done
             }),
-            // No history yet.
-            Request::Undo | Request::Redo => Ok(Reply::Stepped(None)),
+            Request::Change(change) => self.commit(|d| d.change(change)).map(|()| {
+                self.push_config(&mut out);
+                Reply::Done
+            }),
+            Request::Undo | Request::Redo => {
+                let step = self.step(request == Request::Redo);
+                step.map(|label| {
+                    if label.is_some() {
+                        self.push_config(&mut out);
+                    }
+                    Reply::Stepped(label)
+                })
+            }
+            Request::SaveToMouse(id) => self.save_to_mouse(&id).map(|reply| {
+                out.push(Inbound::Update(self.profiles_update()));
+                Reply::Saved(reply)
+            }),
+            Request::SetAutostart(on) => {
+                self.autostart = on;
+                out.push(Inbound::Update(Update::Autostart(on)));
+                Ok(Reply::Done)
+            }
+            Request::ShutdownDaemon => {
+                out.push(Inbound::Link(LinkStatus::Stopped {
+                    reason: "The tavo daemon was stopped".into(),
+                }));
+                Ok(Reply::Done)
+            }
             Request::Rescan => {
                 out.push(Inbound::Update(Update::Devices(self.devices.clone())));
                 Ok(Reply::Done)
@@ -101,7 +175,7 @@ impl FakeDaemon {
         out
     }
 
-    fn known(&self, id: &ProfileId) -> Result<(), RequestError> {
+    pub(super) fn known(&self, id: &ProfileId) -> Result<(), RequestError> {
         if self.profiles.contains_key(id) {
             Ok(())
         } else {
@@ -109,43 +183,96 @@ impl FakeDaemon {
         }
     }
 
-    fn edit(&mut self, edit: Edit) -> Result<(), RequestError> {
-        match edit {
-            Edit::Pin { profile } => {
-                if let Some(id) = &profile {
-                    self.known(id)?;
-                }
-                self.settings.app.pinned = profile;
+    fn push_config(&self, out: &mut Vec<Inbound>) {
+        out.push(Inbound::Update(self.profiles_update()));
+        out.push(Inbound::Update(Update::History(self.history)));
+    }
+
+    fn save(&mut self, id: &ProfileId, at: Option<SystemTime>) {
+        let content = self.content(id);
+        self.written.insert(id.clone(), Written { at, content });
+    }
+
+    /// Writes no flash: it only remembers what a save would have written.
+    fn save_to_mouse(&mut self, id: &ProfileId) -> Result<SaveReply, RequestError> {
+        self.known(id)?;
+        if self.ghub != GhubState::NotRunning {
+            return Err(refused("G HUB is running".into()));
+        }
+        let Some(status) = self.onboard(id) else {
+            return Err(refused(format!("{id} has no on-board slot")));
+        };
+        self.save(id, Some(SystemTime::now()));
+        let sector = u16::from(status.slot);
+        Ok(SaveReply {
+            sectors: vec![sector],
+            backups: vec![format!(r"D:\Example\tavo\backup-sector{sector}.hex")],
+            warnings: Vec::new(),
+        })
+    }
+
+    /// Resolved over the parent chain, without the lighting lock.
+    fn content(&self, id: &ProfileId) -> Content {
+        let resolved = resolve(&self.profiles, id, None);
+        let (mut lighting, mut off) = (BTreeMap::new(), None);
+        for from in resolved.chain.iter().rev() {
+            let Some(extra) = self.overlay.get(from) else {
+                continue;
+            };
+            for (zone, &value) in &extra.lighting {
+                let from = from.clone();
+                lighting.insert(zone.clone(), Sourced { value, from });
             }
-            Edit::LinkApp { profile, app } => {
-                self.known(&profile)?;
-                let apps = &mut self.profiles.get_mut(&profile).expect("known").apps;
-                if !apps.contains(&app) {
-                    apps.push(app);
-                }
-            }
-            // Every list of links the profile has loses it; today that is `apps`.
-            Edit::UnlinkApp { profile, app } => {
-                self.known(&profile)?;
-                let apps = &mut self.profiles.get_mut(&profile).expect("known").apps;
-                apps.retain(|a| *a != app);
-            }
-            Edit::CreateProfile { id, name, parent } => {
-                if self.profiles.contains_key(&id) {
-                    return Err(refused(format!("profile {id} already exists")));
-                }
-                if let Some(parent) = &parent {
-                    self.known(parent)?;
-                }
-                let profile = Profile {
-                    name: name.unwrap_or_else(|| id.to_string()),
-                    parent,
-                    ..default_profile()
-                };
-                self.profiles.insert(id, profile);
+            if let Some(value) = extra.lighting_off {
+                let from = from.clone();
+                off = Some(Sourced { value, from });
             }
         }
-        Ok(())
+        (resolved, lighting, off)
+    }
+
+    fn onboard(&self, id: &ProfileId) -> Option<OnboardStatus> {
+        let slot = if *id == ProfileId::default_id() {
+            1
+        } else {
+            onboard_slot(&self.profiles, id)?
+        };
+        let held = self.written.get(id).map(|w| &w.content);
+        let state = if held == Some(&self.content(id)) {
+            OnboardState::Saved
+        } else {
+            OnboardState::OutOfDate
+        };
+        Some(OnboardStatus { slot, state })
+    }
+
+    fn detail(&self, id: &ProfileId) -> ProfileDetail {
+        let (resolved, lighting, lighting_off) = self.content(id);
+        // Macros need the daemon; the mouse does the rest itself.
+        let route = |action: &ButtonAction| match action {
+            ButtonAction::Macro(_) | ButtonAction::Stop(_) => Route::Software,
+            _ => Route::Native,
+        };
+        let routes = resolved.mice.iter().map(|(mouse, m)| {
+            let sets = [("", &m.buttons), ("gshift.", &m.gshift)];
+            let buttons = sets.into_iter().flat_map(|(prefix, set)| {
+                set.iter()
+                    .map(move |(b, s)| (format!("{prefix}{b}"), route(&s.value)))
+            });
+            (mouse.clone(), buttons.collect())
+        });
+        let running = self.overlay.get(id).map(|e| e.running_apps.clone());
+        ProfileDetail {
+            reply: ProfileReply {
+                routes: routes.collect(),
+                onboard: self.onboard(id),
+                resolved,
+            },
+            lighting,
+            lighting_off,
+            running_apps: running.unwrap_or_default(),
+            saved_at: self.written.get(id).and_then(|w| w.at),
+        }
     }
 
     /// The daemon's order: the pin, the pick, the focused app's profile, `default`.
@@ -179,23 +306,13 @@ impl FakeDaemon {
 
     fn profiles_update(&self) -> Update {
         let active = self.active();
-        let list = self.profiles.iter().map(|(id, p)| {
-            let slot = if *id == ProfileId::default_id() {
-                Some(1)
-            } else {
-                onboard_slot(&self.profiles, id)
-            };
-            ProfileSummary {
-                id: id.clone(),
-                name: p.name.clone(),
-                parent: p.parent.clone(),
-                apps: p.apps.clone(),
-                auto_switch: p.auto_switch,
-                onboard: slot.map(|slot| OnboardStatus {
-                    slot,
-                    state: OnboardState::Saved,
-                }),
-            }
+        let list = self.profiles.iter().map(|(id, p)| ProfileSummary {
+            id: id.clone(),
+            name: p.name.clone(),
+            parent: p.parent.clone(),
+            apps: p.apps.clone(),
+            auto_switch: p.auto_switch,
+            onboard: self.onboard(id),
         });
         Update::Profiles(Box::new(Profiles {
             list: list.collect(),
@@ -205,6 +322,9 @@ impl FakeDaemon {
                 .filter(|_| active.reason == ActiveReason::App),
             active,
             settings: self.settings.clone(),
+            details: (self.profiles.keys())
+                .map(|id| (id.clone(), self.detail(id)))
+                .collect(),
         }))
     }
 
@@ -227,7 +347,7 @@ impl FakeDaemon {
     }
 }
 
-fn refused(message: String) -> RequestError {
+pub(super) fn refused(message: String) -> RequestError {
     RequestError {
         message,
         code: Some(ErrorCode::Refused.code()),
@@ -239,6 +359,7 @@ mod tests {
     use std::time::SystemTime;
 
     use tavo_core::ChargeStatus;
+    use tavo_core::config::Edit;
 
     use super::*;
     use crate::model::ago;
@@ -326,11 +447,9 @@ mod tests {
         assert_eq!(p.active_app.as_deref(), Some("ExampleShooter.exe"));
         assert_eq!(
             p.list[5].apps,
-            [
-                r"D:\Games\ExampleShooter\ExampleShooter.exe",
-                r"D:\Games\Arena\"
-            ]
+            [r"D:\Games\ExampleShooter\ExampleShooter.exe"]
         );
+        assert_eq!(p.details[&id("shooter")].running_apps, [r"D:\Games\Arena\"]);
     }
 
     #[test]
@@ -346,9 +465,9 @@ mod tests {
     #[test]
     fn switches_pins_and_links_follow_the_daemon() {
         let mut daemon = FakeDaemon::seeded();
-        // Racing sets no stages, so the DPI stays; Shooter's default stage is 2.
+        // Racing gets `default`'s stage 2; Shooter's own is 1600.
         let out = daemon.handle(Request::UseProfile(id("racing")));
-        assert_eq!(dpi(&out), None);
+        assert_eq!(dpi(&out), Some(800));
         let out = daemon.handle(Request::UseProfile(id("shooter")));
         assert_eq!(dpi(&out), Some(1600));
 
@@ -369,7 +488,7 @@ mod tests {
             app: r"D:\Games\ExampleShooter\ExampleShooter.exe".into(),
         }));
         assert_eq!(profiles(&out).active.reason, ActiveReason::Default);
-        assert_eq!(profiles(&out).list[5].apps, [r"D:\Games\Arena\"]);
+        assert!(profiles(&out).list[5].apps.is_empty());
 
         // An edit that makes no sense is refused and changes nothing.
         let out = daemon.handle(Request::Edit(Edit::CreateProfile {
