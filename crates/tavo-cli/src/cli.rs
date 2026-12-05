@@ -191,6 +191,8 @@ pub enum DaemonCommand {
     Start,
     /// Stop the daemon
     Stop,
+    /// Stop the daemon if it is running, then start it
+    Restart,
     /// Show whether the daemon is running
     Status,
     /// Start the daemon at login, as administrator (on or off)
@@ -237,6 +239,14 @@ mod tests {
         };
         assert_eq!(n.parent.as_deref(), Some("default"));
         assert!(parse(&["tavo", "config", "check"]).is_ok());
+    }
+
+    #[test]
+    fn parses_daemon_restart() {
+        let Commands::Daemon(d) = parse(&["tavo", "daemon", "restart"]).unwrap().command else {
+            panic!()
+        };
+        assert!(matches!(d.command, DaemonCommand::Restart));
     }
 
     #[test]
