@@ -96,6 +96,8 @@ pub enum ProfileCommand {
     Unlink(AppArgs),
     /// Create a profile
     New(NewArgs),
+    /// Save a profile to the mouse's on-board memory (writes flash)
+    Save(IdArg),
 }
 
 #[derive(Args)]
@@ -191,6 +193,14 @@ pub enum DaemonCommand {
     Stop,
     /// Show whether the daemon is running
     Status,
+    /// Start the daemon at login, as administrator (on or off)
+    Autostart(AutostartArgs),
+}
+
+#[derive(Args)]
+pub struct AutostartArgs {
+    /// on or off
+    pub state: String,
 }
 
 #[cfg(test)]
@@ -230,6 +240,21 @@ mod tests {
     }
 
     #[test]
+    fn parses_profile_save() {
+        let Commands::Profile(p) = parse(&["tavo", "profile", "save", "game"])
+            .unwrap()
+            .command
+        else {
+            panic!()
+        };
+        let ProfileCommand::Save(a) = p.command else {
+            panic!()
+        };
+        assert_eq!(a.id, "game");
+        assert!(parse(&["tavo", "profile", "save"]).is_err());
+    }
+
+    #[test]
     fn parses_commands() {
         let cli = parse(&["tavo", "--device", "046d:c539/1", "dpi", "800"]).unwrap();
         assert_eq!(cli.device.as_deref(), Some("046d:c539/1"));
@@ -257,6 +282,7 @@ mod tests {
             DebugCommand::Bind(Bind { button: 4, .. })
         ));
         assert!(parse(&["tavo", "daemon", "status"]).is_ok());
+        assert!(parse(&["tavo", "daemon", "autostart", "on"]).is_ok());
         assert!(matches!(
             parse(&["tavo", "onboard", "2"]).unwrap().command,
             Commands::Onboard(ProfileArgs { sector: Some(2) })

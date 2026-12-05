@@ -2,9 +2,9 @@
 
 use crate::types::{
     ConfigStatus, DaemonInfo, DevicesReply, ErrorCode, Event, OnboardReply, PROTOCOL_VERSION,
-    ProfilesReply, SubscriptionId, Topic,
+    ProfileReply, ProfilesReply, SaveReply, SubscriptionId, Topic,
 };
-use tavo_core::config::{ActiveProfile, Edit, ProfileId, Resolved};
+use tavo_core::config::{ActiveProfile, Edit, ProfileId};
 use tavo_core::{Battery, DeviceId, Lighting, Mode};
 use schemars::generate::SchemaSettings;
 use schemars::{Schema, SchemaGenerator};
@@ -156,7 +156,7 @@ fn methods() -> Vec<MethodDoc> {
         ),
         edit_method(
             "device.spy",
-            "Turns button reporting on or off. Enabling switches to host mode and starts button events; disabling stops them and restores onboard mode.",
+            "Kept for older clients: button reporting is always on while the daemon has the mouse, so this accepts either value and changes nothing.",
             vec![
                 param("id", |g| g.subschema_for::<DeviceId>()),
                 param("enabled", |g| g.subschema_for::<bool>()),
@@ -191,9 +191,15 @@ fn methods() -> Vec<MethodDoc> {
         ),
         edit_method(
             "profile.get",
-            "A profile's settings merged over its parents, each with the profile it came from. Refused for an unknown id.",
+            "A profile's settings merged over its parents, each with the profile it came from, how each button runs, and its on-board slot and state. Refused for an unknown id.",
             vec![param("id", |g| g.subschema_for::<ProfileId>())],
-            |g| g.subschema_for::<Resolved>(),
+            |g| g.subschema_for::<ProfileReply>(),
+        ),
+        edit_method(
+            "profile.save",
+            "Saves `default` (slot 1) or a profile with an on-board slot to the mouse's on-board memory. Writes flash; replies with the sectors written, their backups and the warnings. Refused for a host-mode profile, with no mouse that has on-board profiles, or when the profile has an error. A failure once writing started names the backups.",
+            vec![param("id", |g| g.subschema_for::<ProfileId>())],
+            |g| g.subschema_for::<SaveReply>(),
         ),
         edit_method(
             "profile.use",

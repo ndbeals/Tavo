@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use tavo_config::{KeyPath, Seg, locate};
-use tavo_core::config::ProfileProblem;
+use tavo_core::config::{ProfileId, ProfileProblem};
 use tavo_ipc::{ConfigDiagnostic, ConfigSeverity, ConfigStatus, Event};
 use tokio::sync::broadcast::{self, error::RecvError};
 use tracing::warn;
@@ -107,10 +107,16 @@ fn add_problems(
     status
 }
 
+/// What's wrong, in plain words, as `config.problems` says it.
+pub fn problem_message(problem: &ProfileProblem, config: &Config) -> String {
+    describe(problem, config).2
+}
+
 /// The file a problem is about, where in it, and what's wrong.
 fn describe(problem: &ProfileProblem, config: &Config) -> (Option<FileKey>, KeyPath, String) {
     let key = |parts: &[&str]| KeyPath(parts.iter().map(|k| Seg::Key(k.to_string())).collect());
-    let profile = |id: &tavo_core::config::ProfileId| Some(FileKey::Profile(id.clone()));
+    let profile = |id: &ProfileId| Some(FileKey::Profile(id.clone()));
+    let set = |gshift: bool| if gshift { "gshift" } else { "buttons" };
     match problem {
         ProfileProblem::MissingParent {
             profile: id,
@@ -168,6 +174,66 @@ fn describe(problem: &ProfileProblem, config: &Config) -> (Option<FileKey>, KeyP
             key(&["mice", mouse, "dpi"]),
             format!("a connected {mouse} can't do {dpi} DPI"),
         ),
+        ProfileProblem::MissingMacro {
+            profile: id,
+            mouse,
+            button,
+            gshift,
+            name,
+        } => (
+            profile(id),
+            key(&["mice", mouse, set(*gshift), button]),
+            format!("there's no macro {name}"),
+        ),
+        ProfileProblem::GShiftInGShift {
+            profile: id,
+            mouse,
+            button,
+        } => (
+            profile(id),
+            key(&["mice", mouse, "gshift", button]),
+            "G-Shift can't be bound while G-Shift is held".to_owned(),
+        ),
+        ProfileProblem::NoLeftClick {
+            profile: id,
+            mouse,
+            gshift,
+        } => (
+            profile(id),
+            key(&["mice", mouse, set(*gshift), "g1"]),
+            "none of G1 to G5 would be left click, so this profile's buttons are its parent's"
+                .to_owned(),
+        ),
+        ProfileProblem::DuplicateSlot { profile: id, slot } => (
+            profile(id),
+            key(&["onboard"]),
+            format!("a profile before this one (by id) has onboard slot {slot} too, and wins"),
+        ),
+        ProfileProblem::OnboardOnDefault => (
+            profile(&ProfileId::default_id()),
+            key(&["onboard"]),
+            "default is the host-mode profile and has no onboard slot".to_owned(),
+        ),
+        ProfileProblem::ToggleWithoutStop { profile: id, name } => (
+            profile(id),
+            key(&["macros", name]),
+            format!("no button stops the toggle macro {name}"),
+        ),
+        ProfileProblem::NotOnboard {
+            profile: id,
+            mouse,
+            button,
+            why,
+        } => (
+            profile(id),
+            key(&["mice", mouse, "buttons", button]),
+            format!("{button} can't be saved on the mouse: {why}"),
+        ),
+        ProfileProblem::FirmwareMacroButton { mouse, button } => (
+            profile(&ProfileId::default_id()),
+            key(&["mice", mouse, "buttons"]),
+            format!("{button} runs a macro stored in the mouse, which tavo doesn't manage"),
+        ),
     }
 }
 
@@ -175,13 +241,90 @@ fn describe(problem: &ProfileProblem, config: &Config) -> (Option<FileKey>, KeyP
 mod tests {
     use std::collections::BTreeMap;
 
-    use tavo_core::config::{AppSettings, Profile, ProfileId, default_profile};
+    use tavo_core::config::{AppSettings, Profile, default_profile};
     use tavo_ipc::ConfigFileStatus;
 
     use super::*;
 
     fn id(s: &str) -> ProfileId {
         ProfileId::new(s).unwrap()
+    }
+
+    #[test]
+    fn button_problems_are_located() {
+        let config = Config {
+            profiles: BTreeMap::new(),
+            settings: AppSettings::default(),
+        };
+        let at = |p: ProfileProblem| {
+            let (file, path, _) = describe(&p, &config);
+            (file, path.to_string())
+        };
+        let (cs2, mouse) = (id("cs2"), "g502-lightspeed".to_string());
+        let case = |p, file, path: &str| assert_eq!(at(p), (Some(file), path.to_owned()));
+        let own = FileKey::Profile(cs2.clone());
+        let default = FileKey::Profile(ProfileId::default_id());
+        let (profile, button) = (cs2.clone(), "g4".to_string());
+        case(
+            ProfileProblem::NoLeftClick {
+                profile: cs2.clone(),
+                mouse: mouse.clone(),
+                gshift: false,
+            },
+            own.clone(),
+            "mice.g502-lightspeed.buttons.g1",
+        );
+        case(
+            ProfileProblem::NoLeftClick {
+                profile: cs2.clone(),
+                mouse: mouse.clone(),
+                gshift: true,
+            },
+            own.clone(),
+            "mice.g502-lightspeed.gshift.g1",
+        );
+        case(
+            ProfileProblem::MissingMacro {
+                profile: profile.clone(),
+                mouse: mouse.clone(),
+                button: button.clone(),
+                gshift: true,
+                name: "m".into(),
+            },
+            own.clone(),
+            "mice.g502-lightspeed.gshift.g4",
+        );
+        case(
+            ProfileProblem::GShiftInGShift {
+                profile,
+                mouse: mouse.clone(),
+                button: button.clone(),
+            },
+            own.clone(),
+            "mice.g502-lightspeed.gshift.g4",
+        );
+        case(
+            ProfileProblem::DuplicateSlot {
+                profile: cs2.clone(),
+                slot: 2,
+            },
+            own.clone(),
+            "onboard",
+        );
+        case(ProfileProblem::OnboardOnDefault, default.clone(), "onboard");
+        case(
+            ProfileProblem::FirmwareMacroButton { mouse, button },
+            default,
+            "mice.g502-lightspeed.buttons",
+        );
+        case(
+            ProfileProblem::ToggleWithoutStop {
+                profile: cs2,
+                name: "t".into(),
+            },
+            own,
+            "macros.t",
+        );
     }
 
     /// A missing parent and a duplicate link land on their lines in the profile's file; a missing

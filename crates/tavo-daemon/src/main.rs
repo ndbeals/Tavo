@@ -9,6 +9,7 @@
 
 mod args;
 mod battery_log;
+mod buttons;
 mod config;
 mod config_edit;
 #[cfg(windows)]
@@ -20,8 +21,10 @@ mod focus_hook_win;
 #[cfg(windows)]
 mod focus_win;
 mod ghub;
+mod input;
 mod local_time;
 mod logging;
+mod onboard;
 #[cfg(windows)]
 mod procs_win;
 mod profiles;
@@ -35,16 +38,21 @@ use std::time::Duration;
 use tavo_hidpp::battery_curve::find_ghub_curve;
 use tavo_ipc::lifecycle::{EXIT_ALREADY_RUNNING, STOP_TIMEOUT};
 use tavo_ipc::lock::{self, LockError};
-use tavo_ipc::{Instance, Paths, transport};
-use tokio::sync::broadcast;
+use tavo_ipc::{Event, Instance, Paths, transport};
+use tokio::sync::broadcast::{self, error::RecvError};
+use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use tracing::{error, info, warn};
 
 use crate::args::DaemonArgs;
+use crate::buttons::ButtonEngine;
 use crate::config::{ConfigStore, StorePaths};
 use crate::devices::{DeviceManager, HidOpener, NoDevices, Opener};
 use crate::focus::FocusService;
-use crate::profiles::ProfileEngine;
+#[cfg(windows)]
+use crate::input::SendInputTyper;
+use crate::input::{NoTyper, Typer};
+use crate::profiles::{DeviceDpi, ProfileEngine};
 use crate::rpc::DaemonRpc;
 
 /// How long stopping may take in all: IPC connections, then the devices.
@@ -107,6 +115,9 @@ fn main() -> ExitCode {
         custom = config_dir.custom,
         "config folder"
     );
+    if !tavo_ipc::is_elevated() {
+        tracing::warn!("not running as administrator: typing won't reach apps running as admin");
+    }
     let store_paths = StorePaths {
         config: config_dir,
         backups: paths.backup_dir.clone(),
@@ -177,12 +188,28 @@ async fn run(
     };
     let events = broadcast::channel(EVENT_CAPACITY).0;
     let devices = DeviceManager::start(opener, events.clone(), paths, find_ghub_curve);
+    // Only the default instance types: others never have a real mouse to type for.
+    let typer: Arc<dyn Typer> = match hid {
+        #[cfg(windows)]
+        true => Arc::new(SendInputTyper::new()),
+        _ => Arc::new(NoTyper),
+    };
+    let (profile_tx, profile_rx) = mpsc::unbounded_channel();
+    let buttons = Arc::new(ButtonEngine::start(
+        typer.clone(),
+        Arc::new(DeviceDpi::new(devices.clone())),
+        profile_tx,
+        events.clone(),
+    ));
+    tokio::spawn(forward_buttons(events.subscribe(), buttons.clone()));
     let engine = Arc::new(ProfileEngine::start(
         store.config(),
         focus.watch(),
         devices.clone(),
         events.clone(),
+        buttons,
     ));
+    tokio::spawn(run_profile_actions(profile_rx, engine.clone()));
     tokio::spawn(profiles::announce(
         store.clone(),
         engine.clone(),
@@ -198,10 +225,13 @@ async fn run(
     let module = rpc::module(rpc);
     let server = tokio::spawn(transport::serve(listener, module, shutdown.clone()));
     if tray::wants_tray(instance, tray) {
-        // shortcut: no elevation check until project 3; then pass is_elevated(), but first check by
-        // hand that an elevated `explorer.exe <exe>` with no shell up yet doesn't start a second
-        // shell, and ignore TAVO_TRAY_PATH when elevated (review findings)
-        tokio::spawn(tray::start_tray(instance.clone(), paths.clone(), false));
+        // Elevated, the tray starts through Explorer; check by hand before this ships to main that
+        // it can't start a second shell at sign-in (docs/followups.md).
+        tokio::spawn(tray::start_tray(
+            instance.clone(),
+            paths.clone(),
+            tavo_ipc::is_elevated(),
+        ));
     }
     info!(
         instance = instance.name(),
@@ -232,7 +262,33 @@ async fn run(
         tokio::join!(devices, store.shutdown());
     };
     stop_in_order(server, rest, STOP_LIMITS).await;
+    // The last handle on a SendInput typer: dropping it waits for the key-ups the button engine
+    // handed over when it stopped.
+    drop(typer);
     Ok(())
+}
+
+/// Hands each mouse's buttons to the button engine. Missed reports could leave a key held down,
+/// so falling behind lets go of everything.
+async fn forward_buttons(mut events: broadcast::Receiver<Event>, buttons: Arc<ButtonEngine>) {
+    loop {
+        match events.recv().await {
+            Ok(Event::Buttons { id, pressed }) => buttons.buttons(id, pressed),
+            Ok(_) => {}
+            Err(RecvError::Lagged(_)) => buttons.release_all(),
+            Err(RecvError::Closed) => return,
+        }
+    }
+}
+
+/// Hands each profile button to the profile engine.
+async fn run_profile_actions(
+    mut actions: mpsc::UnboundedReceiver<tavo_core::config::ProfileAction>,
+    engine: Arc<ProfileEngine>,
+) {
+    while let Some(action) = actions.recv().await {
+        engine.profile_action(action);
+    }
 }
 
 /// The app in front, from the focus hook. If the hook can't start, Windows is asked every

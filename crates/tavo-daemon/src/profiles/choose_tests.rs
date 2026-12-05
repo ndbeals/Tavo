@@ -21,6 +21,17 @@ fn profs(list: &[(&str, &[&str])]) -> BTreeMap<ProfileId, Profile> {
 }
 
 #[test]
+fn linked_lists_every_match() {
+    let ps = profs(&[
+        ("b", &["C:\\Games\\"]),
+        ("a", &["cs2.exe"]),
+        ("c", &["other.exe"]),
+    ]);
+    assert_eq!(linked(&ps, "c:\\games\\cs2.exe"), [id("a"), id("b")]);
+    assert!(linked(&ps, "d:\\none.exe").is_empty());
+}
+
+#[test]
 fn exe_beats_folder_beats_name() {
     let mut ps = profs(&[
         ("a", &["cs2.exe"]),

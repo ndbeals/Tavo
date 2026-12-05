@@ -4,6 +4,7 @@ pub mod battery_curve;
 pub mod connection;
 pub mod decode;
 pub mod device;
+pub mod encode;
 pub mod error;
 #[cfg(any(test, feature = "fake"))]
 pub mod fake;

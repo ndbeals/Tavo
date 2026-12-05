@@ -24,3 +24,5 @@ pub use instance::{
 pub use schema::{json_schema_bundle, method_names, openrpc_document};
 pub use transport::{Client, ConnectError, Peer, connect};
 pub use types::*;
+#[cfg(windows)]
+pub use win32::is_elevated;

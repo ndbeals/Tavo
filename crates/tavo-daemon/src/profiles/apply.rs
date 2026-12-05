@@ -1,9 +1,9 @@
-//! What to write to a mouse: the resolved settings that differ from what it was last given.
+//! What to write to a mouse: the target settings that differ from what it was last given.
 
 use std::collections::BTreeMap;
 
 use tavo_core::config::{ResolvedMouse, zone_key};
-use tavo_core::{Capabilities, Lighting};
+use tavo_core::{Capabilities, Lighting, Mode};
 
 /// What was last written to one mouse.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -11,6 +11,12 @@ pub struct Applied {
     pub dpi: Option<u16>,
     /// By zone index.
     pub lighting: BTreeMap<u8, Lighting>,
+    pub mode: Option<Mode>,
+    /// The on-board slot last selected.
+    pub slot: Option<u8>,
+    pub remap: Option<Vec<u8>>,
+    pub spy: Option<bool>,
+    pub report_rate: Option<u16>,
 }
 
 impl Applied {
@@ -21,6 +27,19 @@ impl Applied {
             Write::Lighting { zone, lighting } => {
                 self.lighting.insert(zone, lighting);
             }
+            Write::Mode(mode) => {
+                if mode == Mode::Onboard {
+                    // the slot's own settings take over: back in host mode they all go again
+                    self.dpi = None;
+                    self.remap = None;
+                    self.report_rate = None;
+                }
+                self.mode = Some(mode);
+            }
+            Write::Slot(slot) => self.slot = Some(slot),
+            Write::Remap(table) => self.remap = Some(table),
+            Write::Spy(on) => self.spy = Some(on),
+            Write::ReportRate(hz) => self.report_rate = Some(hz),
         }
     }
 }
@@ -28,35 +47,95 @@ impl Applied {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Write {
     Dpi(u16),
-    Lighting { zone: u8, lighting: Lighting },
+    Lighting {
+        zone: u8,
+        lighting: Lighting,
+    },
+    Mode(Mode),
+    /// setCurrentProfile: may persist, so only on a real switch.
+    Slot(u8),
+    Remap(Vec<u8>),
+    Spy(bool),
+    ReportRate(u16),
 }
 
-/// The writes that bring a mouse to `resolved`: the default stage's DPI (else the onboard
-/// profile's, `onboard_dpi`), and each zone the profile sets that the mouse has. Values equal
-/// to `applied` are left out.
-pub fn plan_writes(
-    resolved: Option<&ResolvedMouse>,
-    caps: &Capabilities,
-    onboard_dpi: Option<u16>,
-    applied: &Applied,
-) -> Vec<Write> {
+/// What one mouse should have now.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Target {
+    /// An on-board profile's slot; `None` is host mode.
+    pub onboard_slot: Option<u8>,
+    pub dpi: Option<u16>,
+    pub report_rate: Option<u16>,
+    pub remap: Option<Vec<u8>>,
+    pub lighting: Vec<(u8, Lighting)>,
+}
+
+/// The writes that bring a mouse to `target`. On-board: spy off, onboard mode, the slot, lighting
+/// (the mouse refuses setCurrentProfile in host mode, so the slot comes after the mode).
+/// Host: slot 1 when `slot_moved` (the mouse sits on another slot), host mode, the remap table, spy
+/// on, report rate, DPI, lighting. Values equal to `applied` are left out.
+pub fn plan_writes(target: &Target, slot_moved: bool, applied: &Applied) -> Vec<Write> {
     let mut writes = Vec::new();
-    let dpi = resolved
-        .and_then(ResolvedMouse::applied_dpi)
-        .or(onboard_dpi);
-    if let Some(dpi) = dpi.filter(|d| applied.dpi != Some(*d)) {
-        writes.push(Write::Dpi(dpi));
+    match target.onboard_slot {
+        Some(slot) => {
+            if applied.spy != Some(false) {
+                writes.push(Write::Spy(false));
+            }
+            if applied.mode != Some(Mode::Onboard) {
+                writes.push(Write::Mode(Mode::Onboard));
+            }
+            if applied.slot != Some(slot) {
+                writes.push(Write::Slot(slot));
+            }
+        }
+        None => {
+            if slot_moved {
+                writes.push(Write::Slot(1));
+            }
+            if applied.mode != Some(Mode::Host) {
+                writes.push(Write::Mode(Mode::Host));
+            }
+            if let Some(table) = target
+                .remap
+                .as_ref()
+                .filter(|t| applied.remap.as_ref() != Some(t))
+            {
+                writes.push(Write::Remap(table.clone()));
+            }
+            if applied.spy != Some(true) {
+                writes.push(Write::Spy(true));
+            }
+            if let Some(hz) = target
+                .report_rate
+                .filter(|hz| applied.report_rate != Some(*hz))
+            {
+                writes.push(Write::ReportRate(hz));
+            }
+            if let Some(dpi) = target.dpi.filter(|d| applied.dpi != Some(*d)) {
+                writes.push(Write::Dpi(dpi));
+            }
+        }
     }
-    for (key, lighting) in resolved.into_iter().flat_map(|r| &r.lighting) {
-        let Some(zone) = caps.lighting.iter().find(|z| zone_key(&z.location) == *key) else {
-            continue;
-        };
-        if applied.lighting.get(&zone.index) != Some(&lighting.value) {
+    for (zone, lighting) in &target.lighting {
+        if applied.lighting.get(zone) != Some(lighting) {
             writes.push(Write::Lighting {
-                zone: zone.index,
-                lighting: lighting.value.clone(),
+                zone: *zone,
+                lighting: lighting.clone(),
             });
         }
     }
     writes
+}
+
+/// Each zone `resolved` sets that the mouse has, by zone index.
+pub fn zones(resolved: &ResolvedMouse, caps: &Capabilities) -> Vec<(u8, Lighting)> {
+    (resolved.lighting.iter())
+        .filter_map(|(key, l)| {
+            let zone = caps
+                .lighting
+                .iter()
+                .find(|z| zone_key(&z.location) == *key)?;
+            Some((zone.index, l.value.clone()))
+        })
+        .collect()
 }

@@ -88,7 +88,6 @@ async fn run(cli: Cli) -> Result<()> {
                     "report rate: {} Hz",
                     rpc(client.device_set_report_rate(id, hz).await)?
                 );
-                println!("{}", render::HOST_MODE_WARNING);
             }
             None => println!(
                 "report rate: {} Hz",
@@ -165,10 +164,10 @@ async fn profile(client: &Client, cmd: ProfileCommand) -> Result<()> {
             );
         }
         ProfileCommand::Show(a) => {
-            let resolved = rpc(client.profile_get(profile_id(&a.id)?).await)?;
+            let reply = rpc(client.profile_get(profile_id(&a.id)?).await)?;
             print!(
                 "{}",
-                render::render_resolved(&resolved, std::io::stdout().is_terminal())
+                render::render_resolved(&reply, std::io::stdout().is_terminal())
             );
         }
         ProfileCommand::Use(a) => {
@@ -223,6 +222,10 @@ async fn profile(client: &Client, cmd: ProfileCommand) -> Result<()> {
             };
             rpc(client.config_edit(edit).await)?;
             println!("created {}", a.id);
+        }
+        ProfileCommand::Save(a) => {
+            let reply = rpc(client.profile_save(profile_id(&a.id)?).await)?;
+            print!("{}", render::render_save(&reply));
         }
     }
     Ok(())
@@ -323,11 +326,13 @@ async fn led(client: &Client, id: DeviceId, args: &[String]) -> Result<()> {
     Ok(())
 }
 
-/// Holds the connection open; the daemon stops the spy and restores onboard mode when it closes.
+/// Prints the button events for `seconds`; the daemon reports buttons whenever it has the mouse.
 async fn spy(client: &Client, id: DeviceId, seconds: u64) -> Result<()> {
     let mut sub = rpc(client.subscribe_events(vec![Topic::Buttons]).await)?;
     rpc(client.device_spy(id.clone(), true).await)?;
-    println!("Listening for {seconds} s (mouse is in host mode meanwhile)...");
+    println!(
+        "Listening for {seconds} s (buttons are reported while a host-mode profile is active)..."
+    );
     let deadline = tokio::time::sleep(Duration::from_secs(seconds));
     tokio::pin!(deadline);
     loop {
@@ -352,10 +357,11 @@ async fn daemon(instance: &Instance, cmd: DaemonCommand) -> Result<()> {
     match cmd {
         DaemonCommand::Start => {
             let client = connect_or_start(instance, &StartOptions::default()).await?;
-            println!(
-                "tavod running (pid {})",
-                rpc(client.daemon_info().await)?.pid
-            );
+            let i = rpc(client.daemon_info().await)?;
+            println!("tavod running (pid {})", i.pid);
+            if !i.elevated {
+                print!("{}", render::NOT_ADMIN_HINT);
+            }
         }
         DaemonCommand::Stop => match stop_daemon(instance).await? {
             StopOutcome::Stopped => println!("tavod stopped"),
@@ -364,12 +370,22 @@ async fn daemon(instance: &Instance, cmd: DaemonCommand) -> Result<()> {
             }
             StopOutcome::NotRunning => println!("tavod is not running"),
         },
+        DaemonCommand::Autostart(a) => {
+            let enabled = match a.state.as_str() {
+                "on" => true,
+                "off" => false,
+                _ => return Err("usage: tavo daemon autostart on|off".into()),
+            };
+            println!("Windows will ask for permission once.");
+            let exe = tavo_ipc::lifecycle::daemon_exe(&StartOptions::default());
+            tavo_ipc::autostart::set_autostart(enabled, &exe)?;
+            println!("autostart {}", if enabled { "on" } else { "off" });
+        }
         DaemonCommand::Status => match connect(instance).await {
             Ok(client) => {
-                let i = rpc(client.daemon_info().await)?;
-                println!(
-                    "tavod {} running (pid {}, up {}s, protocol {})",
-                    i.version, i.pid, i.uptime_secs, i.protocol_version
+                print!(
+                    "{}",
+                    render::render_daemon_info(&rpc(client.daemon_info().await)?)
                 );
             }
             Err(ConnectError::NotRunning) => println!("tavod is not running"),
