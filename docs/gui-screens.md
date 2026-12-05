@@ -10,16 +10,16 @@ ticks its box**; nobody else ticks one.
 | `14-lighting` | 14-lighting | logo breathing, DPI lights inherited | 13 | [ ] |
 | `15-macros` | 15-macros | "Reload burst" | 14 | [ ] |
 | `16-profiles` | 16-profiles | Shooter selected | 15 | [ ] |
-| `17-rail` | 17-buttons-rail | three devices | 6 (sidebar), 11 | [ ] |
+| `17-rail` | 17-buttons-rail | three devices | 6 (sidebar), 11 | [ ] sidebar and rail approved 2026-12-04; page with Task 11 |
 | `18-settings` | 18-settings, 18b-settings-full (window 1280x1500) | | 16 | [ ] |
 | `19-tester` | 19-button-tester | G4 and G6 held | 17 | [ ] |
-| `sidebar-pinned` | no PNG (R8): approved from the capture | profile pinned | 6 | [ ] |
+| `sidebar-pinned` | no PNG (R8): approved from the capture | profile pinned | 6 | [x] |
 | `elevated` | no PNG (R9) | run as administrator | 7, 18 | [ ] |
 | `connecting`, `stopped`, `incompatible` | no PNG (R9) | | 18 | [ ] |
 | `20-ghub` | 20-ghub-running | | 18 | [ ] |
 | `21-problems` | 21-problems | popover open | 19 | [ ] |
 | `22-scan` | 22-scan-games | five games | 21 | [ ] |
-| `23a-dropdown`, `23c-tooltip`, `23d-problems-tag` | 23-sidebar-states | one device with two more in the list | 6 | [ ] |
+| `23a-dropdown`, `23c-tooltip`, `23d-problems-tag` | 23-sidebar-states | one device with two more in the list | 6 | [ ] 23a and 23c approved 2026-12-04; 23d with Task 19 |
 | `23b-asleep` | 23-sidebar-states | | 19 | [ ] |
 | `24-daemon`, `24-nodevice`, `24-nopages`, `24-quitfail`, `24-restarted` | 24-empty-states | | 18 | [ ] |
 | `25a-outofdate`, `25b-notonmouse` | 25-profiles-states | | 15 | [ ] |
