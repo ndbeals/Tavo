@@ -112,3 +112,18 @@ fn scan_codes_and_modifiers() {
     assert_eq!(modifier_usages(0b1011), vec![0xE0, 0xE1, 0xE3]);
     assert_eq!(media_vk(Media(0xCD)), Some(0xB3));
 }
+
+#[test]
+fn modifiers_have_scan_codes() {
+    // every modifier a combo can hold must be typeable, or software ctrl+c sends just c
+    let codes: Vec<_> = modifier_usages(0x0F).into_iter().map(scan_code).collect();
+    assert_eq!(
+        codes,
+        [
+            Some((0x1D, false)),
+            Some((0x2A, false)),
+            Some((0x38, false)),
+            Some((0x5B, true))
+        ]
+    );
+}

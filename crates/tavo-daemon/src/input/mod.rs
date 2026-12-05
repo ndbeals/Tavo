@@ -137,6 +137,18 @@ mod tests {
                 ..
             }]
         ));
+        // modifiers are keys too: Shift down is left Shift's scan code
+        assert_eq!(
+            to_raw(&Input::Key {
+                usage: 0xE1,
+                down: true
+            }),
+            [Raw::Scan {
+                code: 0x2A,
+                extended: false,
+                up: false
+            }]
+        );
     }
 
     #[test]
