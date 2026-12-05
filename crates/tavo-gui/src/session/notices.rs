@@ -208,6 +208,7 @@ mod tests {
         racing.onboard = Some(OnboardStatus {
             slot: 3,
             state: OnboardState::Saved,
+            saved_at: None,
         });
         assert_eq!(notices(&state(), &after), []);
     }

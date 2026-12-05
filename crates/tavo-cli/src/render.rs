@@ -828,7 +828,14 @@ mod tests {
     #[test]
     fn tree_marks_onboard_slots() {
         let mut reply = profiles();
-        let status = |slot, state| Some(tavo_ipc::OnboardStatus { slot, state });
+        let status = |slot, state| {
+            let saved_at = None;
+            Some(tavo_ipc::OnboardStatus {
+                slot,
+                state,
+                saved_at,
+            })
+        };
         reply.profiles[1].onboard = status(1, OnboardState::Unknown);
         reply.profiles[2].onboard = status(3, OnboardState::OutOfDate);
         let text = render_profile_tree(&reply, None);
@@ -927,6 +934,7 @@ mod tests {
         onboard.onboard = Some(tavo_ipc::OnboardStatus {
             slot: 3,
             state: OnboardState::OutOfDate,
+            saved_at: None,
         });
         let routes = onboard.routes.get_mut("g502-lightspeed").unwrap();
         routes.insert("g4".to_owned(), Route::NotOnboard);

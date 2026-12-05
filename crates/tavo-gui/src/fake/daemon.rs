@@ -329,7 +329,14 @@ impl FakeDaemon {
         } else {
             OnboardState::OutOfDate
         };
-        Some(OnboardStatus { slot, state })
+        let saved_at = (self.written.get(id).and_then(|w| w.at))
+            .and_then(|at| at.duration_since(SystemTime::UNIX_EPOCH).ok())
+            .map(|at| at.as_secs());
+        Some(OnboardStatus {
+            slot,
+            state,
+            saved_at,
+        })
     }
 
     fn detail(&self, id: &ProfileId) -> ProfileDetail {

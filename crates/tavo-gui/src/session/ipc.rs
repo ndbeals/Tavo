@@ -591,8 +591,8 @@ async fn profiles(
     Ok((profiles, reply.history))
 }
 
-/// One profile as the pages read it, but for `running_apps`, which the list has. `saved_at` waits
-/// for D12. `mouse` is the connected mouse's model key, which edits go to.
+/// One profile as the pages read it, but for `running_apps`, which the list has. `mouse` is the
+/// connected mouse's model key, which edits go to.
 fn detail(reply: ProfileReply, mouse: Option<&str>) -> ProfileDetail {
     let mut mice: Vec<_> = reply.unlocked_lighting.iter().collect();
     // The connected mouse's last, so its zones win over another model's of the same name.
@@ -627,11 +627,13 @@ fn detail(reply: ProfileReply, mouse: Option<&str>) -> ProfileDetail {
             (zone.clone(), Sourced { value, from })
         })
         .collect();
+    let saved_at = (reply.onboard.and_then(|o| o.saved_at))
+        .map(|secs| SystemTime::UNIX_EPOCH + Duration::from_secs(secs));
     ProfileDetail {
         lighting,
         lighting_off,
         running_apps: Vec::new(),
-        saved_at: None,
+        saved_at,
         reply,
     }
 }

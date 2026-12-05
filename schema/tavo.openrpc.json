@@ -1741,6 +1741,15 @@
                 "$ref": "#/components/schemas/OnboardState"
               }
             ]
+          },
+          "saved_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0,
+            "description": "When the slot was last saved, in unix seconds; absent when no backup says."
           }
         },
         "required": [

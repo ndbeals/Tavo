@@ -180,6 +180,11 @@ impl DeviceManager {
         self.inner.events.subscribe()
     }
 
+    /// Where flash writes back sectors up.
+    pub fn backup_dir(&self) -> &std::path::Path {
+        &self.inner.backup_dir
+    }
+
     /// Each time a device behind a receiver loses its link (false: asleep, switched off) or gets it
     /// back (true: it may have forgotten everything it was sent).
     pub fn link_changes(&self) -> broadcast::Receiver<(DeviceId, bool)> {

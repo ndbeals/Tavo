@@ -226,6 +226,15 @@ impl ProfileEngine {
         let _ = self.saved.send(id.clone());
     }
 
+    /// The sector of each on-board slot, slot 1's first, on the mouse the on-board status is read
+    /// from; empty with none read.
+    pub fn slot_sectors(&self) -> Vec<u16> {
+        let s = self.shared.lock().unwrap();
+        (s.flash.first())
+            .map(|f| f.directory.iter().map(|slot| slot.sector).collect())
+            .unwrap_or_default()
+    }
+
     /// Each on-board profile's state; one missing from it is unknown.
     pub fn onboard_status(&self) -> BTreeMap<ProfileId, OnboardState> {
         self.shared.lock().unwrap().onboard.clone()
