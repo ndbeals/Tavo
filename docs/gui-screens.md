@@ -5,18 +5,18 @@ ticks its box**; nobody else ticks one.
 
 | id | Approved PNG | State | Task | Signed off |
 |---|---|---|---|---|
-| `12-buttons` | 12-buttons | one device, no rail | 11 | [ ] |
-| `buttons-hostonly` | no PNG (R9): approved from the capture | G8 tagged "host only" | 11 | [ ] |
-| `buttons-small` | no PNG: the window at its smallest, 960x640 | binding panel under the drawing | 11 | [ ] |
-| `13-dpi` | 13-dpi | stage 3 active | 12 | [ ] |
-| `14-lighting` | 14-lighting | logo breathing, DPI lights inherited | 13 | [ ] |
-| `15-macros` | 15-macros | "Reload burst" | 14 | [ ] |
+| `12-buttons` | 12-buttons | one device, no rail | 11 | [x] |
+| `buttons-hostonly` | no PNG (R9): approved from the capture | G8 tagged "host only" | 11 | [x] |
+| `buttons-small` | no PNG: the window at its smallest, 960x640 | binding panel under the drawing | 11 | [x] |
+| `13-dpi` | 13-dpi | stage 3 active | 12 | [x] |
+| `14-lighting` | 14-lighting | logo breathing, DPI lights inherited | 13 | [x] |
+| `15-macros` | 15-macros | "Reload burst" | 14 | [x] |
 | `16-profiles` | 16-profiles | Shooter selected | 15 | [ ] |
-| `17-rail` | 17-buttons-rail | three devices | 6 (sidebar), 11 | [ ] sidebar and rail approved 2026-12-04; page with Task 11 |
+| `17-rail` | 17-buttons-rail | three devices | 6 (sidebar), 11 | [x] |
 | `18-settings` | 18-settings, 18b-settings-full (window 1280x1500) | | 16 | [ ] |
 | `19-tester` | 19-button-tester | G4 and G6 held | 17 | [ ] |
 | `sidebar-pinned` | no PNG (R8): approved from the capture | profile pinned | 6 | [x] |
-| `widgets` | no PNG: every widget, compared with DESIGN.md | every wrapper in each state | 8 | [ ] |
+| `widgets` | no PNG: every widget, compared with DESIGN.md | every wrapper in each state | 8 | [x] |
 | `elevated` | no PNG (R9) | run as administrator | 7, 18 | [ ] |
 | `connecting`, `stopped`, `incompatible` | no PNG (R9) | | 18 | [ ] |
 | `20-ghub` | 20-ghub-running | | 18 | [ ] |
@@ -64,3 +64,6 @@ row). Capture again with the pointer elsewhere; the script never moves it.
 - A11 Record and Delays are dimmed (R4).
 - A12 The chip "Lighting lock · off" reads "Lighting · on" or "Lighting · off".
 - A13 Additions no screen shows: the pin button, "In profile" on Macros, two lighting switches on Profiles, the "Lighting lock" row in Settings, the lock banner on Lighting, the "Icons" row in Settings.
+- A14 The page header is 55 high on every page; 13, 14, 15 and 16 draw it taller (approved 2026-12-05).
+- A15 Lighting's effect control is 28 high (14 draws 32) and the slider thumb is the kit's, larger than drawn (approved 2026-12-05).
+- A16 The select chevron is smaller than drawn; the kit fixes its size (approved 2026-12-05).
