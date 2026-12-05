@@ -194,8 +194,22 @@ async fn tick(ms: u64) {
     sleep(Duration::from_millis(ms)).await;
 }
 
+/// Nothing registered, and nothing here may change that.
+const NO_AUTOSTART: Autostart = Autostart {
+    set: |_| panic!("changed autostart"),
+    exists: || false,
+};
+
 /// Runs the loop beside `script`, whose attempts find `outcomes` in order.
 async fn drive(outcomes: Vec<Result<(), LinkStatus>>, script: impl AsyncFnOnce(Window)) {
+    drive_with(NO_AUTOSTART, outcomes, script).await;
+}
+
+async fn drive_with(
+    autostart: Autostart,
+    outcomes: Vec<Result<(), LinkStatus>>,
+    script: impl AsyncFnOnce(Window),
+) {
     let fake = Rc::new(Fake {
         outcomes: RefCell::new(outcomes.into()),
         ..Fake::default()
@@ -208,7 +222,7 @@ async fn drive(outcomes: Vec<Result<(), LinkStatus>>, script: impl AsyncFnOnce(W
         inbound,
         next: 0,
     };
-    let running = run(FakeConnector(fake), received, out, None);
+    let running = run(FakeConnector(fake), autostart, received, out, None);
     tokio::join!(running, script(window));
 }
 
@@ -343,6 +357,30 @@ async fn a_save_lost_with_the_link_is_not_sent_again() {
         assert_eq!(codes.collect::<Vec<_>>(), [None, never]);
         assert!(heard.contains(&Inbound::Link(LinkStatus::Connected)));
         assert_eq!(window.fake.saves.get(), 1);
+    })
+    .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn declined_uac_leaves_the_switch_off() {
+    let declined = Autostart {
+        set: |_| Err(io::Error::other("canceled by the user")),
+        exists: || false,
+    };
+    drive_with(declined, vec![Ok(())], async |mut window| {
+        tick(100).await;
+        window.heard();
+        window.ask(Request::SetAutostart(true));
+        // What the system holds, then why it didn't change.
+        let first = window.inbound.recv().await;
+        assert_eq!(first, Some(Inbound::Update(Update::Autostart(false))));
+        let error = RequestError {
+            message: "canceled by the user".into(),
+            code: Some(ErrorCode::Internal.code()),
+        };
+        let result = Err(error);
+        let reply = window.inbound.recv().await;
+        assert_eq!(reply, Some(Inbound::Reply { id: 1, result }));
     })
     .await;
 }
