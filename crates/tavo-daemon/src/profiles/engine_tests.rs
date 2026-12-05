@@ -14,8 +14,10 @@ use tavo_hidpp::fixtures::{
     Exchange, MOUSE, SECTOR1, directory, g502_script, hex, profiles_descr, reply, sector_reads,
 };
 use tavo_hidpp::{Connection, frame};
+use tavo_ipc::transport::Peer;
 use tavo_ipc::{Event, OnboardState, Paths};
 use tokio::sync::{broadcast, mpsc, watch};
+use tokio_util::sync::CancellationToken;
 
 use super::*;
 use crate::buttons::{Bindings, ButtonEngine, DpiStages};
@@ -1129,4 +1131,121 @@ async fn write_failed_is_sent_once() {
     while let Ok(e) = rig.events.try_recv() {
         assert!(!failed(&e), "twice: {e:?}");
     }
+}
+
+/// Testing on: the remap table read, then written with only G1, as left click.
+fn test_on() -> Vec<Exchange> {
+    vec![
+        reply(0x0A, 3, &[], &[1, 2, 3, 4, 5]),
+        reply(0x0A, 4, &[1, 0, 0, 0, 0], &[]),
+    ]
+}
+
+/// A connected mouse on `config`, with testing on for a connection that closes with the token.
+async fn testing(
+    config: Arc<Config>,
+    then: Vec<Exchange>,
+) -> (Rig, FakeControl, CancellationToken) {
+    let mut script = host_script();
+    script.extend(test_on());
+    script.extend(then);
+    let (opener, ctl) = g502_opener(script);
+    let rig = rig(opener, config);
+    dpi_writes_reach(&ctl, 1).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let closed = CancellationToken::new();
+    (rig, ctl, closed)
+}
+
+fn start_test(rig: &Rig, closed: &CancellationToken) {
+    let peer = Peer {
+        id: jsonrpsee::ConnectionId(1),
+        closed: closed.clone(),
+    };
+    rig.engine.button_test(&mouse_id(), Some(peer)).unwrap();
+}
+
+fn remap_write(table: &[u8]) -> [u8; 20] {
+    frame::request(1, 0x0A, 4, table)
+}
+
+#[tokio::test(start_paused = true)]
+async fn no_action_runs_while_testing() {
+    let (rig, ctl, closed) = testing(with_buttons(vec![("g6", key("a"))], vec![]), vec![]).await;
+    start_test(&rig, &closed);
+    sent_in_order(&ctl, &[remap_write(&[1, 0, 0, 0, 0])]).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    rig.buttons.buttons(mouse_id(), vec![6]);
+    rig.buttons.buttons(mouse_id(), vec![]);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(rig.typer.take(), []);
+}
+
+/// G1 bound elsewhere (G2 the left click) is a left click while testing, and the daemon sends nothing
+/// for it.
+#[tokio::test(start_paused = true)]
+async fn left_click_stays_native() {
+    let mut script = onboard_read();
+    // G1 is the daemon's: out of the table
+    script.extend([
+        reply(0x09, 1, &[2], &[]),
+        reply(0x0A, 3, &[], &[1, 2, 3, 4, 5]),
+        reply(0x0A, 4, &[0, 1, 3, 4, 5], &[]),
+        reply(0x0A, 3, &[], &[1, 2, 3, 4, 5]),
+        reply(0x0A, 1, &[], &[]),
+    ]);
+    script.extend(set_dpi(ONBOARD_DPI));
+    script.extend(test_on());
+    let (opener, ctl) = g502_opener(script);
+    let left = ButtonAction::Mouse(MouseButton::Left);
+    let rig = rig(
+        opener,
+        with_buttons(vec![("g1", key("a")), ("g2", left)], vec![]),
+    );
+    dpi_writes_reach(&ctl, 1).await;
+    start_test(&rig, &CancellationToken::new());
+    sent_in_order(&ctl, &[remap_write(&[1, 0, 0, 0, 0])]).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    rig.buttons.buttons(mouse_id(), vec![1]);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(rig.typer.take(), []);
+    // no mode or slot call but the first one into host mode
+    assert_eq!(sent(&ctl, frame::request(1, 0x09, 1, &[2])), 1);
+    assert_eq!(sent(&ctl, frame::request(1, 0x09, 3, &[0, 1])), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn disconnect_restores_bindings() {
+    let mut off = vec![
+        reply(0x0A, 3, &[], &[1, 2, 3, 4, 5]),
+        reply(0x0A, 4, &[1, 2, 3, 4, 5], &[]),
+    ];
+    off.extend(set_dpi(ONBOARD_DPI));
+    let (rig, ctl, closed) = testing(with_buttons(vec![("g6", key("a"))], vec![]), off).await;
+    start_test(&rig, &closed);
+    sent_in_order(&ctl, &[remap_write(&[1, 0, 0, 0, 0])]).await;
+
+    closed.cancel();
+    dpi_writes_reach(&ctl, 2).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(sent(&ctl, remap_write(&[1, 2, 3, 4, 5])), 2);
+    rig.buttons.buttons(mouse_id(), vec![6]);
+    assert_eq!(typed_reach(&rig.typer, 1).await, [a(true)]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn running_macros_stop_when_testing_starts() {
+    let held = MacroDef::Toggle {
+        steps: vec![Step::Down(parse_combo("a").unwrap()), Step::Wait(10_000)],
+    };
+    let config = with_buttons(
+        vec![("g6", ButtonAction::Macro("hold".into()))],
+        vec![("hold", held)],
+    );
+    let (rig, _ctl, closed) = testing(config, vec![]).await;
+    rig.buttons.buttons(mouse_id(), vec![6]);
+    assert_eq!(typed_reach(&rig.typer, 1).await, [a(true)]);
+
+    start_test(&rig, &closed);
+    assert_eq!(typed_reach(&rig.typer, 2).await, [a(true), a(false)]);
 }

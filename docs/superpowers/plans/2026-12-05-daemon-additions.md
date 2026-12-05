@@ -133,3 +133,18 @@ Unverified:
 - **The quit has never run against a real process**: listing with paths, ending, and finding the folder are untried (tests use made-up lists). Needs the user's OK.
 - Whether the updater brings G HUB back after this, and how soon, is untried; so is whether any process in the folder refuses a non-elevated daemon.
 - The window's confirm dialog names the agent and the tray app; the quit also closes G HUB's window and any other program in its folder.
+
+## D8: Tester mode
+
+Built:
+- `device.button_test(id, enabled)`: the mouse gets a remap table of G1 as left click and nothing else (RAM), its bindings leave the button engine (macros stop, held keys let go) and button events keep coming. Protocol stays 0.3.0.
+- It ends when the asking connection closes, when the mouse's link drops or it is removed (G HUB starting too), and on shutdown, which puts the factory table back as before.
+- The window's connector maps it, and the tester page asks again once a sleeping mouse or a lost daemon is back.
+
+Decisions:
+- Refused while an on-board profile is active: testing it would take the mouse out of its slot and back (feature 0x8100 calls). Switching to an on-board profile mid-test changes no mode or slot until the test ends.
+- A refusal is a message on the page; switching profile doesn't ask again until the page is reopened.
+- After a test the mouse is on the profile's default DPI stage, also with "keep stage".
+
+Unverified:
+- Nothing run against a mouse or a dev daemon: only the fake device. That G1 alone in the table leaves every other button silent, the wheel's tilt included, is untried on hardware.

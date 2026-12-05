@@ -75,6 +75,12 @@ pub trait TavoApi {
     #[method(name = "device.spy", with_extensions)]
     async fn device_spy(&self, id: DeviceId, enabled: bool) -> RpcResult<()>;
 
+    /// The button tester: while on, only left click reaches apps, no binding or macro runs and
+    /// button events keep coming. Also off once the caller's connection closes, the mouse's link
+    /// drops or the daemon stops. Refused while an on-board profile is active.
+    #[method(name = "device.button_test", with_extensions)]
+    async fn device_button_test(&self, id: DeviceId, enabled: bool) -> RpcResult<()>;
+
     /// Writes raw macro bytes to a flash sector. Writes flash.
     #[method(name = "debug.macro_write")]
     async fn debug_macro_write(&self, id: DeviceId, sector: u16, body: Vec<u8>) -> RpcResult<()>;

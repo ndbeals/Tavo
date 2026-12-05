@@ -12,7 +12,7 @@ use super::tester_vm::{PressLog, clock};
 use crate::assets::MONO_FONT;
 use crate::diagram::Diagram;
 use crate::model::{DeviceId, model_key, name_of};
-use crate::protocol::{DeviceKind, Request, RequestError};
+use crate::protocol::{DeviceKind, LinkStatus, Presence, Request, RequestError};
 use crate::session::{Pressed, Session};
 use crate::theme::ActivePalette as _;
 use crate::widgets::{Button, Icon, IconName};
@@ -81,7 +81,6 @@ impl TesterPage {
     }
 
     /// Turns testing off. The shell calls this as the page is left and as the window closes.
-    // shortcut: a daemon restarted under the page isn't asked again until the page is reopened.
     pub fn leave(&mut self, cx: &mut Context<Self>) {
         self.open = false;
         if let Some(id) = self.testing.take() {
@@ -94,18 +93,28 @@ impl TesterPage {
         }
     }
 
-    /// Asks for testing once the mouse is known; leaves if another device is picked.
+    /// Asks for testing once the mouse can be reached; leaves if another device is picked.
     fn sync(&mut self, cx: &mut Context<Self>) {
         if !self.open {
             return;
         }
-        let Some(device) = self.session.read(cx).selected_device() else {
+        let session = self.session.read(cx);
+        let connected = *session.link() == LinkStatus::Connected;
+        let Some(device) = session.selected_device() else {
             return;
         };
         let (id, mouse) = (device.info.id.clone(), device.kind == DeviceKind::Mouse);
+        // The daemon ends a test when it stops or the mouse's link drops: asked again once back.
+        if !connected || device.presence != Presence::Connected {
+            self.testing = None;
+            return;
+        }
         match &self.testing {
             Some(tested) if *tested != id => cx.emit(Done),
-            None if mouse => self.start(id, cx),
+            None if mouse => {
+                self.refused = None;
+                self.start(id, cx)
+            }
             _ => {}
         }
     }
@@ -333,7 +342,7 @@ mod tests {
     use crate::fake::{FakeDaemon, screens};
     use crate::model::{DeviceId, Opening};
     use crate::pages::testing::{self, press};
-    use crate::protocol::{Envelope, Inbound, Request, RequestError, Update};
+    use crate::protocol::{Envelope, Inbound, Presence, Request, RequestError, Update};
     use tavo_ipc::ErrorCode;
 
     type Requests = UnboundedReceiver<Envelope>;
@@ -458,6 +467,22 @@ mod tests {
         }
         click(window, "test-buttons", cx);
         assert!(label(window, "tester-refused", cx).is_none(), "asked again");
+    }
+
+    /// The daemon ends the test when the mouse's link drops.
+    #[gpui_kit::test]
+    fn a_woken_mouse_is_tested_again(cx: &mut TestAppContext) {
+        let (window, mut requests, replies) = testing::open(Opening::default(), cx);
+        click(window, "test-buttons", cx);
+        assert_eq!(asked(&mut requests), [testing_is(true)]);
+        let mut devices = FakeDaemon::seeded().devices;
+        for presence in [Presence::Asleep, Presence::Connected] {
+            devices[0].presence = presence;
+            let update = Update::Devices(devices.clone());
+            replies.send(Inbound::Update(update)).unwrap();
+            cx.run_until_parked();
+        }
+        assert_eq!(asked(&mut requests), [testing_is(true)]);
     }
 
     /// The screen opens on the tester before the window has heard of any device.

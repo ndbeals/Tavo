@@ -84,6 +84,7 @@ trait Daemon {
     async fn running_apps(&self) -> Result<Vec<RunningApp>, RequestError>;
     async fn scan_games(&self) -> Result<Vec<Game>, RequestError>;
     async fn quit_ghub(&self) -> Result<(), RequestError>;
+    async fn button_test(&self, id: DeviceId, on: bool) -> Result<(), RequestError>;
 }
 
 /// Connects to `instance`'s daemon, starting it if it isn't running, and follows it from a
@@ -537,14 +538,13 @@ impl Mirror {
                 }
                 return result;
             }
+            Request::ButtonTest { id, on } => {
+                return daemon.button_test(id, on).await.map(done);
+            }
             // Already running.
             Request::StartDaemon => return Ok(Reply::Done),
-            _ => {
-                return Err(RequestError {
-                    message: "Not available yet".into(),
-                    code: Some(ErrorCode::NotAvailable.code()),
-                });
-            }
+            // Sent on a thread of its own, before this.
+            Request::SetAutostart(_) => return Err(not_default()),
         };
         // Whether or not it took, what holds now goes before the answer.
         if daemon.connected() {
@@ -816,6 +816,10 @@ impl Daemon for Rpc {
 
     async fn quit_ghub(&self) -> Result<(), RequestError> {
         call(self.client.ghub_quit().await)
+    }
+
+    async fn button_test(&self, id: DeviceId, on: bool) -> Result<(), RequestError> {
+        call(self.client.device_button_test(id, on).await)
     }
 }
 

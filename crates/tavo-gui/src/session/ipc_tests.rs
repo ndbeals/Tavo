@@ -192,6 +192,10 @@ impl Daemon for FakeLink {
     async fn quit_ghub(&self) -> Result<(), RequestError> {
         Ok(())
     }
+
+    async fn button_test(&self, _: DeviceId, _: bool) -> Result<(), RequestError> {
+        Ok(())
+    }
 }
 
 struct Window {
@@ -326,24 +330,6 @@ async fn incompatible_daemon_is_reported_not_retried_blindly() {
         tick(100).await;
         assert_eq!(*window.fake.attempts.borrow(), [true, false]);
         assert_eq!(window.links(), [LinkStatus::Connected]);
-    })
-    .await;
-}
-
-#[tokio::test(start_paused = true)]
-async fn unmapped_request_says_not_available() {
-    drive(vec![Ok(())], async |mut window| {
-        tick(100).await;
-        window.heard();
-        let id = DeviceId("046d:c539/1".into());
-        window.ask(Request::ButtonTest { id, on: true });
-        tick(100).await;
-        let error = RequestError {
-            message: "Not available yet".into(),
-            code: Some(ErrorCode::NotAvailable.code()),
-        };
-        let result = Err(error);
-        assert_eq!(window.heard(), [Inbound::Reply { id: 1, result }]);
     })
     .await;
 }

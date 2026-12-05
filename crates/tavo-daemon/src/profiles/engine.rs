@@ -6,6 +6,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use jsonrpsee::ConnectionId;
 use jsonrpsee::core::RpcResult;
 use tavo_core::config::{
     ActiveProfile, ActiveReason, ButtonAction, DpiOnSwitch, MacroDef, ProfileAction, ProfileId,
@@ -14,6 +15,7 @@ use tavo_core::config::{
 };
 use tavo_core::{DeviceId, DeviceInfo, OnboardProfile, ProfileSlot};
 use tavo_hidpp::decode;
+use tavo_ipc::transport::Peer;
 use tavo_ipc::{ErrorCode, Event, OnboardState, Topic};
 use tokio::sync::broadcast::{self, error::RecvError};
 use tokio::sync::{Notify, mpsc, watch};
@@ -66,6 +68,8 @@ struct Shared {
     onboard: BTreeMap<ProfileId, OnboardState>,
     /// The remap table's length by model key, once read.
     remap_len: BTreeMap<String, usize>,
+    /// The mice under the button tester, each with the connection that asked.
+    tests: Vec<(DeviceId, ConnectionId)>,
 }
 
 impl Shared {
@@ -116,6 +120,7 @@ impl ProfileEngine {
             flash: Vec::new(),
             onboard: BTreeMap::new(),
             remap_len: BTreeMap::new(),
+            tests: Vec::new(),
         }));
         let (saved, saved_rx) = mpsc::unbounded_channel();
         let picked = Arc::new(Notify::new());
@@ -242,6 +247,45 @@ impl ProfileEngine {
         };
         self.picked.notify_one();
         Ok(active)
+    }
+
+    /// The button tester on `id`: while on, only left click reaches apps and no binding or macro
+    /// runs, with button reports still coming. `on` is the asking connection: its closing, the
+    /// mouse's link dropping or the daemon stopping ends it too. All of it is RAM.
+    pub fn button_test(&self, id: &DeviceId, on: Option<Peer>) -> Result<(), String> {
+        let mut s = self.shared.lock().unwrap();
+        if on.is_some() {
+            let config = self.config.borrow().clone();
+            let lock = config.settings.app.lighting_lock.as_ref();
+            // leaving and re-entering the slot would take 0x8100 calls, one of which may persist
+            if resolve(&config.profiles, &s.active.id, lock)
+                .onboard
+                .is_some()
+            {
+                return Err(
+                    "This profile runs from the mouse's own memory. Switch to another \
+                            profile, then open this page again."
+                        .into(),
+                );
+            }
+        }
+        s.tests.retain(|(tested, _)| tested != id);
+        if let Some(peer) = on {
+            s.tests.push((id.clone(), peer.id));
+            let (shared, picked, id) = (self.shared.clone(), self.picked.clone(), id.clone());
+            tokio::spawn(async move {
+                peer.closed.cancelled().await;
+                let mut s = shared.lock().unwrap();
+                let held = s.tests.len();
+                s.tests.retain(|t| *t != (id.clone(), peer.id));
+                if s.tests.len() != held {
+                    picked.notify_one();
+                }
+            });
+        }
+        drop(s);
+        self.picked.notify_one();
+        Ok(())
     }
 
     /// A profile button: each is a manual pick.
@@ -579,7 +623,11 @@ impl Runner {
     /// Drops a mouse, and with it its slot 1 and everything the button engine holds for it.
     fn forget(&mut self, id: &DeviceId) {
         self.mice.retain(|m| m.info.id != *id);
-        self.shared.lock().unwrap().flash.retain(|f| f.id != *id);
+        {
+            let mut s = self.shared.lock().unwrap();
+            s.flash.retain(|f| f.id != *id);
+            s.tests.retain(|(tested, _)| tested != id);
+        }
         self.buttons.set_bindings(id.clone(), None);
     }
 
@@ -594,6 +642,7 @@ impl Runner {
             self.reread(id).await;
             return true;
         }
+        self.shared.lock().unwrap().tests.retain(|t| t.0 != *id);
         if let Some(mouse) = self.mice.iter_mut().find(|m| m.info.id == *id)
             && mouse.bound.take().is_some()
         {
@@ -711,7 +760,9 @@ impl Runner {
             let settings = (resolved.mice.get(&model_key(&mouse.info.name))).unwrap_or(&empty);
             let caps = &mouse.info.capabilities;
             let slot1 = mouse.flash.as_ref().map(|f| &f.slot1);
-            let onboard_slot = resolved.onboard.filter(|_| caps.onboard_profiles);
+            let testing = (self.shared.lock().unwrap().tests.iter()).any(|t| t.0 == mouse.info.id);
+            // under test it stays in host mode, whatever profile becomes active meanwhile
+            let onboard_slot = (resolved.onboard).filter(|_| caps.onboard_profiles && !testing);
             let keep = config.settings.daemon.dpi_on_switch == DpiOnSwitch::KeepStage;
             let dpi = DpiStages {
                 keep,
@@ -730,11 +781,10 @@ impl Runner {
                 onboard_slot,
                 dpi: dpi.stages.get(stage).copied(),
                 report_rate: settings.report_rate.as_ref().map(|r| r.value),
-                remap: Some(remap(
-                    &normal,
-                    &gshift,
-                    mouse.remap_len.unwrap_or(REMAP_MAX),
-                )),
+                remap: Some(match testing {
+                    true => left_click_only(mouse.remap_len.unwrap_or(REMAP_MAX)),
+                    false => remap(&normal, &gshift, mouse.remap_len.unwrap_or(REMAP_MAX)),
+                }),
                 lighting: zones(settings, caps),
             };
             let bindings = |len: Option<usize>| {
@@ -748,7 +798,10 @@ impl Runner {
                 );
                 (active.id.clone(), b)
             };
-            if onboard_slot.is_none() && mouse.bound.as_ref() != Some(&bindings(mouse.remap_len)) {
+            if onboard_slot.is_none()
+                && !testing
+                && mouse.bound.as_ref() != Some(&bindings(mouse.remap_len))
+            {
                 // new bindings put the button engine back on the default stage: send its DPI
                 mouse.applied.dpi = None;
             }
@@ -770,6 +823,12 @@ impl Runner {
                                 .unwrap()
                                 .remap_len
                                 .insert(key, table.len());
+                            // as soon as the table is in, even if a later write fails; not before,
+                            // or a software-run left click would be lost with the table unchanged
+                            if testing {
+                                mouse.bound = None;
+                                self.buttons.set_bindings(mouse.info.id.clone(), None);
+                            }
                         }
                         mouse.applied.record(w);
                     }
@@ -814,7 +873,10 @@ impl Runner {
             }
             mouse.failures = 0;
             let id = mouse.info.id.clone();
-            if onboard_slot.is_some() {
+            if testing {
+                mouse.bound = None;
+                self.buttons.set_bindings(id, None);
+            } else if onboard_slot.is_some() {
                 // the mouse runs its own buttons on its slot
                 if mouse.bound.take().is_some() {
                     self.buttons.set_bindings(id, None);
@@ -828,6 +890,11 @@ impl Runner {
             }
         }
     }
+}
+
+/// The button tester's remap table: G1 stays left click and every other button is taken out.
+fn left_click_only(len: usize) -> Vec<u8> {
+    (0..len).map(|i| u8::from(i == 0)).collect()
 }
 
 /// The DPI stages by number: slot 1's, with the profile's over them. The default and shift stages
