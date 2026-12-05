@@ -1,6 +1,6 @@
 //! GPUI tests: the sizes the Components table fixes, the callbacks, and the icon swap.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
@@ -676,8 +676,11 @@ fn confirm_resolves_true_on_confirm_once(cx: &mut TestAppContext) {
                         .child("x")
                         .into_any_element()
                 }),
-                left: Vec::new(),
+                left: None,
                 confirm: None,
+                live: None,
+                on_confirm: None,
+                handle: DialogHandle::default(),
                 enter_needs_focus: false,
                 width: px(460.),
             },
@@ -768,8 +771,11 @@ fn enter_in_the_body_does_not_confirm_when_the_spec_says_so(cx: &mut TestAppCont
                         .child(TextInput::new(&input))
                         .into_any_element()
                 }),
-                left: Vec::new(),
+                left: None,
                 confirm: Some(("Save".into(), ButtonKind::Primary)),
+                live: None,
+                on_confirm: None,
+                handle: DialogHandle::default(),
                 enter_needs_focus: true,
                 width: px(460.),
             },
@@ -795,6 +801,125 @@ fn enter_on_the_focused_confirm_button_confirms_once(cx: &mut TestAppContext) {
     settle(cx);
     assert_eq!(*answers.borrow(), ["true"]);
     assert!(!shown(window, "dialog-confirm", cx));
+}
+
+/// A dialog whose confirm follows `ready` and, when it is pressed, does what `on_confirm` says.
+fn open_live(
+    window: AnyWindowHandle,
+    ready: Rc<Cell<bool>>,
+    on_confirm: Option<DialogConfirm>,
+    cx: &mut TestAppContext,
+) -> (DialogHandle, Log) {
+    // As Save to mouse: Enter only on the button, once the confirm is more than a close.
+    let enter_needs_focus = on_confirm.is_some();
+    let handle = DialogHandle::default();
+    let answers = Log::default();
+    let answer = record(&answers);
+    let spec = DialogSpec {
+        title: "Live".into(),
+        body: Rc::new(|_, _| div().into_any_element()),
+        left: Some(Rc::new(|_, _| {
+            probe("left-note")
+                .test_support()
+                .child("note")
+                .into_any_element()
+        })),
+        confirm: Some(("Go".into(), ButtonKind::Primary)),
+        live: Some(Rc::new(move |_| DialogNow {
+            title: "Live".into(),
+            confirm: "Go".into(),
+            enabled: ready.get(),
+            alone: !ready.get(),
+        })),
+        on_confirm,
+        handle: handle.clone(),
+        enter_needs_focus,
+        width: px(460.),
+    };
+    cx.update_window(window, |_, window, cx| {
+        let task = open_dialog(window, cx, spec);
+        cx.spawn(async move |_| answer(task.await.to_string()))
+            .detach();
+    })
+    .unwrap();
+    cx.run_until_parked();
+    settle(cx);
+    (handle, answers)
+}
+
+/// What shows follows `live`, and a disabled confirm takes neither Enter nor a click.
+#[gpui_kit::test]
+fn a_live_dialog_waits_until_it_is_enabled(cx: &mut TestAppContext) {
+    let (window, _) = open_page(cx);
+    let ready = Rc::new(Cell::new(false));
+    let (handle, answers) = open_live(window, ready.clone(), None, cx);
+    assert!(shown(window, "left-note", cx));
+    assert!(!shown(window, "dialog-cancel", cx), "it stands alone");
+    keys(window, &["enter"], cx);
+    click(window, "dialog-confirm", cx);
+    assert!(answers.borrow().is_empty() && handle.is_open());
+
+    ready.set(true);
+    assert!(shown(window, "dialog-cancel", cx));
+    keys(window, &["enter"], cx);
+    settle(cx);
+    assert_eq!(*answers.borrow(), ["true"]);
+    assert!(!handle.is_open());
+}
+
+/// A confirm that keeps the dialog leaves the button, so a held Enter presses it once.
+#[gpui_kit::test]
+fn a_kept_dialog_takes_one_press_of_a_held_enter(cx: &mut TestAppContext) {
+    let (window, _) = open_page(cx);
+    let pressed = Rc::new(Cell::new(0));
+    let count = pressed.clone();
+    let on_confirm: DialogConfirm = Rc::new(move |_, _| {
+        count.set(count.get() + 1);
+        false
+    });
+    let ready = Rc::new(Cell::new(true));
+    let (handle, answers) = open_live(window, ready, Some(on_confirm), cx);
+    keys(window, &["tab", "tab", "enter"], cx);
+    for _ in 0..3 {
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            window.key_down("enter", true, cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+    }
+    assert_eq!(pressed.get(), 1);
+    assert!(handle.is_open() && answers.borrow().is_empty());
+    assert!(shown(window, "dialog-confirm", cx));
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        assert_ne!(window.find("dialog-confirm").focused(), Some(true));
+    })
+    .unwrap();
+    keys(window, &["escape"], cx);
+    assert_eq!(*answers.borrow(), ["false"]);
+}
+
+/// A late close of a dialog that is gone must not take the one opened since.
+#[gpui_kit::test]
+fn a_closed_handle_closes_nothing_else(cx: &mut TestAppContext) {
+    let (window, _) = open_page(cx);
+    let (first, _) = open_live(window, Rc::new(Cell::new(true)), None, cx);
+    keys(window, &["escape"], cx);
+    settle(cx);
+    let (second, answers) = open_live(window, Rc::new(Cell::new(true)), None, cx);
+    cx.update_window(window, |_, window, cx| first.close(window, cx))
+        .unwrap();
+    cx.run_until_parked();
+    settle(cx);
+    assert!(second.is_open() && shown(window, "dialog-confirm", cx));
+
+    cx.update_window(window, |_, window, cx| close_dialogs(window, cx))
+        .unwrap();
+    cx.run_until_parked();
+    settle(cx);
+    assert_eq!(*answers.borrow(), ["false"]);
+    assert!(!second.is_open() && !shown(window, "dialog-confirm", cx));
 }
 
 #[gpui_kit::test]

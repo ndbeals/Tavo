@@ -417,8 +417,13 @@ impl Gallery {
                                 .child("ExampleBrowser.exe")
                                 .into_any_element()
                         }),
-                        left: vec![Button::new("browse", "Browse for app...")],
+                        left: Some(Rc::new(|_, _| {
+                            Button::new("browse", "Browse for app...").into_any_element()
+                        })),
                         confirm: Some(("Add".into(), ButtonKind::Primary)),
+                        live: None,
+                        on_confirm: None,
+                        handle: DialogHandle::default(),
                         enter_needs_focus: false,
                         width: px(560.),
                     };
