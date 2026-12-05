@@ -15,6 +15,8 @@ use super::profiles_vm::{
     rows, slot_line, tree,
 };
 use crate::assets::MONO_FONT;
+use crate::dialogs::add_app::{self, AddTo};
+use crate::dialogs::{delete_profile, new_profile};
 use crate::model::{
     Edit, OnboardState, ProfileId, ProfileSummary, model_key, name_of, profile_labels,
 };
@@ -317,6 +319,18 @@ impl ProfilesPage {
         self.linked = Some(id);
     }
 
+    /// For a dev screen: [`Self::select`] without the click that moves the tree's highlight.
+    #[cfg(any(test, feature = "fake"))]
+    pub(crate) fn show_profile(
+        &mut self,
+        id: ProfileId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.shape = None;
+        self.select(id, window, cx);
+    }
+
     fn select(&mut self, id: ProfileId, window: &mut Window, cx: &mut Context<Self>) {
         if self.selected.as_ref() == Some(&id) {
             return;
@@ -488,9 +502,59 @@ impl ProfilesPage {
             )
     }
 
+    fn new_profile(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.commit_name(window, cx);
+        let parent = self.selected.clone();
+        let parent = parent.unwrap_or_else(ProfileId::default_id);
+        new_profile::open(&self.session, parent, "", window, cx);
+    }
+
+    fn delete(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.commit_name(window, cx);
+        if let Some(id) = self.selected.clone() {
+            delete_profile::open(&self.session, id, window, cx);
+        }
+    }
+
+    /// "+ Add app or folder", for the selected profile.
+    fn add_app(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.commit_name(window, cx);
+        let Some((summary, detail)) = self.shown(cx) else {
+            return;
+        };
+        let profile = summary.id.clone();
+        let to = AddTo {
+            title: format!("Add app or folder to {}", summary.name).into(),
+            // Either kind of link.
+            taken: (summary.apps.iter())
+                .chain(&detail.running_apps)
+                .cloned()
+                .collect(),
+            there: "already linked",
+            folders: true,
+            selected: None,
+        };
+        let added = add_app::open(&self.session, to, window, cx);
+        cx.spawn_in(window, async move |this, cx| {
+            let Some(app) = added.await else {
+                return;
+            };
+            // The page is gone only with the window. A new link is "in focus".
+            let _ = this.update_in(cx, |this, window, cx| {
+                // The file may have broken while the dialog was up.
+                if page_state(this.session.read(cx).state(), None, &profile).read_only {
+                    return;
+                }
+                let link = Edit::LinkApp { profile, app };
+                this.send(Request::Edit(link), window, cx);
+            });
+        })
+        .detach();
+    }
+
     /// Name, "Inherits from" and Delete.
-    fn title_row(&self, read_only: bool, cx: &App) -> impl IntoElement + use<> {
-        let p = cx.palette();
+    fn title_row(&self, read_only: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let p = cx.palette().clone();
         let root = self.selected.as_ref() == Some(&ProfileId::default_id());
         let muted = |text: &'static str| div().text_color(p.muted_text).child(text);
         let name = div()
@@ -504,10 +568,10 @@ impl ProfilesPage {
                 .placeholder("None")
                 .disabled(read_only || root),
         );
-        // shortcut: does nothing; its dialog is Task 20.
         let delete = Button::new("profile-delete", "Delete")
             .danger_ghost()
-            .disabled(read_only || root);
+            .disabled(read_only || root)
+            .on_click(cx.listener(|page, _, window, cx| page.delete(window, cx)));
         let field = |label, control: AnyElement| {
             div()
                 .flex()
@@ -604,10 +668,10 @@ impl ProfilesPage {
                 .bg(p.frame)
                 .children(rows)
         });
-        // shortcut: does nothing; its dialog is Task 20.
         let add = Button::new("add-app", "+ Add app or folder")
             .accent_ghost()
-            .disabled(read_only);
+            .disabled(read_only)
+            .on_click(cx.listener(|page, _, window, cx| page.add_app(window, cx)));
 
         let id = &summary.id;
         let app = self.profiles(cx).map(|profiles| &profiles.settings.app);
@@ -893,7 +957,7 @@ impl ProfilesPage {
                                     .text_color(p.muted_text)
                                     .child("Writes to the mouse's flash memory"),
                             )
-                            .child(save_button(state)),
+                            .child(save_button(state, &self.session, id)),
                     ),
             )
     }
@@ -963,7 +1027,7 @@ impl ProfilesPage {
 }
 
 /// An 11/600 `muted_text` section label.
-pub(super) fn section_label(label: impl Into<SharedString>, cx: &App) -> Div {
+pub(crate) fn section_label(label: impl Into<SharedString>, cx: &App) -> Div {
     div()
         .text_size(px(11.))
         .line_height(px(14.))
@@ -974,11 +1038,12 @@ pub(super) fn section_label(label: impl Into<SharedString>, cx: &App) -> Div {
 
 impl Render for ProfilesPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // shortcut: both do nothing; their dialogs are Tasks 20 and 21.
+        // shortcut: "Scan for games" does nothing; its dialog is Task 21.
         let actions = vec![
             Button::new("scan-games", "Scan for games").into_any_element(),
             Button::new("new-profile", "+ New profile")
                 .primary()
+                .on_click(cx.listener(|page, _, window, cx| page.new_profile(window, cx)))
                 .into_any_element(),
         ];
         let line = self.active_line(cx);
@@ -1327,12 +1392,11 @@ mod tests {
     }
 
     #[gpui_kit::test]
-    fn dialog_buttons_do_nothing_yet(cx: &mut TestAppContext) {
+    fn scan_for_games_does_nothing_yet(cx: &mut TestAppContext) {
         let mut page = open(cx);
-        for button in ["scan-games", "new-profile", "add-app", "profile-delete"] {
-            page.click(button, cx);
-        }
+        page.click("scan-games", cx);
         assert_eq!(page.sent(), []);
+        assert!(!page.shows("dialog-confirm", cx));
     }
 
     #[gpui_kit::test]

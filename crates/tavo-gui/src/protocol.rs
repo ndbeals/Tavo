@@ -80,6 +80,8 @@ pub enum Request {
     Diagnostics,
     /// Closes G HUB's agent and tray app: only after a confirm.
     QuitGhub,
+    /// The apps with a window now. Answered with [`Reply::Apps`].
+    RunningApps,
     /// The button tester: while on, only left click reaches apps and presses keep coming.
     ButtonTest {
         id: DeviceId,
@@ -211,6 +213,15 @@ pub enum Reply {
     /// Newest first.
     Backups(Vec<Backup>),
     Report(String),
+    Apps(Vec<RunningApp>),
+}
+
+/// A running app, as the add-app dialog lists it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RunningApp {
+    /// Its file name.
+    pub name: String,
+    pub path: PathBuf,
 }
 
 #[derive(Debug, Clone, PartialEq)]

@@ -236,7 +236,7 @@ impl Button {
         self
     }
 
-    /// Padding 16: an empty state's primary action.
+    /// Padding 16: an empty state's primary action, a dialog's confirm.
     pub fn wide(mut self) -> Self {
         self.wide = true;
         self

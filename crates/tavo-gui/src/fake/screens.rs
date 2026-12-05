@@ -3,12 +3,18 @@
 
 use std::time::SystemTime;
 
+use gpui_kit::{App, Entity, Window};
 use jiff::tz::TimeZone;
 use tavo_ipc::{ConfigDiagnostic, ConfigFileStatus, ConfigSeverity};
 
 use super::{FakeDaemon, seed};
+use crate::dialogs::add_app::{self, AddTo};
+use crate::dialogs::{confirm, delete_profile, new_profile, save_to_mouse};
 use crate::model::{HistoryStatus, Opening, Overlay, ProfileId, Route, View};
+use crate::pages::profiles::ProfilesPage;
+use crate::pages::settings_vm::stamp;
 use crate::protocol::{DeviceKind, DeviceSwitcher, GhubState, LinkStatus, Presence};
+use crate::session::Session;
 
 pub struct Screen {
     pub id: &'static str,
@@ -276,6 +282,48 @@ const SCREENS: &[Screen] = &[
         size: WINDOW,
         setup: |daemon| dropdown(daemon, Overlay::BatteryTooltip),
     },
+    // 26 is one sheet of dialogs: each has a screen of its own, over the page it opens from.
+    Screen {
+        id: "26-new",
+        size: WINDOW,
+        setup: |_| dialog("26-new", profiles_with_rail()),
+    },
+    Screen {
+        id: "26-addapp",
+        size: WINDOW,
+        setup: |_| dialog("26-addapp", profiles_with_rail()),
+    },
+    Screen {
+        id: "26-delete",
+        size: WINDOW,
+        setup: |_| dialog("26-delete", profiles_with_rail()),
+    },
+    Screen {
+        id: "26-save",
+        size: WINDOW,
+        setup: |_| dialog("26-save", profiles_with_rail()),
+    },
+    Screen {
+        id: "26-restore",
+        size: WINDOW,
+        setup: |_| {
+            let settings = Opening {
+                view: View::Settings,
+                ..Opening::default()
+            };
+            dialog("26-restore", settings)
+        },
+    },
+    Screen {
+        id: "26-quitghub",
+        size: WINDOW,
+        // Over 20, with undo and redo dim as the sheet draws them.
+        setup: |daemon| {
+            let opening = ghub(daemon, GhubState::Running);
+            daemon.history = HistoryStatus::default();
+            dialog("26-quitghub", opening)
+        },
+    },
     Screen {
         id: "widgets",
         // Tall enough for the whole page.
@@ -286,6 +334,61 @@ const SCREENS: &[Screen] = &[
         },
     },
 ];
+
+fn dialog(id: &'static str, opening: Opening) -> Opening {
+    Opening {
+        overlay: Overlay::Dialog(id),
+        ..opening
+    }
+}
+
+/// Opens the dialog of a `26-*` screen. Nothing is confirmed, so nothing is changed, and nothing
+/// here may open the system's file dialog.
+pub fn open_dialog(
+    id: &str,
+    session: &Entity<Session>,
+    profiles: &Entity<ProfilesPage>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let shooter = || seed::id("shooter");
+    match id {
+        "26-new" => new_profile::open(session, shooter(), "Arena", window, cx),
+        // Dropping the task only drops the answer; the dialog stays.
+        "26-addapp" => drop(add_app::open(
+            session,
+            shooter_apps(session, cx),
+            window,
+            cx,
+        )),
+        "26-delete" => {
+            let games = seed::id("games");
+            profiles.update(cx, |page, cx| page.show_profile(games.clone(), window, cx));
+            delete_profile::open(session, games, window, cx);
+        }
+        "26-save" => save_to_mouse::open(session, shooter(), window, cx),
+        "26-restore" => confirm::restore(&stamp(local(14, 20)), window, cx).detach(),
+        "26-quitghub" => confirm::quit_ghub(window, cx).detach(),
+        _ => {}
+    }
+}
+
+/// 26 draws a running browser picked.
+fn shooter_apps(session: &Entity<Session>, cx: &App) -> AddTo {
+    let profiles = session.read(cx).state().profiles.as_ref();
+    let taken = profiles.map(|p| {
+        let summary = p.list.iter().find(|s| s.id == seed::id("shooter"));
+        summary.map(|s| s.apps.clone()).unwrap_or_default()
+    });
+    let browser = seed::running_apps().into_iter().next();
+    AddTo {
+        title: "Add app or folder to Shooter".into(),
+        taken: taken.unwrap_or_default(),
+        there: "already linked",
+        folders: true,
+        selected: browser.map(|app| app.path.display().to_string()),
+    }
+}
 
 /// The two problems screen 21 lists, as test and screen setups put them in. `refused`: the file
 /// takes no edits, as 25c draws Shooter's.
@@ -384,9 +487,13 @@ fn dropdown(daemon: &mut FakeDaemon, overlay: Overlay) -> Opening {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use gpui_kit::test::TestWindowExt as _;
+    use gpui_kit::{AppContext as _, TestAppContext};
+
+    use super::{FakeDaemon, SCREENS, find, seed};
     use crate::model::OnboardState;
-    use crate::protocol::{Inbound, Update};
+    use crate::pages::testing;
+    use crate::protocol::{Inbound, Request, Update};
 
     #[test]
     fn profile_screens_show_their_slot_states() {
@@ -404,6 +511,29 @@ mod tests {
         assert_eq!(slot("16-profiles"), (Some(OnboardState::Saved), 6));
         assert_eq!(slot("25a-outofdate"), (Some(OnboardState::OutOfDate), 6));
         assert_eq!(slot("25b-notonmouse"), (None, 6));
+    }
+
+    #[gpui_kit::test]
+    fn dialog_screens_open_their_dialog_and_change_nothing(cx: &mut TestAppContext) {
+        let ids = SCREENS.iter().filter(|s| s.id.starts_with("26-"));
+        for screen in ids {
+            let mut daemon = FakeDaemon::seeded();
+            let opening = (screen.setup)(&mut daemon);
+            let (window, mut requests, _replies) = testing::open_on(&daemon, opening, None, cx);
+            let shown = cx
+                .update_window(window, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.try_find("dialog-confirm").is_some()
+                })
+                .unwrap();
+            assert!(shown, "{}", screen.id);
+            let mut changes = std::iter::from_fn(|| requests.try_recv().ok())
+                .map(|e| e.request)
+                .filter(|r| !matches!(r, Request::RunningApps | Request::Backups));
+            assert_eq!(changes.next(), None, "{}", screen.id);
+            assert!(!cx.did_prompt_for_paths(), "{}", screen.id);
+            cx.update(|cx| cx.refresh_windows());
+        }
     }
 
     #[test]

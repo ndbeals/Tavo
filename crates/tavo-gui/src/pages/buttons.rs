@@ -552,7 +552,7 @@ impl Render for ButtonsPage {
         let actions = vec![
             test.into_any_element(),
             layer.into_any_element(),
-            save_button(may).into_any_element(),
+            save_button(may, &self.session, profile).into_any_element(),
         ];
         let stacked = window.viewport_size().width < px(STACK_BELOW);
         let page = cx.weak_entity();

@@ -188,6 +188,7 @@ impl FakeDaemon {
                 }
             }
             Request::Diagnostics => Ok(Reply::Report(seed::REPORT.into())),
+            Request::RunningApps => Ok(Reply::Apps(seed::running_apps())),
             Request::ButtonTest { id, on } => {
                 if self.devices.iter().any(|d| d.info.id == id) {
                     let presses = if on { self.presses.as_slice() } else { &[] };

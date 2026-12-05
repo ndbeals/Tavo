@@ -598,7 +598,7 @@ impl Render for DpiPage {
             .map(|banner| div().flex_none().px(px(16.)).pt(px(16.)).child(banner));
         let hint = asleep_hint(device, may, cx);
 
-        let actions = vec![save_button(may).into_any_element()];
+        let actions = vec![save_button(may, &self.session, profile).into_any_element()];
         let header = page_header("DPI & Report rate", line, actions, cx);
         let stacked = window.viewport_size().width < px(STACK_BELOW);
         let stages = self.stages(may.read_only, window, cx);

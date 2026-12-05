@@ -1,5 +1,7 @@
 //! The shell against the fake daemon: what it shows, and what its controls ask for.
 
+use std::time::Duration;
+
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
     AnyWindowHandle, AppContext as _, Bounds, ElementId, Entity, TestAppContext, WindowBounds,
@@ -10,7 +12,7 @@ use gpui_kit::{
 use super::switcher::battery_tone;
 use super::{Shell, Switcher, bind_keys, open_root, switcher, switcher_mode};
 use crate::fake::FakeDaemon;
-use crate::model::{ActiveReason, HistoryStatus, Opening, ProfileId};
+use crate::model::{ActiveReason, HistoryStatus, Opening, ProfileId, View};
 use crate::protocol::{DeviceKind, DeviceSwitcher, Inbound, Request, Update};
 use crate::session::Session;
 use crate::widgets::Tone;
@@ -59,6 +61,28 @@ fn open_with_shell(
         session.expect("made above"),
         shell.expect("made above"),
     )
+}
+
+/// A dialog belongs to the view it was opened on, so a save waiting in one is left with it.
+#[gpui_kit::test]
+fn leaving_the_view_closes_its_dialog(cx: &mut TestAppContext) {
+    let (window, _, shell) = open_with_shell(cx, FakeDaemon::seeded());
+    let answer = cx
+        .update_window(window, |_, window, cx| {
+            crate::dialogs::confirm::quit_ghub(window, cx)
+        })
+        .unwrap();
+    cx.run_until_parked();
+    assert!(shown(window, "dialog-confirm", cx));
+    cx.update_window(window, |_, window, cx| {
+        shell.update(cx, |shell, cx| shell.show(View::Settings, window, cx))
+    })
+    .unwrap();
+    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.run_until_parked();
+    assert!(!shown(window, "dialog-confirm", cx));
+    cx.spawn(|_| async move { assert!(!answer.await) }).detach();
+    cx.run_until_parked();
 }
 
 fn shown(window: AnyWindowHandle, id: impl Into<ElementId>, cx: &mut TestAppContext) -> bool {
