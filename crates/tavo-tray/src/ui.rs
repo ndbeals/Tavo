@@ -21,22 +21,10 @@ pub fn open_enabled(gui: Option<&Path>) -> bool {
     gui.is_some()
 }
 
-/// A filled circle.
-// shortcut: placeholder until project 4 has an app icon, then include_bytes! it
-pub fn placeholder_icon() -> Icon {
-    let centre = (ICON_SIZE as f32 - 1.0) / 2.0;
-    let radius = ICON_SIZE as f32 / 2.0 - 1.0;
-    let rgba = (0..ICON_SIZE * ICON_SIZE)
-        .flat_map(|i| {
-            let x = (i % ICON_SIZE) as f32 - centre;
-            let y = (i / ICON_SIZE) as f32 - centre;
-            if x * x + y * y <= radius * radius {
-                [0x00, 0xb4, 0xd8, 0xff]
-            } else {
-                [0; 4]
-            }
-        })
-        .collect();
+/// The app icon as raw 32x32 RGBA, rendered from the window's icon:
+/// `magick -background none -density 384 crates/tavo-gui/assets/icon.svg -resize 32x32 -depth 8 rgba:crates/tavo-tray/assets/icon-32.rgba`
+pub fn app_icon() -> Icon {
+    let rgba = include_bytes!("../assets/icon-32.rgba").to_vec();
     Icon::from_rgba(rgba, ICON_SIZE, ICON_SIZE).expect("a 32x32 RGBA buffer is a valid icon")
 }
 
@@ -57,7 +45,7 @@ mod tests {
     }
 
     #[test]
-    fn placeholder_icon_builds() {
-        let _ = placeholder_icon();
+    fn app_icon_builds() {
+        let _ = app_icon();
     }
 }

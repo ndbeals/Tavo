@@ -8,7 +8,7 @@ use gpui_kit::{
 
 // Not `super::*`: the module's `gpui_kit::*` would shadow `#[test]`.
 use super::switcher::battery_tone;
-use super::{Shell, Switcher, bind_keys, switcher, switcher_mode};
+use super::{Shell, Switcher, bind_keys, open_root, switcher, switcher_mode};
 use crate::fake::FakeDaemon;
 use crate::model::{ActiveReason, HistoryStatus, Opening, Overlay, ProfileId, View};
 use crate::protocol::{DeviceKind, DeviceSwitcher, Inbound, Request, Update};
@@ -114,6 +114,35 @@ fn pin(session: &Entity<Session>, cx: &mut TestAppContext) -> Option<ProfileId> 
             .pinned
             .clone()
     })
+}
+
+#[gpui_kit::test]
+fn elevated_window_does_not_connect(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        crate::assets::load_fonts(cx);
+        crate::theme::init(cx);
+    });
+    let open = |elevated, cx: &mut TestAppContext| {
+        let mut connected = false;
+        let window = cx.update(|cx| {
+            let connect = |cx: &mut gpui_kit::App| {
+                connected = true;
+                crate::fake::connect(None, cx)
+            };
+            open_root(WindowOptions::default(), elevated, connect, cx)
+        });
+        cx.run_until_parked();
+        (window, connected)
+    };
+    let (elevated, normal) = (open(true, cx), open(false, cx));
+    assert!(!elevated.1);
+    assert!(shown(elevated.0, "elevated", cx));
+    assert!(!shown(elevated.0, "page-Buttons", cx));
+
+    assert!(normal.1);
+    assert!(shown(normal.0, "page-Buttons", cx));
+    assert!(!shown(normal.0, "elevated", cx));
 }
 
 #[test]

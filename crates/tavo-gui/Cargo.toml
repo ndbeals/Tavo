@@ -19,6 +19,7 @@ fake = []
 [dependencies]
 tavo-core.workspace = true
 tavo-ipc.workspace = true
+interprocess.workspace = true
 tokio = { workspace = true, features = ["sync"] }
 gpui-kit.workspace = true
 rust-embed.workspace = true
@@ -30,4 +31,5 @@ usage-rs.workspace = true
 embed-resource.workspace = true
 
 [dev-dependencies]
+tempfile.workspace = true
 gpui-kit = { workspace = true, features = ["test-support"] }

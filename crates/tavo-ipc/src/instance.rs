@@ -99,6 +99,9 @@ pub struct Paths {
     /// The tray's single-instance lock, separate from the daemon's.
     pub tray_lock_file: PathBuf,
     pub tray_pid_file: PathBuf,
+    /// The window's single-instance lock.
+    pub gui_lock_file: PathBuf,
+    pub gui_pid_file: PathBuf,
     /// Passwords and tokens (`secrets.toml`). Never in the config folder, so never in git.
     pub secrets_file: PathBuf,
     /// Each panel's active profile (`state.toml`); never edited by hand.
@@ -131,6 +134,8 @@ impl Paths {
             pid_file: instance_dir.join("tavod.pid"),
             tray_lock_file: instance_dir.join("tavo-tray.lock"),
             tray_pid_file: instance_dir.join("tavo-tray.pid"),
+            gui_lock_file: instance_dir.join("tavo-gui.lock"),
+            gui_pid_file: instance_dir.join("tavo-gui.pid"),
             secrets_file: instance_dir.join("secrets.toml"),
             state_file: instance_dir.join("state.toml"),
             backup_dir: instance_dir.join("backups"),
@@ -376,6 +381,8 @@ mod tests {
         assert_eq!(p.log_dir, PathBuf::from("x").join("logs"));
         assert_eq!(p.report_dir, PathBuf::from("x").join("reports"));
         assert_eq!(p.pid_file, PathBuf::from("x").join("tavod.pid"));
+        assert_eq!(p.gui_lock_file, PathBuf::from("x").join("tavo-gui.lock"));
+        assert_eq!(p.gui_pid_file, PathBuf::from("x").join("tavo-gui.pid"));
         assert_eq!(p.secrets_file, PathBuf::from("x").join("secrets.toml"));
         assert_eq!(p.state_file, PathBuf::from("x").join("state.toml"));
         assert_eq!(p.backup_dir, PathBuf::from("x").join("backups"));

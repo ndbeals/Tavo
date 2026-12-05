@@ -8,7 +8,7 @@ mod server;
 
 pub use client::{CONNECT_TIMEOUT, Client, ConnectError, connect};
 pub use framing::{MAX_MESSAGE_BYTES, line_codec};
-pub use listener::bind;
 #[cfg(test)]
 pub(crate) use listener::socket_name;
+pub use listener::{bind, bind_gui, connect_gui};
 pub use server::{Peer, SUBSCRIPTION_BUFFER, serve};

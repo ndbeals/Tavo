@@ -30,8 +30,6 @@ testing that a normal-user process can reach the admin daemon's pipe.
 
 - **Open tavo turns on by itself** once `tavo-gui.exe` is next to `tavo-tray.exe` (or `TAVO_GUI_PATH` is set).
   The tray finds the GUI once, at start, so restart the daemon after installing the GUI.
-- **Replace the placeholder icon** (a circle drawn in `crates/tavo-tray/src/ui.rs`, `shortcut:` comment) with the
-  app's icon via `include_bytes!`.
 - The GUI design (`superpowers/specs/2026-12-04-gui-design.md`, Non-goals) says settings that need the tray are shown
   disabled "until it exists". It exists now.
 - The GUI's tray requirements (single-instance, `connect_or_start`, never admin) are already in the GUI design.
