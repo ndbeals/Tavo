@@ -228,7 +228,10 @@ Design: `superpowers/specs/2026-12-04-gui-design.md`. Plan: `superpowers/plans/2
   `tray` branch was checked out in the main working tree, and another session's project 4 commits landed on it. They
   reached main through the merge. Use a separate worktree for branch work.
 
-## Hardware checks left by the GUI build (with Task 26, user present, G HUB closed)
+## Hardware checks left by the GUI build
+
+The plan's Task 26 (real-mouse pass) was skipped on 2026-12-05 at the user's request: nothing below has been tried.
+They need the user's OK and G HUB closed.
 
 - Cycle lighting and "disable lighting" on the mouse (cycle is tested only against `protocol.md`).
 - Breathing: find its bytes in RAM only; until then it is stored and never sent.
