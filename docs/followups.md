@@ -138,6 +138,7 @@ With G HUB closed, and only with the user's OK to run the default instance:
 | The autostart task is created from XML with no time limit and no battery conditions | `schtasks /create` defaults kill the daemon after 72 h and skip it on battery | An XML file to maintain |
 | An elevated process ignores `TAVO_TRAY_PATH` **and** `TAVO_GUI_PATH` and uses only the sibling exe | Both are user-writable, and both would run as admin | The user decided to keep both (2026-12-04). Cost: someone who starts a non-default instance as admin by hand has to put the exe next to `tavod.exe` |
 | `tavo daemon start` prints the not-admin hint. Switching to an out-of-date on-board profile logs a warning | The spec says so; the plan left both out | One line each |
+| Slot select comes after onboard mode, both when switching to an on-board profile and at shutdown. A host-mode "slot 0" read doesn't count as the mouse having moved slots | Hardware check 2026-12-05: the mouse refuses setCurrentProfile in host mode (error 0x02) and reports slot 0 there. The spec's order was slot, then mode | Unverified: switching to a real on-board profile in slots 2–5, since no profile uses one yet |
 | The DPI LED indicator is not built | The spec left it to the builder | None |
 
 ### Known limits

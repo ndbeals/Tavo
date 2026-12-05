@@ -212,23 +212,24 @@ impl DeviceManager {
         Ok(self.inner.with_percent(id, b))
     }
 
-    /// Stops watching, then puts every device back on slot 1 (if an on-board profile moved it),
-    /// turns button reporting off, puts the factory remap table back and puts it in onboard mode.
+    /// Stops watching, then turns button reporting off, puts the factory remap table back, puts every
+    /// device in onboard mode and back on slot 1 (if an on-board profile moved it).
     pub async fn shutdown(&self) {
         self.run.abort();
         let devices: Vec<_> = (self.inner.state.lock().unwrap().devices.drain(..))
             .map(|e| e.managed)
             .collect();
         for d in devices {
-            if d.slot_moved.load(Ordering::SeqCst) {
-                let _ = d.device.set_current_profile(1).await;
-            }
             // features a device lacks are refused without sending anything
             let _ = d.device.spy(false).await;
             if let Ok(table) = d.device.factory_remap_table().await {
                 let _ = d.device.set_remap_table(&table).await;
             }
             let _ = d.device.set_mode(Mode::Onboard).await;
+            // the mouse refuses setCurrentProfile in host mode, so slot 1 comes after onboard mode
+            if d.slot_moved.load(Ordering::SeqCst) {
+                let _ = d.device.set_current_profile(1).await;
+            }
         }
     }
 }
@@ -783,19 +784,20 @@ mod tests {
         assert!(manager.list().devices.is_empty());
     }
 
-    /// A mouse left on an on-board slot goes back to slot 1 before onboard mode; one on slot 1 is
-    /// not asked to select it again.
+    /// A mouse left on an on-board slot goes back to slot 1 after onboard mode (the mouse refuses
+    /// setCurrentProfile in host mode); one on slot 1 is not asked to select it again.
     #[tokio::test(start_paused = true)]
     async fn shutdown_restores_slot_1_only_when_moved() {
         for moved in [false, true] {
-            let mut script = Vec::new();
+            let mut script = vec![
+                reply(0x0A, 2, &[], &[]),
+                profiles_descr(),
+                reply(0x0A, 4, &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], &[]),
+                reply(0x09, 1, &[1], &[]),
+            ];
             if moved {
                 script.push(reply(0x09, 3, &[0, 1], &[]));
             }
-            script.push(reply(0x0A, 2, &[], &[]));
-            script.push(profiles_descr());
-            script.push(reply(0x0A, 4, &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], &[]));
-            script.push(reply(0x09, 1, &[1], &[]));
             let (opener, ctl) = g502_opener(script);
             let (manager, mut rx, _dir) = start(opener);
             next(&mut rx, added).await;
@@ -804,7 +806,7 @@ mod tests {
             manager.shutdown().await;
 
             let slot1 = frame::request(1, 0x09, 3, &[0, 1]).to_vec();
-            // spy off, the factory remap table (11 buttons), then onboard mode
+            // spy off, the factory remap table (11 buttons), onboard mode, then slot 1 if moved
             let mut want = vec![
                 frame::request(1, 0x0A, 2, &[]).to_vec(),
                 frame::request(1, 0x09, 0, &[]).to_vec(),
@@ -812,7 +814,7 @@ mod tests {
                 frame::request(1, 0x09, 1, &[1]).to_vec(),
             ];
             if moved {
-                want.insert(0, slot1.clone());
+                want.push(slot1.clone());
             }
             let writes = ctl.writes();
             assert!(writes.ends_with(&want), "moved {moved}: {writes:02x?}");

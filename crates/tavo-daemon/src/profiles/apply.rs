@@ -70,7 +70,8 @@ pub struct Target {
     pub lighting: Vec<(u8, Lighting)>,
 }
 
-/// The writes that bring a mouse to `target`. On-board: spy off, the slot, onboard mode, lighting.
+/// The writes that bring a mouse to `target`. On-board: spy off, onboard mode, the slot, lighting
+/// (the mouse refuses setCurrentProfile in host mode, so the slot comes after the mode).
 /// Host: slot 1 when `slot_moved` (the mouse sits on another slot), host mode, the remap table, spy
 /// on, report rate, DPI, lighting. Values equal to `applied` are left out.
 pub fn plan_writes(target: &Target, slot_moved: bool, applied: &Applied) -> Vec<Write> {
@@ -80,11 +81,11 @@ pub fn plan_writes(target: &Target, slot_moved: bool, applied: &Applied) -> Vec<
             if applied.spy != Some(false) {
                 writes.push(Write::Spy(false));
             }
-            if applied.slot != Some(slot) {
-                writes.push(Write::Slot(slot));
-            }
             if applied.mode != Some(Mode::Onboard) {
                 writes.push(Write::Mode(Mode::Onboard));
+            }
+            if applied.slot != Some(slot) {
+                writes.push(Write::Slot(slot));
             }
         }
         None => {

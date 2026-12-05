@@ -834,7 +834,8 @@ async fn read_flash(devices: &DeviceManager, mouse: &DeviceInfo) -> Option<Flash
     let (id, key) = (mouse.id.clone(), model_key(&mouse.name));
     let read = |d: Arc<ManagedDevice>| async move {
         let _flash = d.flash.lock().await;
-        if let Ok(slot) = d.device.current_profile().await {
+        // in host mode the mouse reports slot 0 (hardware check, 2026-12-05): that's no slot, not a move
+        if let Ok(slot @ 1..=5) = d.device.current_profile().await {
             d.slot_moved.store(slot != 1, Ordering::SeqCst);
         }
         let directory = d.device.profile_directory().await?;
