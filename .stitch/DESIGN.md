@@ -81,7 +81,7 @@ They are the only saturated colour blocks in the window.
 * **Cards and groups:** 6px corners, transparent or Storm Slate fill, hairline border, flat.
   Dialogs and popovers: 8px corners, the only things with a soft shadow.
 * **Tags:** small pills, tinted background in the state colour, text in that colour.
-* **Icons:** Lucide outline, 14-16px, in Faded Comet or Moonlit Lavender.
+* **Icons:** Material Symbols Outlined (unfilled, weight 400), 14-16px, in Faded Comet or Moonlit Lavender. Lucide outline is a setting.
 * **Device rail:** a 40px column left of the sidebar, Deeper Night with a Storm Slate hairline on its
   right. 28px square icon buttons, 8px apart, 16px icons in Faded Comet. Selected: Moonlit Lavender icon on
   Dusk Highlight with a 2px Periwinkle left edge. Offline devices seen this session stay, at 40% opacity.
