@@ -377,13 +377,9 @@ fn set_mouse(
 
 fn set(own: &mut MouseSettings, setting: MouseSetting) -> Result<(), String> {
     match setting {
-        // Resetting what can't be set yet is already done.
-        MouseSetting::LightingOff(None) => {}
-        MouseSetting::LightingOff(Some(_)) => {
-            return Err("disabling a profile's lighting isn't built yet".to_owned());
-        }
+        MouseSetting::LightingOff(off) => own.lighting_off = off,
         MouseSetting::Lighting { zone, lighting } => {
-            match lighting.map(encodable).transpose()? {
+            match lighting.map(stored).transpose()? {
                 Some(lighting) => own.lighting.insert(zone, lighting),
                 None => own.lighting.remove(&zone),
             };
@@ -437,15 +433,29 @@ fn changed(current: &Settings, from: &Settings, to: &Settings) -> Result<Setting
     serde_json::from_value(merged).map_err(|e| e.to_string())
 }
 
-/// The lighting the files and the mouse can hold so far.
-fn encodable(lighting: ZoneLighting) -> Result<Lighting, String> {
-    match lighting.effect {
-        Effect::Off => Ok(Lighting::Off),
-        Effect::Fixed => Ok(Lighting::Fixed { rgb: lighting.rgb }),
-        Effect::Cycle | Effect::Breathing => {
-            Err("cycle and breathing lighting aren't built yet".to_owned())
-        }
-    }
+/// The fields `lighting`'s effect has, checked.
+fn stored(lighting: ZoneLighting) -> Result<Lighting, String> {
+    let ZoneLighting {
+        effect,
+        rgb,
+        period_ms,
+        brightness,
+    } = lighting;
+    let stored = match effect {
+        Effect::Off => Lighting::Off,
+        Effect::Fixed => Lighting::Fixed { rgb },
+        Effect::Cycle => Lighting::Cycle {
+            period_ms,
+            brightness,
+        },
+        Effect::Breathing => Lighting::Breathing {
+            rgb,
+            period_ms,
+            brightness,
+        },
+    };
+    stored.check()?;
+    Ok(stored)
 }
 
 #[cfg(test)]

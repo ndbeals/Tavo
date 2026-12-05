@@ -90,10 +90,28 @@ impl Make {
             Shape::Named("Lighting", _) => {
                 let effect = |name: &str| ("effect".to_owned(), Value::Str(name.to_owned()));
                 let off = Value::Table(vec![effect("off")]);
-                let fixed = "#[0-9a-f]{6}".prop_map(move |rgb| {
-                    Value::Table(vec![effect("fixed"), ("rgb".to_owned(), Value::Str(rgb))])
+                let colour = |rgb| ("rgb".to_owned(), Value::Str(rgb));
+                let int = |name: &str, n: i64| (name.to_owned(), Value::Int(n));
+                let fixed = "#[0-9a-f]{6}"
+                    .prop_map(move |rgb| Value::Table(vec![effect("fixed"), colour(rgb)]));
+                let timing = move || (500..=20_000i64, 1..=100i64);
+                let cycle = timing().prop_map(move |(period, brightness)| {
+                    Value::Table(vec![
+                        effect("cycle"),
+                        int("period_ms", period),
+                        int("brightness", brightness),
+                    ])
                 });
-                prop_oneof![Just(off), fixed].boxed()
+                let breathing =
+                    ("#[0-9a-f]{6}", timing()).prop_map(move |(rgb, (period, brightness))| {
+                        Value::Table(vec![
+                            effect("breathing"),
+                            colour(rgb),
+                            int("period_ms", period),
+                            int("brightness", brightness),
+                        ])
+                    });
+                prop_oneof![Just(off), fixed, cycle, breathing].boxed()
             }
             // A button or step is a table with one key whose value must read, which its shape
             // can't say.

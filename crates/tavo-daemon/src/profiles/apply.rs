@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use tavo_core::config::{ResolvedMouse, zone_key};
-use tavo_core::{Capabilities, Lighting, Mode};
+use tavo_core::{Capabilities, Lighting, LightingZone, Mode};
 
 /// What was last written to one mouse.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -142,15 +142,29 @@ pub fn plan_writes(target: &Target, slot_moved: bool, applied: &Applied) -> Vec<
     writes
 }
 
-/// Each zone `resolved` sets that the mouse has, by zone index.
+/// Each zone `resolved` sets that the mouse can show, by zone index; with lighting disabled, every
+/// zone as off.
 pub fn zones(resolved: &ResolvedMouse, caps: &Capabilities) -> Vec<(u8, Lighting)> {
+    // shortcut: a zone no profile sets stays off after a disable, until the mouse is back on its
+    // slot's lighting. Slot 1's LED bytes aren't decoded; send them once they are.
+    if resolved.lighting_disabled() {
+        return (caps.lighting.iter())
+            .filter(|zone| supports(zone, &Lighting::Off))
+            .map(|zone| (zone.index, Lighting::Off))
+            .collect();
+    }
     (resolved.lighting.iter())
         .filter_map(|(key, l)| {
             let zone = caps
                 .lighting
                 .iter()
                 .find(|z| zone_key(&z.location) == *key)?;
-            Some((zone.index, l.value.clone()))
+            supports(zone, &l.value).then(|| (zone.index, l.value.clone()))
         })
         .collect()
+}
+
+/// Whether `lighting` can be sent to `zone`. Breathing's bytes aren't known, so it never is.
+pub fn supports(zone: &LightingZone, lighting: &Lighting) -> bool {
+    !matches!(lighting, Lighting::Breathing { .. }) && zone.effects.contains(&lighting.effect())
 }

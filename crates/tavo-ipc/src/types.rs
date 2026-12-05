@@ -4,9 +4,9 @@ use jsonrpsee::types::ErrorObjectOwned;
 use std::collections::BTreeMap;
 use std::time::SystemTime;
 
-use tavo_core::config::{ActiveProfile, ProfileId, Resolved, Route, Settings};
+use tavo_core::config::{ActiveProfile, ProfileId, Resolved, Route, Settings, Sourced};
 use tavo_core::{
-    Battery, DeviceId, DeviceInfo, DeviceKind, OnboardProfile, Presence, ProfileSlot,
+    Battery, DeviceId, DeviceInfo, DeviceKind, Lighting, OnboardProfile, Presence, ProfileSlot,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -111,6 +111,18 @@ pub struct ProfileReply {
     pub routes: BTreeMap<String, BTreeMap<String, Route>>,
     /// Its on-board slot and state; `None` for a host-mode profile.
     pub onboard: Option<OnboardStatus>,
+    /// Its own and inherited lighting by mouse model key, without the app-wide lighting lock that
+    /// `resolved` applies.
+    pub unlocked_lighting: BTreeMap<String, MouseLighting>,
+}
+
+/// One mouse model's resolved lighting.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct MouseLighting {
+    /// By zone key.
+    pub zones: BTreeMap<String, Sourced<Lighting>>,
+    /// Whether every zone is to be off.
+    pub off: Option<Sourced<bool>>,
 }
 
 /// The reply to `profile.save`.

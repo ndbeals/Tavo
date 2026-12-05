@@ -145,9 +145,25 @@ fn a_mouse_round_trips_through_a_new_file() {
             shift: Some(400),
         },
         report_rate: Some(1000),
+        lighting_off: Some(false),
         lighting: BTreeMap::from([
             ("primary".to_owned(), Lighting::Fixed { rgb: [255, 0, 0] }),
             ("logo".to_owned(), Lighting::Off),
+            (
+                "zone-2".to_owned(),
+                Lighting::Cycle {
+                    period_ms: 16_000,
+                    brightness: 40,
+                },
+            ),
+            (
+                "zone-3".to_owned(),
+                Lighting::Breathing {
+                    rgb: [1, 2, 3],
+                    period_ms: 4000,
+                    brightness: 80,
+                },
+            ),
         ]),
         buttons: BTreeMap::from([
             ("g4".to_owned(), ButtonAction::Dpi(DpiAction::Cycle)),

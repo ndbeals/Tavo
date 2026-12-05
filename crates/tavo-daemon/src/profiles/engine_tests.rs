@@ -8,7 +8,7 @@ use tavo_core::config::{
     MouseButton, MouseSettings, Profile, ProfileAction, ProfileId, ProfileProblem, Settings, Step,
     default_profile, parse_combo,
 };
-use tavo_core::{Lighting, Presence};
+use tavo_core::{Lighting, LightingEffect, Presence};
 use tavo_hidpp::fake::{Collection, FakeControl, scripted};
 use tavo_hidpp::fixtures::{
     Exchange, MOUSE, SECTOR1, directory, g502_script, hex, profiles_descr, reply, sector_reads,
@@ -324,6 +324,37 @@ async fn unsupported_zone_is_a_warning() {
     };
     assert!(want.is_warning());
     assert_eq!(rig.engine.problems(), [want]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn unsupported_effect_is_a_warning() {
+    let (opener, ctl) = g502_opener(vec![]);
+    let mut cfg = Arc::unwrap_or_clone(config(vec![]));
+    let breathing = Lighting::Breathing {
+        rgb: [255, 0, 0],
+        period_ms: 4000,
+        brightness: 80,
+    };
+    let g502 = MouseSettings {
+        lighting: BTreeMap::from([("logo".to_owned(), breathing)]),
+        ..MouseSettings::default()
+    };
+    let default = cfg.profiles.get_mut(&ProfileId::default_id()).unwrap();
+    default.mice.insert(G502.to_owned(), g502);
+    let mut rig = rig(opener, Arc::new(cfg));
+    next(&mut rig.events, added).await;
+    tokio::time::sleep(Duration::from_secs(2)).await;
+
+    let want = ProfileProblem::UnsupportedEffect {
+        profile: ProfileId::default_id(),
+        mouse: G502.to_owned(),
+        zone: "logo".to_owned(),
+        effect: LightingEffect::Breathing,
+    };
+    assert!(want.is_warning());
+    assert_eq!(rig.engine.problems(), [want]);
+    // nothing was sent to COLOR_LED_EFFECTS' setZoneEffect (index 7, function 3)
+    assert!(!ctl.writes().iter().any(|w| w[2] == 0x07 && w[3] >> 4 == 3));
 }
 
 #[tokio::test(start_paused = true)]

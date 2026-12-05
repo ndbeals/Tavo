@@ -7,7 +7,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{ButtonAction, MacroDef, MouseButton, Profile, ProfileId};
-use crate::Lighting;
+use crate::{Lighting, LightingEffect};
 
 /// A value and the profile it came from.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -22,6 +22,8 @@ pub struct ResolvedMouse {
     pub default_stage: Option<Sourced<u8>>,
     pub shift: Option<Sourced<u16>>,
     pub report_rate: Option<Sourced<u16>>,
+    /// Under the lighting lock it's the lock holder's, or nobody's.
+    pub lighting_off: Option<Sourced<bool>>,
     pub lighting: BTreeMap<String, Sourced<Lighting>>,
     pub buttons: BTreeMap<String, Sourced<ButtonAction>>,
     /// Only what G-Shift sets: overlay it on `buttons`.
@@ -33,6 +35,11 @@ impl ResolvedMouse {
     pub fn applied_dpi(&self) -> Option<u16> {
         let stage = self.default_stage.as_ref()?.value;
         self.stages.get(&stage).map(|s| s.value)
+    }
+
+    /// Whether every zone is to be off, whatever it is set to.
+    pub fn lighting_disabled(&self) -> bool {
+        self.lighting_off.as_ref().is_some_and(|off| off.value)
     }
 }
 
@@ -67,6 +74,14 @@ pub enum ProfileProblem {
         profile: ProfileId,
         mouse: String,
         zone: String,
+    },
+    /// `profile` sets an effect a connected mouse (by model key) can't show on that zone, or that
+    /// isn't sent to mice yet.
+    UnsupportedEffect {
+        profile: ProfileId,
+        mouse: String,
+        zone: String,
+        effect: LightingEffect,
     },
     /// `profile` sets a DPI a connected mouse (by model key) can't take.
     UnsupportedDpi {
@@ -128,6 +143,7 @@ impl ProfileProblem {
         matches!(
             self,
             ProfileProblem::UnsupportedZone { .. }
+                | ProfileProblem::UnsupportedEffect { .. }
                 | ProfileProblem::UnsupportedDpi { .. }
                 | ProfileProblem::NotOnboard { .. }
                 | ProfileProblem::FirmwareMacroButton { .. }
@@ -216,6 +232,10 @@ fn merge(
             for (zone, l) in &s.lighting {
                 m.lighting.insert(zone.clone(), src(l.clone(), pid));
             }
+            m.lighting_off = s
+                .lighting_off
+                .map(|v| src(v, pid))
+                .or(m.lighting_off.take());
             if lighting_only {
                 continue;
             }
@@ -373,6 +393,8 @@ pub fn resolve(
     merge(profiles, &chain, false, &mut mice, &mut macros);
     if let Some(lock) = lighting_lock.filter(|l| profiles.contains_key(*l)) {
         let lock_chain = self::chain(profiles, lock).0;
+        // only the lock holder can disable lighting while it holds
+        mice.values_mut().for_each(|m| m.lighting_off = None);
         merge(profiles, &lock_chain, true, &mut mice, &mut macros);
     }
     for (key, m) in &mut mice {

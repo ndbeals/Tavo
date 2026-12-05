@@ -133,6 +133,34 @@ fn lighting_lock_wins() {
 }
 
 #[test]
+fn child_can_turn_lighting_back_on() {
+    let mut ps = base();
+    let mut games = prof(Some("default"));
+    mouse(&mut games).lighting_off = Some(true);
+    set(&mut ps, "games", games);
+    set(&mut ps, "quiet", prof(Some("games")));
+    let mut loud = prof(Some("games"));
+    mouse(&mut loud).lighting_off = Some(false);
+    set(&mut ps, "loud", loud);
+    assert!(resolve(&ps, &id("quiet"), None).mice[KEY].lighting_disabled());
+    assert!(!resolve(&ps, &id("loud"), None).mice[KEY].lighting_disabled());
+}
+
+#[test]
+fn lock_beats_a_profiles_disable() {
+    let mut ps = base();
+    let mut games = prof(Some("default"));
+    mouse(&mut games).lighting_off = Some(true);
+    set(&mut ps, "games", games);
+    set(&mut ps, "chill", prof(Some("default")));
+    let r = resolve(&ps, &id("games"), Some(&id("chill")));
+    assert!(!r.mice[KEY].lighting_disabled());
+    // and the holder's own disable holds under any profile
+    let r = resolve(&ps, &id("chill"), Some(&id("games")));
+    assert!(r.mice[KEY].lighting_disabled());
+}
+
+#[test]
 fn unknown_active_resolves_default() {
     let ps = base();
     let r = resolve(&ps, &id("gone"), None);
