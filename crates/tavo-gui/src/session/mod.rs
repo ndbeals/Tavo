@@ -32,8 +32,8 @@ pub struct State {
     /// `None` until the first report.
     pub config: Option<ConfigStatus>,
     pub history: HistoryStatus,
-    /// Whether the daemon starts with Windows.
-    pub autostart: bool,
+    /// Whether the daemon starts with Windows; `None` on an instance that can't change that.
+    pub autostart: Option<bool>,
 }
 
 /// The buttons held down on a device changed. Not state: only the button tester wants them, and

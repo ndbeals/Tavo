@@ -46,7 +46,8 @@ pub enum Update {
     Profiles(Box<Profiles>),
     Config(ConfigStatus),
     History(HistoryStatus),
-    Autostart(bool),
+    /// `None`: Start with Windows isn't this instance's to change.
+    Autostart(Option<bool>),
     /// G numbers of the buttons held down now. The daemon's event carries no time, so the
     /// connection says when it heard it.
     Buttons {

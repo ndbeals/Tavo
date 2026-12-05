@@ -920,7 +920,7 @@ mod tests {
         assert_eq!(profiles(&daemon).settings, settings);
 
         let out = daemon.handle(Request::SetAutostart(false));
-        assert_eq!(out[0], Inbound::Update(Update::Autostart(false)));
+        assert_eq!(out[0], Inbound::Update(Update::Autostart(Some(false))));
         let out = daemon.handle(Request::ShutdownDaemon);
         assert!(matches!(out[0], Inbound::Link(LinkStatus::Stopped { .. })));
     }
