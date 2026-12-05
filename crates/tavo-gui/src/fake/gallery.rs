@@ -418,6 +418,7 @@ impl Gallery {
                         }),
                         left: vec![Button::new("browse", "Browse for app...")],
                         confirm: Some(("Add".into(), ButtonKind::Primary)),
+                        enter_needs_focus: false,
                         width: px(560.),
                     };
                     let task = open_dialog(window, cx, spec);

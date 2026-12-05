@@ -459,6 +459,10 @@ fn open_page(cx: &mut TestAppContext) -> (AnyWindowHandle, Log) {
 
 /// Opens a confirm dialog; the log gets what its task resolves to.
 fn ask(window: AnyWindowHandle, cx: &mut TestAppContext) -> Log {
+    ask_as(window, true, cx)
+}
+
+fn ask_as(window: AnyWindowHandle, destructive: bool, cx: &mut TestAppContext) -> Log {
     let log = Log::default();
     let answer = record(&log);
     cx.update_window(window, |_, window, cx| {
@@ -470,7 +474,7 @@ fn ask(window: AnyWindowHandle, cx: &mut TestAppContext) -> Log {
                 body: "You can undo this.".into(),
                 items: vec!["Shooter".into()],
                 confirm_label: "Delete".into(),
-                destructive: true,
+                destructive,
             },
         );
         cx.spawn(async move |_| answer(task.await.to_string()))
@@ -564,13 +568,14 @@ fn confirm_resolves_true_on_confirm_once(cx: &mut TestAppContext) {
                 }),
                 left: Vec::new(),
                 confirm: None,
+                enter_needs_focus: false,
                 width: px(460.),
             },
         ));
     })
     .unwrap();
     cx.run_until_parked();
-    let answers = ask(window, cx);
+    let answers = ask_as(window, false, cx);
     // Twice before the next frame, so the kit has not yet seen the dialog close.
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
@@ -621,6 +626,65 @@ fn enter_on_focused_cancel_does_not_confirm(cx: &mut TestAppContext) {
     let answers = ask(window, cx);
     keys(window, &["tab", "enter"], cx);
     assert_eq!(*answers.borrow(), ["false"]);
+}
+
+#[gpui_kit::test]
+fn enter_does_not_confirm_a_destructive_dialog_just_opened(cx: &mut TestAppContext) {
+    let (window, _) = open_page(cx);
+    let answers = ask(window, cx);
+    keys(window, &["enter"], cx);
+    settle(cx);
+    assert!(answers.borrow().is_empty(), "{:?}", answers.borrow());
+    assert!(shown(window, "dialog-confirm", cx));
+}
+
+/// What Save to mouse needs: a primary button, and still no Enter from the body.
+#[gpui_kit::test]
+fn enter_in_the_body_does_not_confirm_when_the_spec_says_so(cx: &mut TestAppContext) {
+    let (window, _) = open_page(cx);
+    let answers = Log::default();
+    let answer = record(&answers);
+    cx.update_window(window, |_, window, cx| {
+        let input = cx.new(|cx| InputState::new(window, cx));
+        let task = open_dialog(
+            window,
+            cx,
+            DialogSpec {
+                title: "Save to mouse?".into(),
+                body: Rc::new(move |_, _| {
+                    probe("typed")
+                        .test_support()
+                        .w(px(200.))
+                        .child(TextInput::new(&input))
+                        .into_any_element()
+                }),
+                left: Vec::new(),
+                confirm: Some(("Save".into(), ButtonKind::Primary)),
+                enter_needs_focus: true,
+                width: px(460.),
+            },
+        );
+        cx.spawn(async move |_| answer(task.await.to_string()))
+            .detach();
+    })
+    .unwrap();
+    cx.run_until_parked();
+    settle(cx);
+    click(window, "typed", cx);
+    keys(window, &["enter"], cx);
+    settle(cx);
+    assert!(answers.borrow().is_empty(), "{:?}", answers.borrow());
+    assert!(shown(window, "dialog-confirm", cx));
+}
+
+#[gpui_kit::test]
+fn enter_on_the_focused_confirm_button_confirms_once(cx: &mut TestAppContext) {
+    let (window, _) = open_page(cx);
+    let answers = ask(window, cx);
+    keys(window, &["tab", "tab", "enter", "enter"], cx);
+    settle(cx);
+    assert_eq!(*answers.borrow(), ["true"]);
+    assert!(!shown(window, "dialog-confirm", cx));
 }
 
 #[gpui_kit::test]
