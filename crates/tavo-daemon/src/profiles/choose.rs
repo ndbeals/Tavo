@@ -1,4 +1,5 @@
-//! Which profile is active: pinned, picked by hand, matched to the focused app, or the default.
+//! Which profile is active: pinned, picked by hand, matched to the focused app, matched to a
+//! running app, or the default.
 
 use std::collections::BTreeMap;
 
@@ -37,11 +38,19 @@ fn stem(name: &str) -> &str {
 /// The profile whose app link fits `path` best: Exe, then the longest Folder, then Name; equal
 /// links go to the lowest id. Only profiles with `auto_switch` count.
 pub fn match_app(profiles: &BTreeMap<ProfileId, Profile>, path: &str) -> Option<ProfileId> {
+    best_link(profiles, path, |p| &p.apps)
+}
+
+fn best_link(
+    profiles: &BTreeMap<ProfileId, Profile>,
+    path: &str,
+    links: fn(&Profile) -> &Vec<String>,
+) -> Option<ProfileId> {
     let path = norm(path);
     let name = stem(file_name(&path));
     let mut best: Option<((u8, usize), &ProfileId)> = None;
     for (id, p) in profiles.iter().filter(|(_, p)| p.auto_switch) {
-        for link in &p.apps {
+        for link in links(p) {
             let l = norm(link);
             let score = match link_kind(link) {
                 LinkKind::Exe if path == l => (3, 0),
@@ -85,11 +94,83 @@ pub fn is_own_app(path: &str) -> bool {
     )
 }
 
+/// A running process, as "while running" links see it.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Process {
+    /// Its file name.
+    pub name: String,
+    /// Its executable's full path; `None` if it can't be read, and then only name links match.
+    pub path: Option<String>,
+}
+
+fn process_matches(link: &str, process: &Process) -> bool {
+    match &process.path {
+        Some(path) => match_app_link(link, path),
+        None => link_kind(link) == LinkKind::Name && match_app_link(link, &process.name),
+    }
+}
+
+/// The processes a "while running" link of a profile with `auto_switch` fits, our own left out,
+/// sorted and each once.
+pub fn running_linked(
+    profiles: &BTreeMap<ProfileId, Profile>,
+    mut processes: Vec<Process>,
+) -> Vec<Process> {
+    processes.retain(|process| {
+        let links = (profiles.values())
+            .filter(|p| p.auto_switch)
+            .flat_map(|p| &p.running_apps);
+        !is_own_app(&process.name) && links.into_iter().any(|l| process_matches(l, process))
+    });
+    processes.sort();
+    processes.dedup();
+    processes
+}
+
+/// The profile a running app calls for: of those with a "while running" link fitting a process, the
+/// one whose app was most recently in front (`recent`, newest first), else the lowest id. With it,
+/// the app behind it.
+fn running_match(
+    profiles: &BTreeMap<ProfileId, Profile>,
+    running: &[Process],
+    recent: &[String],
+) -> Option<(ProfileId, String)> {
+    (profiles.iter())
+        .filter(|(_, p)| p.auto_switch)
+        .filter_map(|(id, p)| {
+            let running: Vec<(&String, &Process)> = (p.running_apps.iter())
+                .flat_map(|l| running.iter().map(move |process| (l, process)))
+                .filter(|(l, process)| !is_own_app(&process.name) && process_matches(l, process))
+                .collect();
+            let (_, first) = running.first()?;
+            let front = (recent.iter().enumerate())
+                .find(|(_, path)| running.iter().any(|(l, _)| match_app_link(l, path)));
+            let (rank, app) = match front {
+                Some((rank, path)) => (rank, path.clone()),
+                None => (
+                    usize::MAX,
+                    first.path.as_ref().unwrap_or(&first.name).clone(),
+                ),
+            };
+            Some((rank, id.clone(), app))
+        })
+        // the first of equals, so the lowest id
+        .min_by_key(|(rank, ..)| *rank)
+        .map(|(_, id, app)| (id, app))
+}
+
+/// How many apps that were in front are remembered.
+const RECENT: usize = 64;
+
 #[derive(Debug, Default)]
 pub struct Switcher {
     manual: Option<ProfileId>,
     /// The app in front at the last choice; ignored apps don't count.
     focused: Option<String>,
+    /// Apps that were in front, newest first.
+    recent: Vec<String>,
+    /// The app behind the last choice, when an app made it.
+    behind: Option<String>,
 }
 
 impl Switcher {
@@ -99,7 +180,7 @@ impl Switcher {
 
     /// The app the last choice went by.
     pub fn app(&self) -> Option<&str> {
-        self.focused.as_deref()
+        self.behind.as_deref()
     }
 
     pub fn choose(
@@ -107,6 +188,7 @@ impl Switcher {
         settings: &Settings,
         profiles: &BTreeMap<ProfileId, Profile>,
         focused: Option<&str>,
+        running: &[Process],
     ) -> ActiveProfile {
         let active = |id: ProfileId, reason| ActiveProfile { id, reason };
         // Our own apps, and those set never to switch, change nothing.
@@ -121,6 +203,11 @@ impl Switcher {
             f => {
                 let moved = f != self.focused.as_deref();
                 self.focused = f.map(str::to_owned);
+                if let Some(f) = f.filter(|_| moved) {
+                    self.recent.retain(|r| r != f);
+                    self.recent.insert(0, f.to_owned());
+                    self.recent.truncate(RECENT);
+                }
                 moved
             }
         };
@@ -137,6 +224,7 @@ impl Switcher {
             Some(f) if ignored(f) => self.focused.as_deref(),
             f => f,
         };
+        self.behind = None;
         let app = matched.and_then(|f| match_app(profiles, f));
         if self
             .manual
@@ -146,7 +234,8 @@ impl Switcher {
             self.manual = None;
         }
         // Moving to another linked app takes over from a pick; unlinked and ignored apps don't.
-        if let (Some(m), Some(a)) = (&self.manual, &app)
+        let front = (app.clone()).or_else(|| best_link(profiles, matched?, |p| &p.running_apps));
+        if let (Some(m), Some(a)) = (&self.manual, &front)
             && moved
             && settings.app.auto_switch
             && a != m
@@ -156,8 +245,15 @@ impl Switcher {
         if let Some(m) = &self.manual {
             return active(m.clone(), ActiveReason::Manual);
         }
-        match app {
-            Some(a) if settings.app.auto_switch => active(a, ActiveReason::App),
+        let chosen = match app {
+            Some(a) => matched.map(|f| (a, f.to_owned())),
+            None => running_match(profiles, running, &self.recent),
+        };
+        match chosen {
+            Some((id, app)) if settings.app.auto_switch => {
+                self.behind = Some(app);
+                active(id, ActiveReason::App)
+            }
             _ => active(ProfileId::default_id(), ActiveReason::Default),
         }
     }

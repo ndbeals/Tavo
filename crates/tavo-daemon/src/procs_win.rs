@@ -65,6 +65,15 @@ fn entries() -> Vec<(u32, String)> {
     entries
 }
 
+/// Every running process with its full path, as far as it can be read.
+pub fn running() -> Vec<crate::profiles::Process> {
+    let process = |(pid, name)| crate::profiles::Process {
+        path: image_path(pid).filter(|path| !path.is_empty()),
+        name,
+    };
+    entries().into_iter().map(process).collect()
+}
+
 /// The real processes, for the default instance's quit.
 pub struct WinProcesses;
 

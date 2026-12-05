@@ -167,3 +167,17 @@ Unverified:
 ## D10: DPI level on the DPI lights
 
 Not built: blocked on the safety check with the user (`LED_CONTROL` 0x1300 fn 5 is only observed, and is not to be sent). The setting stays stored and the window shows it disabled.
+
+## D11: While-running links
+
+Built:
+- `Switcher::choose` takes the running processes: pin, manual pick, the front app's "in focus" link, a "while running" link, `default`. Focusing a running-linked app ends a pick.
+- The daemon lists the processes (`procs_win::running`, full paths) every 2 s, only while switching is on and some profile with `auto_switch` has a "while running" link. Every instance does this; it only reads. No protocol change.
+
+Decisions:
+- Our own programs never count as running. A never-switch app that is merely running still matches a "while running" link.
+- Several running links match: the profile whose app was most recently in front (the last 64 apps are remembered), else the lowest id. A link's kind (path, folder, name) gives no priority here.
+- The active profile's app is the running one: the path last in front, else the process's path or name.
+
+Unverified:
+- Never run against this PC's processes; how much a listing costs, and which paths an unelevated daemon can't read, are untried.
