@@ -827,7 +827,7 @@ fn open_live(
         confirm: Some(("Go".into(), ButtonKind::Primary)),
         live: Some(Rc::new(move |_| DialogNow {
             title: "Live".into(),
-            confirm: "Go".into(),
+            confirm: Some("Go".into()),
             enabled: ready.get(),
             alone: !ready.get(),
         })),

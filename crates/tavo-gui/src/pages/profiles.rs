@@ -16,7 +16,7 @@ use super::profiles_vm::{
 };
 use crate::assets::MONO_FONT;
 use crate::dialogs::add_app::{self, AddTo};
-use crate::dialogs::{delete_profile, new_profile};
+use crate::dialogs::{delete_profile, new_profile, scan_games};
 use crate::model::{
     Edit, OnboardState, ProfileId, ProfileSummary, model_key, name_of, profile_labels,
 };
@@ -507,6 +507,11 @@ impl ProfilesPage {
         let parent = self.selected.clone();
         let parent = parent.unwrap_or_else(ProfileId::default_id);
         new_profile::open(&self.session, parent, "", window, cx);
+    }
+
+    fn scan_games(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.commit_name(window, cx);
+        scan_games::open(&self.session, Default::default(), window, cx);
     }
 
     fn delete(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1038,9 +1043,10 @@ pub(crate) fn section_label(label: impl Into<SharedString>, cx: &App) -> Div {
 
 impl Render for ProfilesPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // shortcut: "Scan for games" does nothing; its dialog is Task 21.
         let actions = vec![
-            Button::new("scan-games", "Scan for games").into_any_element(),
+            Button::new("scan-games", "Scan for games")
+                .on_click(cx.listener(|page, _, window, cx| page.scan_games(window, cx)))
+                .into_any_element(),
             Button::new("new-profile", "+ New profile")
                 .primary()
                 .on_click(cx.listener(|page, _, window, cx| page.new_profile(window, cx)))
@@ -1389,14 +1395,6 @@ mod tests {
         assert!(!page.labelled("Report rate · 1000 Hz", cx));
         page.click("show-inherited", cx);
         assert!(page.labelled("Report rate · 1000 Hz", cx));
-    }
-
-    #[gpui_kit::test]
-    fn scan_for_games_does_nothing_yet(cx: &mut TestAppContext) {
-        let mut page = open(cx);
-        page.click("scan-games", cx);
-        assert_eq!(page.sent(), []);
-        assert!(!page.shows("dialog-confirm", cx));
     }
 
     #[gpui_kit::test]

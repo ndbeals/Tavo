@@ -99,7 +99,7 @@ impl Save {
         };
         DialogNow {
             title: title.into(),
-            confirm: confirm.into(),
+            confirm: Some(confirm.into()),
             enabled: self.done.is_some() || self.ready(cx).is_some(),
             alone: self.done.is_some(),
         }

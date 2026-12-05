@@ -32,8 +32,8 @@ pub type DialogBody = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>;
 /// What may change while a dialog is open: asked on every redraw, and again at each confirm.
 pub struct DialogNow {
     pub title: SharedString,
-    /// The confirm button's label.
-    pub confirm: SharedString,
+    /// The confirm button's label; `None` leaves Cancel alone. Give `enabled: false` with it.
+    pub confirm: Option<SharedString>,
     pub enabled: bool,
     /// The confirm button stands alone, with no Cancel.
     pub alone: bool,
@@ -200,8 +200,11 @@ fn card(
         Button::new("dialog-cancel", "Cancel")
             .on_click(move |_, window, cx| cancel.answer_and_close(false, window, cx))
     });
-    let confirm = spec.confirm.clone().map(|(label, kind)| {
-        let (label, enabled) = now.map_or((label, true), |now| (now.confirm, now.enabled));
+    let shown = spec.confirm.clone().and_then(|(label, kind)| match now {
+        None => Some((label, kind, true)),
+        Some(now) => Some((now.confirm?, kind, now.enabled)),
+    });
+    let confirm = shown.map(|(label, kind, enabled)| {
         let (spec, rest) = (spec.clone(), rest.clone());
         Button::new("dialog-confirm", label)
             .kind(kind)

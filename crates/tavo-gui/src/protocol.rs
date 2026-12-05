@@ -82,6 +82,8 @@ pub enum Request {
     QuitGhub,
     /// The apps with a window now. Answered with [`Reply::Apps`].
     RunningApps,
+    /// The games in the launchers' libraries. Answered with [`Reply::Games`].
+    ScanGames,
     /// The button tester: while on, only left click reaches apps and presses keep coming.
     ButtonTest {
         id: DeviceId,
@@ -214,6 +216,26 @@ pub enum Reply {
     Backups(Vec<Backup>),
     Report(String),
     Apps(Vec<RunningApp>),
+    Games(Vec<Game>),
+}
+
+/// An installed game, as a scan finds it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Game {
+    pub name: String,
+    /// Its install folder.
+    pub dir: PathBuf,
+    pub store: Store,
+    /// The profile that already links it.
+    pub profile: Option<ProfileId>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Store {
+    Steam,
+    Epic,
+    Gog,
+    Xbox,
 }
 
 /// A running app, as the add-app dialog lists it.

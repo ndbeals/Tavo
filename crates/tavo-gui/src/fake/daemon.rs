@@ -14,8 +14,8 @@ use tavo_ipc::{
 
 use super::seed;
 use crate::protocol::{
-    Backup, DeviceKind, DeviceState, DpiOnSwitch, GhubState, Inbound, LinkStatus, ProfileDetail,
-    Profiles, Reply, Request, RequestError, Settings, Update, ZoneLighting,
+    Backup, DeviceKind, DeviceState, DpiOnSwitch, Game, GhubState, Inbound, LinkStatus,
+    ProfileDetail, Profiles, Reply, Request, RequestError, Settings, Update, ZoneLighting,
 };
 
 /// A profile's settings core's `Profile` has no field for yet.
@@ -65,6 +65,8 @@ pub struct FakeDaemon {
     written: BTreeMap<ProfileId, Written>,
     pub backups: Vec<Backup>,
     pub autostart: bool,
+    /// What a game scan finds; `None` leaves a scan unanswered.
+    pub games: Option<Vec<Game>>,
     /// The app in front.
     pub focused: Option<String>,
     /// The profile picked by hand.
@@ -95,6 +97,7 @@ impl FakeDaemon {
             written: BTreeMap::new(),
             backups: seed::backups(),
             autostart: true,
+            games: Some(seed::games()),
             focused: Some(seed::APP.into()),
             manual: None,
             routes: BTreeMap::new(),
@@ -189,6 +192,12 @@ impl FakeDaemon {
             }
             Request::Diagnostics => Ok(Reply::Report(seed::REPORT.into())),
             Request::RunningApps => Ok(Reply::Apps(seed::running_apps())),
+            Request::ScanGames => match &self.games {
+                Some(games) => Ok(Reply::Games(
+                    games.iter().map(|g| self.with_profile(g)).collect(),
+                )),
+                None => return out,
+            },
             Request::ButtonTest { id, on } => {
                 if self.devices.iter().any(|d| d.info.id == id) {
                     let presses = if on { self.presses.as_slice() } else { &[] };
@@ -229,6 +238,20 @@ impl FakeDaemon {
         }
         out.push(Inbound::Reply { id: 0, result });
         out
+    }
+
+    /// `game` with the profile that links something in its folder.
+    fn with_profile(&self, game: &Game) -> Game {
+        let folder = format!(r"{}\", game.dir.display()).to_lowercase();
+        let inside = |app: &String| app.to_lowercase().starts_with(&folder);
+        let found = self
+            .profiles
+            .iter()
+            .find(|(_, p)| p.apps.iter().any(inside));
+        Game {
+            profile: found.map(|(id, _)| id.clone()),
+            ..game.clone()
+        }
     }
 
     pub(super) fn known(&self, id: &ProfileId) -> Result<(), RequestError> {
