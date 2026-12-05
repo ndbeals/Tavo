@@ -19,6 +19,8 @@ fake = []
 [dependencies]
 gpui-kit.workspace = true
 rust-embed.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 usage-rs.workspace = true
 
 [build-dependencies]

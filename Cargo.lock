@@ -4467,6 +4467,8 @@ dependencies = [
  "embed-resource",
  "gpui-kit",
  "rust-embed",
+ "serde",
+ "serde_json",
  "usage-rs",
 ]
 

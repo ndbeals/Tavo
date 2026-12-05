@@ -3,8 +3,11 @@
 
 mod args;
 mod assets;
+#[cfg(test)]
+mod guards;
 #[cfg(any(test, feature = "fake"))]
 mod smoke;
+mod theme;
 
 use std::process::ExitCode;
 
@@ -25,6 +28,12 @@ fn main() -> ExitCode {
     application().with_assets(assets::AppAssets).run(move |cx| {
         gpui_kit::init(cx);
         assets::load_fonts(cx);
+        theme::init(cx);
+        // A fake build has no daemon to say where the config folder is.
+        #[cfg(feature = "fake")]
+        if let Some(dir) = std::env::var_os("TAVO_FAKE_THEMES_DIR") {
+            theme::watch(dir.into(), cx);
+        }
         let options = WindowOptions {
             titlebar: Some(TitlebarOptions {
                 title: Some("tavo".into()),
