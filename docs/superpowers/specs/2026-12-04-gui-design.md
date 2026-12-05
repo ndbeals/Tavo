@@ -126,6 +126,7 @@ turning it on asks for UAC **(answered by projects 3 and 5)**.
 | General | Start with Windows | System state, not a file setting; UAC shield (see above) |
 | General | Device switcher: Automatic / Rail / Dropdown | Default Automatic |
 | General | Theme | Tokyo Night default; "Open themes folder" (copy OldProject's theme loader) |
+| General | Icons: Material / Lucide | Default Material **(user)** |
 | General | Quit tavo daemon (button) | Note: "the mouse returns to onboard mode". Closing the window never stops the daemon: the window is its own program (tray design), so there's no "when the window closes" setting **(user)** |
 | General | Lights off when the PC is locked or asleep | Restored after. New daemon behaviour |
 | Profiles | Automatic switching on/off | Existing `auto_switch` |
@@ -212,7 +213,7 @@ account for it, not designed here):
 
 ## Left to the builder
 
-- Exact copy text, icon choices (Lucide, per `DESIGN.md`) and sizes within `DESIGN.md`.
+- Exact copy text, icon choices (Material Symbols, or Lucide by setting, per `DESIGN.md`) and sizes within `DESIGN.md`.
 - Whether Settings is one long scrolling page or tabs, if it doesn't fit one screen.
 - Settings key names in `settings.toml`.
 - How the Xbox library is found.
