@@ -31,6 +31,8 @@ mod onboard;
 mod procs_win;
 mod profiles;
 mod rpc;
+#[cfg(windows)]
+mod session_win;
 mod tray;
 
 use std::process::ExitCode;
@@ -229,6 +231,21 @@ async fn run(
         events.clone(),
         buttons,
     ));
+    // Only the default instance has a mouse whose lights could follow the session.
+    #[cfg(windows)]
+    if hid {
+        match session_win::start() {
+            Ok(mut events) => {
+                let engine = engine.clone();
+                tokio::spawn(async move {
+                    while let Some(event) = events.recv().await {
+                        engine.session(event);
+                    }
+                });
+            }
+            Err(e) => warn!(error = %e, "cannot watch for the session locking or sleeping"),
+        }
+    }
     tokio::spawn(run_profile_actions(profile_rx, engine.clone()));
     tokio::spawn(profiles::announce(
         store.clone(),

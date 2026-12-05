@@ -1249,3 +1249,59 @@ async fn running_macros_stop_when_testing_starts() {
     start_test(&rig, &closed);
     assert_eq!(typed_reach(&rig.typer, 2).await, [a(true), a(false)]);
 }
+
+/// An empty default profile whose logo is red, with `lights_off_on_lock` as given.
+fn red_logo(lights_off_on_lock: bool) -> Arc<Config> {
+    let mut cfg = Arc::unwrap_or_clone(config(vec![]));
+    cfg.settings.daemon.lights_off_on_lock = lights_off_on_lock;
+    let g502 = MouseSettings {
+        lighting: BTreeMap::from([("logo".to_owned(), Lighting::Fixed { rgb: [255, 0, 0] })]),
+        ..MouseSettings::default()
+    };
+    let default = cfg.profiles.get_mut(&ProfileId::default_id()).unwrap();
+    default.mice.insert(G502.to_owned(), g502);
+    Arc::new(cfg)
+}
+
+/// The red byte of each lighting write, in order.
+fn reds(ctl: &FakeControl) -> Vec<u8> {
+    (ctl.writes().iter())
+        .filter(|w| w[2] == 0x07 && w[3] >> 4 == 3)
+        .map(|w| w[6])
+        .collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn lock_turns_lights_off_and_unlock_restores() {
+    let mut script = host_script();
+    script.extend(vec![reply(0x07, 3, &[], &[]); 5]);
+    let (opener, ctl) = g502_opener(script);
+    let rig = rig(opener, red_logo(true));
+    let after = async |event: Option<SessionEvent>, want: &[u8]| {
+        if let Some(event) = event {
+            rig.engine.session(event);
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert_eq!(reds(&ctl), want);
+    };
+    after(None, &[255]).await;
+    after(Some(SessionEvent::Lock), &[255, 0]).await;
+    after(Some(SessionEvent::Unlock), &[255, 0, 255]).await;
+    after(Some(SessionEvent::Suspend), &[255, 0, 255, 0]).await;
+    // and stopping while it's dark gives them back
+    rig.engine.stop().await;
+    assert_eq!(reds(&ctl), [255, 0, 255, 0, 255]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn setting_off_does_nothing() {
+    let mut script = host_script();
+    script.extend(vec![reply(0x07, 3, &[], &[]); 2]);
+    let (opener, ctl) = g502_opener(script);
+    let rig = rig(opener, red_logo(false));
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    rig.engine.session(SessionEvent::Lock);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    rig.engine.stop().await;
+    assert_eq!(reds(&ctl), [255]);
+}
