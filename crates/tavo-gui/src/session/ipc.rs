@@ -27,8 +27,7 @@ use tokio::time::Instant;
 use super::Connection;
 use crate::protocol::{
     BatteryReading, DeviceKind, DeviceState, Effect, Envelope, GhubState, Inbound, LinkStatus,
-    Presence, ProfileDetail, Profiles, Reply, Request, RequestError, Settings, Update,
-    ZoneLighting,
+    Presence, ProfileDetail, Profiles, Reply, Request, RequestError, Update, ZoneLighting,
 };
 
 /// How long after an attempt the next one is made.
@@ -515,7 +514,7 @@ async fn profiles(
 ) -> Result<(Profiles, HistoryStatus), RequestError> {
     let reply = daemon.profiles().await?;
     // A lock on a profile that is gone holds nothing.
-    let lock = (reply.settings.lighting_lock.as_ref())
+    let lock = (reply.settings.app.lighting_lock.as_ref())
         .filter(|lock| reply.profiles.iter().any(|p| p.id == **lock));
     let mut details = BTreeMap::new();
     for summary in &reply.profiles {
@@ -535,11 +534,7 @@ async fn profiles(
         active: reply.active,
         // D4.
         active_app: None,
-        settings: Settings {
-            app: reply.settings,
-            // The rest of the settings are D2's.
-            ..Settings::default()
-        },
+        settings: reply.settings,
         details,
     };
     Ok((profiles, reply.history))

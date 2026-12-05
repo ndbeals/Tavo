@@ -148,10 +148,6 @@ impl FakeDaemon {
                 self.push_config(&mut out);
                 Reply::Done
             }),
-            Request::Change(change) => self.commit(|d| d.change(change)).map(|()| {
-                self.push_config(&mut out);
-                Reply::Done
-            }),
             Request::Undo | Request::Redo => {
                 let step = self.step(request == Request::Redo);
                 step.map(|label| {

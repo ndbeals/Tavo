@@ -5,9 +5,12 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::SystemTime;
 
-use tavo_core::config::{ActiveProfile, AppSettings, ProfileId, Sourced};
+use tavo_core::config::{ActiveProfile, ProfileId, Sourced};
 // What the daemon has taken over; the pages find them here as before.
-pub use tavo_core::config::{Edit, Effect, LinkWhen, MouseSetting, NewProfile, ZoneLighting};
+pub use tavo_core::config::{
+    DaemonSettings, DeviceSwitcher, DpiOnSwitch, Edit, Effect, IconStyle, LinkWhen, MouseSetting,
+    NewProfile, Settings, ZoneLighting,
+};
 use tavo_core::{Battery, DeviceId, DeviceInfo};
 use tavo_ipc::{ConfigStatus, HistoryStatus, ProfileReply, ProfileSummary, SaveReply};
 
@@ -66,7 +69,6 @@ pub enum Request {
     Redo,
     Rescan,
     StartDaemon,
-    Change(Change),
     /// Writes the profile to its on-board slot: flash, so only after a confirm.
     SaveToMouse(ProfileId),
     SetAutostart(bool),
@@ -90,12 +92,6 @@ pub enum Request {
         id: DeviceId,
         on: bool,
     },
-}
-
-/// The change to the settings files that IPC can't carry yet: it becomes a core `Edit` in D2.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Change {
-    SetSettings(Box<Settings>),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -223,83 +219,4 @@ pub struct Backup {
     pub taken: SystemTime,
     pub settings: bool,
     pub profiles: u32,
-}
-
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct Settings {
-    pub app: AppSettings,
-    pub daemon: DaemonSettings,
-    pub gui: GuiSettings,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct GuiSettings {
-    pub device_switcher: DeviceSwitcher,
-    pub theme: String,
-    pub icons: IconStyle,
-    pub notice_on_switch: bool,
-}
-
-impl Default for GuiSettings {
-    fn default() -> Self {
-        GuiSettings {
-            device_switcher: DeviceSwitcher::Automatic,
-            theme: "Tokyo Night".into(),
-            icons: IconStyle::Material,
-            notice_on_switch: true,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IconStyle {
-    Material,
-    Lucide,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DeviceSwitcher {
-    Automatic,
-    Rail,
-    Dropdown,
-}
-
-/// What a profile switch does to the DPI.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DpiOnSwitch {
-    JumpToDefault,
-    KeepStage,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct DaemonSettings {
-    pub switch_delay_ms: u32,
-    pub never_switch_apps: Vec<String>,
-    pub dpi_on_switch: DpiOnSwitch,
-    pub battery_warn_percent: u8,
-    pub battery_poll_minutes: u16,
-    pub quit_ghub_on_start: bool,
-    pub dpi_lights: bool,
-    pub lights_off_on_lock: bool,
-    pub backup_minutes: u16,
-    pub backup_keep: u16,
-    pub log_level: String,
-}
-
-impl Default for DaemonSettings {
-    fn default() -> Self {
-        DaemonSettings {
-            switch_delay_ms: 200,
-            never_switch_apps: Vec::new(),
-            dpi_on_switch: DpiOnSwitch::JumpToDefault,
-            battery_warn_percent: 15,
-            battery_poll_minutes: 5,
-            quit_ghub_on_start: false,
-            dpi_lights: false,
-            lights_off_on_lock: false,
-            backup_minutes: 10,
-            backup_keep: 10,
-            log_level: "info".into(),
-        }
-    }
 }

@@ -21,6 +21,17 @@ pub async fn apply_edit(store: &ConfigStore, edit: Edit) -> Result<(), StoreErro
         files
     };
     let (files, label, change): (Vec<FileKey>, String, Change) = match edit {
+        Edit::SetSettings { settings } => {
+            let change: Change = Box::new(move |config| {
+                config.settings = *settings;
+                Ok(())
+            });
+            (
+                vec![FileKey::Settings],
+                "Changed the settings".to_owned(),
+                change,
+            )
+        }
         Edit::Pin { profile } => {
             let label = match &profile {
                 Some(id) => format!("Pinned {id}"),
@@ -30,7 +41,7 @@ pub async fn apply_edit(store: &ConfigStore, edit: Edit) -> Result<(), StoreErro
                 if let Some(id) = &profile {
                     known(config, id)?;
                 }
-                config.settings.pinned = profile;
+                config.settings.app.pinned = profile;
                 Ok(())
             });
             (vec![FileKey::Settings], label, change)
@@ -44,7 +55,7 @@ pub async fn apply_edit(store: &ConfigStore, edit: Edit) -> Result<(), StoreErro
                 if let Some(id) = &profile {
                     known(config, id)?;
                 }
-                config.settings.lighting_lock = profile;
+                config.settings.app.lighting_lock = profile;
                 Ok(())
             });
             (vec![FileKey::Settings], label, change)
@@ -303,8 +314,8 @@ fn delete(config: &mut Config, id: &ProfileId) -> Result<(), String> {
         }
     }
     for held in [
-        &mut config.settings.pinned,
-        &mut config.settings.lighting_lock,
+        &mut config.settings.app.pinned,
+        &mut config.settings.app.lighting_lock,
     ] {
         if held.as_ref() == Some(id) {
             *held = None;
@@ -443,13 +454,16 @@ mod tests {
         };
         apply_edit(&store, pin(Some("default"))).await.unwrap();
         store.published().await;
-        assert_eq!(store.config().borrow().settings.pinned, Some(id("default")));
+        assert_eq!(
+            store.config().borrow().settings.app.pinned,
+            Some(id("default"))
+        );
         let file = paths.config.path.join("settings.toml");
         assert!(std::fs::read_to_string(file).unwrap().contains("pinned"));
         assert!(is_invalid(&apply_edit(&store, pin(Some("nope"))).await));
         apply_edit(&store, pin(None)).await.unwrap();
         store.published().await;
-        assert_eq!(store.config().borrow().settings.pinned, None);
+        assert_eq!(store.config().borrow().settings.app.pinned, None);
         store.shutdown().await;
     }
 
@@ -678,11 +692,11 @@ stages = { 1 = 800, 2 = 1600 }
         run(&store, gone).await.unwrap();
         assert_eq!(profile(&store, "cs").parent, Some(id("games")));
         assert!(!store.config().borrow().profiles.contains_key(&id("fps")));
-        assert_eq!(store.config().borrow().settings.pinned, None);
+        assert_eq!(store.config().borrow().settings.app.pinned, None);
         assert_eq!(undo(&store).await.as_deref(), Some("Deleted fps"));
         assert_eq!(profile(&store, "cs").parent, Some(id("fps")));
         assert_eq!(profile(&store, "fps").parent, Some(id("games")));
-        assert_eq!(store.config().borrow().settings.pinned, pinned);
+        assert_eq!(store.config().borrow().settings.app.pinned, pinned);
         store.shutdown().await;
     }
 

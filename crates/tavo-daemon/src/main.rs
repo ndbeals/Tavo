@@ -40,13 +40,13 @@ use tavo_ipc::lifecycle::{EXIT_ALREADY_RUNNING, STOP_TIMEOUT};
 use tavo_ipc::lock::{self, LockError};
 use tavo_ipc::{Event, Instance, Paths, transport};
 use tokio::sync::broadcast::{self, error::RecvError};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio_util::sync::CancellationToken;
 use tracing::{error, info, warn};
 
 use crate::args::DaemonArgs;
 use crate::buttons::ButtonEngine;
-use crate::config::{ConfigStore, StorePaths};
+use crate::config::{Config, ConfigStore, StorePaths};
 use crate::devices::{DeviceManager, HidOpener, NoDevices, Opener};
 use crate::focus::FocusService;
 #[cfg(windows)]
@@ -107,9 +107,10 @@ fn main() -> ExitCode {
         Ok(dir) => dir,
         Err(e) => return startup_error(format!("could not choose the config folder: {e}")),
     };
-    if let Err(e) = logging::init(&paths.log_dir, args.log_level.as_deref()) {
-        return startup_error(e);
-    }
+    let set_level = match logging::init(&paths.log_dir, args.log_level.as_deref()) {
+        Ok(set_level) => set_level,
+        Err(e) => return startup_error(e),
+    };
     info!(
         config_dir = %config_dir.path.display(),
         custom = config_dir.custom,
@@ -140,6 +141,7 @@ fn main() -> ExitCode {
         CancellationToken::new(),
         &paths,
         store_paths,
+        set_level,
     )) {
         Ok(()) => {
             info!("tavod stopped");
@@ -173,6 +175,7 @@ async fn run(
     shutdown: CancellationToken,
     paths: &Paths,
     store_paths: StorePaths,
+    set_level: Option<logging::SetLevel>,
 ) -> Result<(), String> {
     let listener =
         transport::bind(instance).map_err(|e| format!("could not bind the IPC endpoint: {e}"))?;
@@ -188,6 +191,7 @@ async fn run(
     };
     let events = broadcast::channel(EVENT_CAPACITY).0;
     let devices = DeviceManager::start(opener, events.clone(), paths, find_ghub_curve);
+    tokio::spawn(follow_settings(store.config(), devices.clone(), set_level));
     // Only the default instance types: others never have a real mouse to type for.
     let typer: Arc<dyn Typer> = match hid {
         #[cfg(windows)]
@@ -266,6 +270,29 @@ async fn run(
     // handed over when it stopped.
     drop(typer);
     Ok(())
+}
+
+/// Keeps the battery poll and, unless it was given at start, the log level as the settings say.
+async fn follow_settings(
+    mut config: watch::Receiver<Arc<Config>>,
+    devices: DeviceManager,
+    set_level: Option<logging::SetLevel>,
+) {
+    let mut level = String::new();
+    loop {
+        let daemon = config.borrow_and_update().settings.daemon.clone();
+        let minutes = u64::from(daemon.battery_poll_minutes);
+        devices.set_battery_poll(Duration::from_secs(minutes * 60));
+        if let Some(set) = &set_level
+            && level != daemon.log_level
+        {
+            level = daemon.log_level;
+            set(&level);
+        }
+        if config.changed().await.is_err() {
+            return;
+        }
+    }
 }
 
 /// Hands each mouse's buttons to the button engine. Missed reports could leave a key held down,

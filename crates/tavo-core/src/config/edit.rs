@@ -3,12 +3,16 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::{ButtonAction, MacroDef, ProfileId};
+use super::{ButtonAction, MacroDef, ProfileId, Settings};
 
 /// One change, and one undo step.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Edit {
+    /// All of `settings.toml`: only the keys that differ are written.
+    SetSettings {
+        settings: Box<Settings>,
+    },
     /// `None` unpins.
     Pin {
         profile: Option<ProfileId>,

@@ -16,9 +16,10 @@ use std::collections::BTreeSet;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use tavo_config::{ConfigFile, Diagnostic, PatchError, ProfileFile, SettingsFile, Severity};
-use tavo_core::config::{AppSettings, ProfileId};
+use tavo_core::config::{ProfileId, Settings};
 use tracing::warn;
 
 use super::core::{Config, Core, EditError, FileKey, Now, ProfileEntry, RETRIES, RETRY_WAIT, Read};
@@ -134,7 +135,7 @@ fn is_locked(error: &io::Error) -> bool {
 
 impl<F: Fs> Core<F> {
     /// The settings as the file holds them now.
-    pub(super) fn file_settings(&self) -> AppSettings {
+    pub(super) fn file_settings(&self) -> Settings {
         self.settings
             .good
             .as_ref()
@@ -286,6 +287,9 @@ impl<F: Fs> Core<F> {
             let Some(old) = write.expected.as_deref().filter(|_| write.backup) else {
                 continue;
             };
+            let daemon = self.file_settings().daemon;
+            self.backups.interval = Duration::from_secs(u64::from(daemon.backup_minutes) * 60);
+            self.backups.keep = daemon.backup_keep.into();
             let made = self
                 .backups
                 .rolling(&self.fs, &write.name, old, now.wall, write.force);

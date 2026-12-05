@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use tavo_core::config::{ActiveProfile, ActiveReason, AppSettings, Profile, ProfileId};
+use tavo_core::config::{ActiveProfile, ActiveReason, Profile, ProfileId, Settings};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LinkKind {
@@ -88,7 +88,7 @@ pub fn is_own_app(path: &str) -> bool {
 #[derive(Debug, Default)]
 pub struct Switcher {
     manual: Option<ProfileId>,
-    /// The app in front at the last choice; our own apps don't count.
+    /// The app in front at the last choice; ignored apps don't count.
     focused: Option<String>,
 }
 
@@ -99,15 +99,20 @@ impl Switcher {
 
     pub fn choose(
         &mut self,
-        settings: &AppSettings,
+        settings: &Settings,
         profiles: &BTreeMap<ProfileId, Profile>,
         focused: Option<&str>,
     ) -> ActiveProfile {
         let active = |id: ProfileId, reason| ActiveProfile { id, reason };
+        // Our own apps, and those set never to switch, change nothing.
+        let ignored = |f: &str| {
+            let never = &settings.daemon.never_switch_apps;
+            is_own_app(f) || never.iter().any(|link| match_app_link(link, f))
+        };
         // Only a move ends a pick: not the app that was in front when it was made, nor a trip
-        // through our own apps (a pick from the tray) back to it.
+        // through an ignored app (a pick from the tray) back to it.
         let moved = match focused {
-            Some(f) if is_own_app(f) => false,
+            Some(f) if ignored(f) => false,
             f => {
                 let moved = f != self.focused.as_deref();
                 self.focused = f.map(str::to_owned);
@@ -115,15 +120,16 @@ impl Switcher {
             }
         };
         if let Some(id) = settings
+            .app
             .pinned
             .as_ref()
             .filter(|id| profiles.contains_key(id))
         {
             return active(id.clone(), ActiveReason::Pinned);
         }
-        // Our own apps in front count as the app that was in front before them.
+        // An ignored app in front counts as the app that was in front before it.
         let matched = match focused {
-            Some(f) if is_own_app(f) => self.focused.as_deref(),
+            Some(f) if ignored(f) => self.focused.as_deref(),
             f => f,
         };
         let app = matched.and_then(|f| match_app(profiles, f));
@@ -134,10 +140,10 @@ impl Switcher {
         {
             self.manual = None;
         }
-        // Moving to another linked app takes over from a pick; unlinked and own apps don't.
+        // Moving to another linked app takes over from a pick; unlinked and ignored apps don't.
         if let (Some(m), Some(a)) = (&self.manual, &app)
             && moved
-            && settings.auto_switch
+            && settings.app.auto_switch
             && a != m
         {
             self.manual = None;
@@ -146,7 +152,7 @@ impl Switcher {
             return active(m.clone(), ActiveReason::Manual);
         }
         match app {
-            Some(a) if settings.auto_switch => active(a, ActiveReason::App),
+            Some(a) if settings.app.auto_switch => active(a, ActiveReason::App),
             _ => active(ProfileId::default_id(), ActiveReason::Default),
         }
     }

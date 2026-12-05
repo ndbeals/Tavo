@@ -15,7 +15,7 @@ use crate::dialogs::add_app::{self, AddTo};
 use crate::dialogs::confirm as confirms;
 use crate::model::{ProfileId, profile_labels};
 use crate::protocol::{
-    Backup, Change, DeviceSwitcher, DpiOnSwitch, Edit, IconStyle, Reply, Request, Settings,
+    Backup, DeviceSwitcher, DpiOnSwitch, Edit, IconStyle, Reply, Request, Settings,
 };
 use crate::session::Session;
 use crate::theme::{ActivePalette as _, Palette};
@@ -337,7 +337,9 @@ impl SettingsPage {
         let mut next = before.clone();
         edit(&mut next);
         if next != before {
-            let change = Request::Change(Change::SetSettings(Box::new(next.clone())));
+            let change = Request::Edit(Edit::SetSettings {
+                settings: Box::new(next.clone()),
+            });
             self.send_change(change, next, window, cx);
         }
     }
@@ -1028,7 +1030,7 @@ mod tests {
     use crate::model::{Opening, ProfileId, View};
     use crate::pages::testing::{self, leave_field, press, type_over};
     use crate::protocol::{
-        Change, DeviceSwitcher, DpiOnSwitch, Edit, Envelope, IconStyle, Inbound, Reply, Request,
+        DeviceSwitcher, DpiOnSwitch, Edit, Envelope, IconStyle, Inbound, Reply, Request,
         RequestError, Settings, Update,
     };
     use crate::theme::ActivePalette as _;
@@ -1161,7 +1163,9 @@ mod tests {
     }
 
     fn set(settings: &Settings) -> Request {
-        Request::Change(Change::SetSettings(Box::new(settings.clone())))
+        Request::Edit(Edit::SetSettings {
+            settings: Box::new(settings.clone()),
+        })
     }
 
     fn id(s: &str) -> ProfileId {

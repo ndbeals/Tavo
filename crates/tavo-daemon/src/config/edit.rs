@@ -56,7 +56,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use tavo_config::{ConfigFile, ProfileFile, SettingsFile, rebase};
-use tavo_core::config::AppSettings;
+use tavo_core::config::Settings;
 use tracing::warn;
 
 use super::core::{Config, Core, EditError, FileKey, Now, ProfileEntry};
@@ -121,7 +121,7 @@ pub fn merge_failed(what: &str) -> String {
 /// One file's value, as far as edits go.
 #[derive(Clone, PartialEq)]
 pub(super) enum FileValue {
-    Settings(Box<AppSettings>),
+    Settings(Box<Settings>),
     Profile(ProfileFile),
 }
 
@@ -1068,7 +1068,7 @@ mod tests {
         // So are broken settings, for a change to the settings.
         let flip = || -> Change {
             Box::new(|config| {
-                config.settings.auto_switch = !config.settings.auto_switch;
+                config.settings.app.auto_switch = !config.settings.app.auto_switch;
                 Ok(())
             })
         };
@@ -1480,7 +1480,7 @@ mod tests {
         let both = [FileKey::Settings, FileKey::Profile(id("main"))];
         let change = || -> Change {
             Box::new(|config| {
-                config.settings.pinned = Some(id("main"));
+                config.settings.app.pinned = Some(id("main"));
                 let profile = config.profiles.get_mut(&id("main")).unwrap();
                 profile.name = "Edited".to_owned();
                 Ok(())

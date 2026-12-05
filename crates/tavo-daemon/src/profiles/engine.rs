@@ -8,8 +8,8 @@ use std::time::Duration;
 
 use jsonrpsee::core::RpcResult;
 use tavo_core::config::{
-    ActiveProfile, ButtonAction, MacroDef, ProfileAction, ProfileId, ProfileProblem, Resolved,
-    ResolvedMouse, Route, button_number, model_key, resolve, slot_problems, zone_key,
+    ActiveProfile, ButtonAction, DpiOnSwitch, MacroDef, ProfileAction, ProfileId, ProfileProblem,
+    Resolved, ResolvedMouse, Route, button_number, model_key, resolve, slot_problems, zone_key,
 };
 use tavo_core::{DeviceId, DeviceInfo, OnboardProfile, ProfileSlot};
 use tavo_hidpp::decode;
@@ -30,8 +30,6 @@ use crate::config::Config;
 use crate::devices::{DeviceManager, ManagedDevice};
 use crate::onboard::{image, onboard_slots};
 
-/// How long focus must stay put before the engine acts: alt-tab passes through several apps.
-const FOCUS_SETTLE: Duration = Duration::from_millis(200);
 /// How soon a mouse whose write failed gets the active profile again.
 const RETRY: Duration = Duration::from_secs(5);
 /// The longest remap table: what a mouse's table is taken to be before it's read.
@@ -285,7 +283,7 @@ impl ProfileEngine {
         let mut out = Vec::new();
         let ids = std::iter::once(ProfileId::default_id()).chain(profiles.keys().cloned());
         for id in ids {
-            let resolved = resolve(profiles, &id, settings.lighting_lock.as_ref());
+            let resolved = resolve(profiles, &id, settings.app.lighting_lock.as_ref());
             let unsupported = mice.iter().flat_map(|m| unsupported(&resolved, m));
             let firmware = firmware_macros(&resolved, &flash);
             // what saving it to its slot would leave out, on each mouse
@@ -311,10 +309,10 @@ impl ProfileEngine {
                 .map(|(profile, app)| ProfileProblem::DuplicateLink { profile, app }),
         );
         let missing = |id: &Option<ProfileId>| id.clone().filter(|id| !profiles.contains_key(id));
-        if let Some(profile) = missing(&settings.pinned) {
+        if let Some(profile) = missing(&settings.app.pinned) {
             out.push(ProfileProblem::MissingPinned { profile });
         }
-        if let Some(profile) = missing(&settings.lighting_lock) {
+        if let Some(profile) = missing(&settings.app.lighting_lock) {
             out.push(ProfileProblem::MissingLightingLock { profile });
         }
         out
@@ -472,8 +470,11 @@ impl Runner {
         tokio::select! {
             () = tokio::time::sleep_until(retry.unwrap_or_else(Instant::now)), if retry.is_some() => true,
             Ok(()) = self.config.changed() => true,
+            // alt-tab passes through several apps: wait for focus to stay put
             Ok(()) = self.focus.changed() => {
-                while let Ok(Ok(())) = tokio::time::timeout(FOCUS_SETTLE, self.focus.changed()).await {}
+                let delay = self.config.borrow().settings.daemon.switch_delay_ms;
+                let delay = Duration::from_millis(delay.into());
+                while let Ok(Ok(())) = tokio::time::timeout(delay, self.focus.changed()).await {}
                 true
             }
             () = self.picked.notified() => true,
@@ -643,7 +644,7 @@ impl Runner {
         let resolved = resolve(
             &config.profiles,
             &active.id,
-            config.settings.lighting_lock.as_ref(),
+            config.settings.app.lighting_lock.as_ref(),
         );
         let out_of_date = || self.shared.lock().unwrap().onboard.get(&active.id).copied();
         if became && resolved.onboard.is_some() && out_of_date() == Some(OnboardState::OutOfDate) {
@@ -672,11 +673,23 @@ impl Runner {
             let caps = &mouse.info.capabilities;
             let slot1 = mouse.flash.as_ref().map(|f| &f.slot1);
             let onboard_slot = resolved.onboard.filter(|_| caps.onboard_profiles);
-            let dpi = dpi_stages(settings, slot1);
+            let keep = config.settings.daemon.dpi_on_switch == DpiOnSwitch::KeepStage;
+            let dpi = DpiStages {
+                keep,
+                ..dpi_stages(settings, slot1)
+            };
+            // the stage the buttons are on now, if it's to be kept; else the default one
+            let stage = (dpi
+                .keep
+                .then(|| self.buttons.stage(&mouse.info.id))
+                .flatten())
+            .map_or(dpi.default_index, |s| {
+                s.min(dpi.stages.len().saturating_sub(1))
+            });
             let (normal, gshift) = effective(settings, slot1);
             let target = Target {
                 onboard_slot,
-                dpi: dpi.stages.get(dpi.default_index).copied(),
+                dpi: dpi.stages.get(stage).copied(),
                 report_rate: settings.report_rate.as_ref().map(|r| r.value),
                 remap: Some(remap(
                     &normal,
@@ -784,6 +797,7 @@ fn dpi_stages(settings: &ResolvedMouse, slot1: Option<&OnboardProfile>) -> DpiSt
             .unwrap_or(0),
         stages: stages.into_values().collect(),
         shift,
+        keep: false,
     }
 }
 

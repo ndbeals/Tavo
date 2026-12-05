@@ -21,6 +21,8 @@ pub struct DpiStages {
     pub default_index: usize,
     /// The DPI while a `dpi = "shift"` button is held.
     pub shift: Option<u16>,
+    /// New bindings stay on the stage the mouse is on instead of going to the default one.
+    pub keep: bool,
 }
 
 /// What the daemon runs for one mouse: only the buttons it runs, by G number.

@@ -26,9 +26,9 @@ use tavo_core::config::ProfileId;
 
 use super::fs::Fs;
 
-/// A file isn't backed up again for this long (unless forced).
+/// The default of [`Backups::interval`].
 const BACKUP_INTERVAL: Duration = Duration::from_secs(10 * 60);
-/// Rolling backups kept per file.
+/// The default of [`Backups::keep`].
 const KEEP_ROLLING: usize = 10;
 /// Names tried (`-2`, `-3`, …) when several backups of a file share a second.
 const MAX_NAMES: u32 = 1000;
@@ -39,6 +39,10 @@ const STAMP_LEN: usize = 15;
 pub struct Backups {
     dir: PathBuf,
     last: HashMap<String, SystemTime>,
+    /// A file isn't backed up again for this long (unless forced).
+    pub interval: Duration,
+    /// Rolling backups kept per file.
+    pub keep: usize,
 }
 
 impl Backups {
@@ -47,6 +51,8 @@ impl Backups {
         Backups {
             dir,
             last: HashMap::new(),
+            interval: BACKUP_INTERVAL,
+            keep: KEEP_ROLLING,
         }
     }
 
@@ -102,7 +108,7 @@ impl Backups {
         let key = naming.key();
         let recent = self.last.get(&key).is_some_and(|last| {
             now.duration_since(*last)
-                .is_ok_and(|age| age < BACKUP_INTERVAL)
+                .is_ok_and(|age| age < self.interval)
         });
         if recent && !force {
             return Ok(());
@@ -218,7 +224,7 @@ impl Backups {
             })
             .collect();
         others.sort_by(|a, b| b.cmp(a)); // newest first, dated after `now` last
-        for (.., name) in others.into_iter().skip(KEEP_ROLLING - 1) {
+        for (.., name) in others.into_iter().skip(self.keep.saturating_sub(1)) {
             if let Err(e) = fs.remove(&self.dir.join(&name)) {
                 warn!(error = %e, backup = %name, "could not remove an old backup");
             }

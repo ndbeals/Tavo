@@ -22,3 +22,21 @@ Unverified:
 - No daemon, CLI or window was run by hand: all of it is tested in-process, on temp folders.
 - A macro with no steps and a `Text("")` step are accepted and saved. What the mouse does with an empty repeating macro saved to an on-board slot is untried (no flash was written).
 - Running links are stored and shown but switch nothing until D11.
+
+## D2: Settings keys
+
+Built:
+- `Settings { app, daemon, gui }`, `DaemonSettings` and `GuiSettings` live in `tavo-core`. In `settings.toml` the app and daemon keys are top-level, `gui` is `[gui]`; `Edit::SetSettings` writes only changed keys.
+- Wired: `switch_delay_ms`, `never_switch_apps`, `dpi_on_switch`, `battery_poll_minutes`, `backup_minutes`, `backup_keep`, `log_level` (all apply live).
+- `ProfilesReply.settings` is now the whole `Settings` (protocol stays 0.3.0: not released since D1).
+- The window sends `Edit::SetSettings`; its `Change` type is gone.
+
+Decisions:
+- Ranges are the window's: wait 0 to 5000 ms, battery warning 1 to 50 %, poll 1 to 1440 min, backup every 1 to 1440 min, keep 1 to 200. Outside them is a file error, and the whole file keeps its last good value.
+- A never-switch app is treated as our own windows are: it neither changes the profile nor ends a manual pick. Its entries match as app links do (name, path or folder).
+- "Keep stage" keeps the position in the ascending list of stages, clamped to the new profile's. A mouse the daemon wasn't running buttons for (just connected, woken, or leaving an on-board profile) starts on the default stage.
+- `--log-level` or `RUST_LOG` beats the `log_level` key.
+- `battery_warn_percent` is the window's to use; `quit_ghub_on_start` (D7), `lights_off_on_lock` (D9) and `dpi_lights` (D10) are only stored.
+
+Unverified:
+- No test for the live battery poll, backup limits or log level changes; nothing run by hand. "Keep stage" is untried on a mouse.

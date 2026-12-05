@@ -6,6 +6,7 @@ use std::path::Path;
 use tracing_appender::rolling::{RollingFileAppender, Rotation};
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::reload;
 use tracing_subscriber::util::SubscriberInitExt;
 
 /// Filter when neither `--log-level` nor `RUST_LOG` is given.
@@ -29,9 +30,14 @@ pub enum LoggingError {
     Init(#[from] tracing_subscriber::util::TryInitError),
 }
 
+/// Changes what's logged, to a level such as `debug`.
+pub type SetLevel = Box<dyn Fn(&str) + Send>;
+
 /// Installs the global subscriber: `tavod.log.<date>` in `log_dir` (created if missing) and
-/// stderr. `level` overrides `RUST_LOG`; the default is `info`.
-pub fn init(log_dir: &Path, level: Option<&str>) -> Result<(), LoggingError> {
+/// stderr. `level` overrides `RUST_LOG`; the default is `info`. With neither, returns how the
+/// settings' `log_level` takes over.
+pub fn init(log_dir: &Path, level: Option<&str>) -> Result<Option<SetLevel>, LoggingError> {
+    let chosen = level.is_some() || std::env::var_os(EnvFilter::DEFAULT_ENV).is_some();
     let filter = match level {
         Some(level) => EnvFilter::try_new(level)?,
         None => {
@@ -47,6 +53,7 @@ pub fn init(log_dir: &Path, level: Option<&str>) -> Result<(), LoggingError> {
         .filename_prefix("tavod.log")
         .max_log_files(MAX_LOG_FILES)
         .build(log_dir)?;
+    let (filter, handle) = reload::Layer::new(filter);
     tracing_subscriber::registry()
         .with(filter)
         .with(tracing_subscriber::fmt::layer().with_writer(std::io::stderr))
@@ -56,5 +63,10 @@ pub fn init(log_dir: &Path, level: Option<&str>) -> Result<(), LoggingError> {
                 .with_ansi(false),
         )
         .try_init()?;
-    Ok(())
+    Ok((!chosen).then(|| -> SetLevel {
+        Box::new(move |level: &str| {
+            // fails only once the subscriber is gone
+            let _ = handle.reload(EnvFilter::new(level));
+        })
+    }))
 }

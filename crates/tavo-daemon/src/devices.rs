@@ -19,8 +19,8 @@ use tavo_hidpp::feature_ids::MOUSE_BUTTON_SPY;
 use tavo_hidpp::frame::Notification;
 use tavo_hidpp::{Connection, Device, FlashWriter, HidppError, transport};
 use tavo_ipc::{DevicesReply, ErrorCode, Event, Paths, Topic};
-use tokio::sync::Notify;
 use tokio::sync::broadcast::{self, error::RecvError};
+use tokio::sync::{Notify, watch};
 use tokio::task::AbortHandle;
 use tracing::{debug, info, warn};
 
@@ -91,6 +91,8 @@ struct Inner {
     links: broadcast::Sender<(DeviceId, bool)>,
     state: Mutex<State>,
     rescan: Notify,
+    /// How often the batteries are read.
+    battery_poll: watch::Sender<Duration>,
     data_dir: PathBuf,
     backup_dir: PathBuf,
     curves: fn(&str) -> Option<Curve>,
@@ -118,12 +120,20 @@ impl DeviceManager {
             links: broadcast::channel(16).0,
             state: Mutex::default(),
             rescan: Notify::new(),
+            battery_poll: watch::channel(BATTERY_POLL).0,
             data_dir: paths.instance_dir.clone(),
             backup_dir: paths.backup_dir.clone(),
             curves,
         });
         let run = tokio::spawn(run(inner.clone())).abort_handle();
         DeviceManager { inner, run }
+    }
+
+    /// Reads the batteries every `every` from now on; the same value changes nothing.
+    pub fn set_battery_poll(&self, every: Duration) {
+        self.inner
+            .battery_poll
+            .send_if_modified(|held| std::mem::replace(held, every) != every);
     }
 
     pub fn subscribe(&self) -> broadcast::Receiver<Event> {
@@ -248,13 +258,19 @@ async fn run(inner: Arc<Inner>) {
         }
     };
     let devices = async {
-        let start = tokio::time::Instant::now();
-        let mut battery = tokio::time::interval_at(start + BATTERY_POLL, BATTERY_POLL);
+        let mut every = inner.battery_poll.subscribe();
+        let mut next = tokio::time::Instant::now() + *every.borrow_and_update();
         loop {
             tokio::select! {
                 () = inner.rescan.notified() => inner.rescan().await,
                 Some(()) = changes.next() => inner.rescan().await,
-                _ = battery.tick() => inner.poll_battery().await,
+                Ok(()) = every.changed() => {
+                    next = tokio::time::Instant::now() + *every.borrow_and_update();
+                }
+                () = tokio::time::sleep_until(next) => {
+                    inner.poll_battery().await;
+                    next = tokio::time::Instant::now() + *every.borrow();
+                }
             }
         }
     };

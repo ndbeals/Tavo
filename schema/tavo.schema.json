@@ -754,7 +754,7 @@
           "description": "The app-wide settings.",
           "allOf": [
             {
-              "$ref": "#/definitions/AppSettings"
+              "$ref": "#/definitions/Settings"
             }
           ]
         },
@@ -916,6 +916,60 @@
         "default"
       ]
     },
+    "Settings": {
+      "type": "object",
+      "properties": {
+        "app": {
+          "default": {
+            "auto_switch": true,
+            "pinned": null,
+            "lighting_lock": null
+          },
+          "description": "What chooses the active profile.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/AppSettings"
+            }
+          ]
+        },
+        "daemon": {
+          "default": {
+            "switch_delay_ms": 200,
+            "never_switch_apps": [],
+            "dpi_on_switch": "jump_to_default",
+            "battery_warn_percent": 15,
+            "battery_poll_minutes": 5,
+            "quit_ghub_on_start": false,
+            "dpi_lights": false,
+            "lights_off_on_lock": false,
+            "backup_minutes": 10,
+            "backup_keep": 10,
+            "log_level": "info"
+          },
+          "description": "How the daemon behaves.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/DaemonSettings"
+            }
+          ]
+        },
+        "gui": {
+          "default": {
+            "device_switcher": "automatic",
+            "theme": "Tokyo Night",
+            "icons": "material",
+            "notice_on_switch": true
+          },
+          "description": "How the window looks.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/GuiSettings"
+            }
+          ]
+        }
+      },
+      "description": "Everything in `settings.toml`."
+    },
     "AppSettings": {
       "type": "object",
       "properties": {
@@ -946,6 +1000,172 @@
           "default": null
         }
       }
+    },
+    "DaemonSettings": {
+      "type": "object",
+      "properties": {
+        "switch_delay_ms": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "description": "How long an app must stay in front before its profile takes over, in milliseconds.",
+          "default": 200
+        },
+        "never_switch_apps": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Apps that never change the active profile when they're in front: links as in a profile's\n`apps`.",
+          "default": []
+        },
+        "dpi_on_switch": {
+          "default": "jump_to_default",
+          "description": "What a profile switch does to the DPI.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/DpiOnSwitch"
+            }
+          ]
+        },
+        "battery_warn_percent": {
+          "type": "integer",
+          "format": "uint8",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "The battery percentage to warn at.",
+          "default": 15
+        },
+        "battery_poll_minutes": {
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "How often the battery is read, in minutes.",
+          "default": 5
+        },
+        "quit_ghub_on_start": {
+          "type": "boolean",
+          "description": "Whether to quit G HUB when the daemon starts.",
+          "default": false
+        },
+        "dpi_lights": {
+          "type": "boolean",
+          "description": "Whether the mouse's DPI lights show the DPI stage.",
+          "default": false
+        },
+        "lights_off_on_lock": {
+          "type": "boolean",
+          "description": "Whether the lights go out while the computer is locked or asleep.",
+          "default": false
+        },
+        "backup_minutes": {
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "A config file is backed up before a change at most this often, in minutes.",
+          "default": 10
+        },
+        "backup_keep": {
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "How many of those backups are kept for each file.",
+          "default": 10
+        },
+        "log_level": {
+          "type": "string",
+          "description": "What the daemon logs: `off`, `error`, `warn`, `info`, `debug` or `trace`.",
+          "default": "info"
+        }
+      },
+      "description": "How the daemon behaves."
+    },
+    "DpiOnSwitch": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "jump_to_default",
+          "description": "Go to the new profile's default stage."
+        },
+        {
+          "type": "string",
+          "const": "keep_stage",
+          "description": "Stay on the same stage number, with the new profile's DPI for it."
+        }
+      ],
+      "description": "What a profile switch does to the DPI."
+    },
+    "GuiSettings": {
+      "type": "object",
+      "properties": {
+        "device_switcher": {
+          "default": "automatic",
+          "description": "How the window switches between devices.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/DeviceSwitcher"
+            }
+          ]
+        },
+        "theme": {
+          "type": "string",
+          "description": "The window's theme, by name.",
+          "default": "Tokyo Night"
+        },
+        "icons": {
+          "default": "material",
+          "description": "The window's icon set.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/IconStyle"
+            }
+          ]
+        },
+        "notice_on_switch": {
+          "type": "boolean",
+          "description": "Whether the window says when the profile changes.",
+          "default": true
+        }
+      },
+      "description": "How the window looks."
+    },
+    "DeviceSwitcher": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "automatic",
+          "description": "By how many devices there are."
+        },
+        {
+          "type": "string",
+          "const": "rail",
+          "description": "A rail of devices."
+        },
+        {
+          "type": "string",
+          "const": "dropdown",
+          "description": "A dropdown."
+        }
+      ],
+      "description": "How the window switches between devices."
+    },
+    "IconStyle": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "material",
+          "description": "Material Symbols."
+        },
+        {
+          "type": "string",
+          "const": "lucide",
+          "description": "Lucide."
+        }
+      ],
+      "description": "An icon set."
     },
     "HistoryStatus": {
       "type": "object",
@@ -1956,6 +2176,23 @@
     },
     "Edit": {
       "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "set_settings"
+            },
+            "settings": {
+              "$ref": "#/definitions/Settings"
+            }
+          },
+          "required": [
+            "type",
+            "settings"
+          ],
+          "description": "All of `settings.toml`: only the keys that differ are written."
+        },
         {
           "type": "object",
           "properties": {

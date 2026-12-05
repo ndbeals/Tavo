@@ -70,6 +70,122 @@ pub struct AppSettings {
     pub lighting_lock: Option<ProfileId>,
 }
 
+/// Everything in `settings.toml`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Settings {
+    /// What chooses the active profile.
+    pub app: AppSettings,
+    /// How the daemon behaves.
+    pub daemon: DaemonSettings,
+    /// How the window looks.
+    pub gui: GuiSettings,
+}
+
+/// How the daemon behaves.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct DaemonSettings {
+    /// How long an app must stay in front before its profile takes over, in milliseconds.
+    pub switch_delay_ms: u32,
+    /// Apps that never change the active profile when they're in front: links as in a profile's
+    /// `apps`.
+    pub never_switch_apps: Vec<String>,
+    /// What a profile switch does to the DPI.
+    pub dpi_on_switch: DpiOnSwitch,
+    /// The battery percentage to warn at.
+    pub battery_warn_percent: u8,
+    /// How often the battery is read, in minutes.
+    pub battery_poll_minutes: u16,
+    /// Whether to quit G HUB when the daemon starts.
+    pub quit_ghub_on_start: bool,
+    /// Whether the mouse's DPI lights show the DPI stage.
+    pub dpi_lights: bool,
+    /// Whether the lights go out while the computer is locked or asleep.
+    pub lights_off_on_lock: bool,
+    /// A config file is backed up before a change at most this often, in minutes.
+    pub backup_minutes: u16,
+    /// How many of those backups are kept for each file.
+    pub backup_keep: u16,
+    /// What the daemon logs: `off`, `error`, `warn`, `info`, `debug` or `trace`.
+    pub log_level: String,
+}
+
+impl Default for DaemonSettings {
+    fn default() -> Self {
+        DaemonSettings {
+            switch_delay_ms: 200,
+            never_switch_apps: Vec::new(),
+            dpi_on_switch: DpiOnSwitch::JumpToDefault,
+            battery_warn_percent: 15,
+            battery_poll_minutes: 5,
+            quit_ghub_on_start: false,
+            dpi_lights: false,
+            lights_off_on_lock: false,
+            backup_minutes: 10,
+            backup_keep: 10,
+            log_level: "info".into(),
+        }
+    }
+}
+
+/// How the window looks.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct GuiSettings {
+    /// How the window switches between devices.
+    pub device_switcher: DeviceSwitcher,
+    /// The window's theme, by name.
+    pub theme: String,
+    /// The window's icon set.
+    pub icons: IconStyle,
+    /// Whether the window says when the profile changes.
+    pub notice_on_switch: bool,
+}
+
+impl Default for GuiSettings {
+    fn default() -> Self {
+        GuiSettings {
+            device_switcher: DeviceSwitcher::Automatic,
+            theme: "Tokyo Night".into(),
+            icons: IconStyle::Material,
+            notice_on_switch: true,
+        }
+    }
+}
+
+/// An icon set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum IconStyle {
+    /// Material Symbols.
+    Material,
+    /// Lucide.
+    Lucide,
+}
+
+/// How the window switches between devices.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DeviceSwitcher {
+    /// By how many devices there are.
+    Automatic,
+    /// A rail of devices.
+    Rail,
+    /// A dropdown.
+    Dropdown,
+}
+
+/// What a profile switch does to the DPI.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DpiOnSwitch {
+    /// Go to the new profile's default stage.
+    JumpToDefault,
+    /// Stay on the same stage number, with the new profile's DPI for it.
+    KeepStage,
+}
+
 fn yes() -> bool {
     true
 }
