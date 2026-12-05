@@ -66,6 +66,4 @@ lives nowhere else. Screens: `.stitch/designs/17-*` … `27-*`; ids and per-scre
 
 ## Caveats
 
-- `.stitch/assets/` (now tracked) holds line art of many Logitech devices.
-  Check the licence before pushing the repo anywhere public.
 - The merge (`d757b89`) changed only docs, `.gitignore` and `.stitch/`; the Rust tests were not run on it.

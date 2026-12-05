@@ -80,27 +80,28 @@ Safe to try now, no mouse: `mise run build`, then `TAVO_INSTANCE=dev mise run ru
   in its connect retry for up to 5 s (`daemon stop` then says the tray hasn't closed); the tray doesn't check the
   daemon's protocol version.
 
-## Project 3: buttons and macros (built 2026-12-04, not merged yet)
+## Project 3: buttons and macros (built 2026-12-04, merged to main 2026-12-05)
 
 Design: `superpowers/specs/2026-12-03-buttons-macros-design.md`. Plan: `superpowers/plans/2026-12-03-buttons-macros.md`.
-Built on branch `worktree-project-3-buttons` (worktree `.claude/worktrees/project-3-buttons`). Main (project 5) is
-merged into it at `b54d7fc`. Tasks 1–12 and Task 13 steps 1–4 are done. fmt, lint and build are clean and 419 tests
-pass. Nothing has run against the mouse yet.
+Built on branch `worktree-project-3-buttons` and merged to main ("Merge project 3: buttons and macros"). Hardware checks
+H1–H7 all passed on 2026-12-04/05 (results in `protocol.md`). They found and fixed four bugs: the factory remap table,
+the slot-1 retry after a reconnect, modifier keys never being sent, and the slot select order. 422 tests pass.
 
-### Before merging to main
+### Open checklist
 
 - [x] H1–H5 (2026-12-04/05).
 - [ ] The second-shell check and the pipe check under "Checks by hand" in the project 5 section above. The elevated
       tray start (`8fccd87`) must not reach main until the second-shell check passes.
 - [x] Hand checks H6–H7 below.
-- [ ] After merging: run `graphify update .` on main (the worktree has no `graphify-out/`), then delete
-      `.superpowers/sdd/2026-12-03-buttons-macros/`.
-- [ ] Remove the Task 12 side branch: `git worktree remove` on the scratchpad worktree, then
-      `git branch -d worktree-project-3-admin` (it was merged at `91c61c5`).
+- [x] Merged to main 2026-12-05; `graphify update .` run and the planning folder deleted. The project 3 worktree (`.claude/worktrees/project-3-buttons`) is kept for now; remove it with `git worktree remove` when done.
+- [x] Task 12 side branch and its scratchpad worktree removed.
+- [ ] Does slot select persist? With the daemon stopped, select slot 2 (probe), switch the mouse off and on, see
+      whether it comes back on slot 2, then select slot 1 again. If it persists, slot select is a non-volatile write:
+      keep it rare (it already is).
+- [ ] First real on-board profile (`onboard = 2..5`): save it, focus its app, check the mouse switches to that slot
+      and back to slot 1 when focus leaves. Untested on hardware.
 
-### Hardware facts the code assumes but nobody has checked
-
-Each comes with what to change if the guess is wrong.
+### Hardware facts the code relied on (now checked)
 
 | Check | Assumption in the code | If wrong |
 |---|---|---|
@@ -110,18 +111,16 @@ Each comes with what to change if the guess is wrong.
 | H4 first save (flash, once) | **Done 2026-12-05, confirmed**: the G-Shift area is at offset 96, a macro at offset 0 runs on-board, and the status reads "saved" after the save. Macro offsets above 0 are still unproven | If a profile with two macros in one sector misbehaves on-board, check the packing in `tavod/src/onboard/compile.rs` (byte offsets), and add the sector-spill test |
 | H5 link loss | **Done 2026-12-05, confirmed** (results in `protocol.md`). One bug fixed (`250b9cf`: slot-1 read after reconnect not retried). One unexplained failure seen once in the admin run (tilt stopped 10–40 s after a reconnect) and not reproduced | If tilt or other software buttons die after a power cycle, keep `tavod.log` (in `%LOCALAPPDATA%\tavo\data\logs`) and note the time |
 
-The last three are not hardware facts and have no H number:
-- Whether `setCurrentProfile` writes to flash. The code treats it as if it might and calls it only on a real switch.
-- Whether `schtasks /create /xml` accepts the generated XML. It is written as UTF-16 LE with a BOM.
-- Whether the `SendInputTyper` thread empties its queue on exit. Its `Drop` joins the thread; nobody has watched
-  it happen.
+Also checked, without an H number:
+- `schtasks /create /xml` accepts the generated XML (H2/H6).
+- The typing thread empties its queue on exit: in H7 Shift came up when the daemon stopped.
+- Still unknown: whether `setCurrentProfile` writes to flash (see the open checklist).
 
-### Checks by hand, not done yet
+### Checks by hand
 
 With G HUB closed, and only with the user's OK to run the default instance:
 
 - [x] H6 (2026-12-04): one UAC prompt, task `tavo` created; read back from Task Scheduler: no time limit, no battery conditions, IgnoreNew, highest privileges.
-      has no time limit and the "start only on AC power" / "stop on battery" boxes are clear.
 - [x] H7 (2026-12-05): a once macro held Shift; while it ran letters came out uppercase, and when `tavo daemon stop` ran they went lowercase, so stopping released the key. The first try found that the daemon never sent Ctrl/Shift/Alt/Win (fixed in `Type modifier keys…`). Pressing G9 again while the macro ran did nothing, as intended (`once` ignores presses while running).
 
 ### Decisions made during the build (not in the design)
@@ -140,6 +139,45 @@ With G HUB closed, and only with the user's OK to run the default instance:
 | `tavo daemon start` prints the not-admin hint. Switching to an out-of-date on-board profile logs a warning | The spec says so; the plan left both out | One line each |
 | Slot select comes after onboard mode, both when switching to an on-board profile and at shutdown. A host-mode "slot 0" read doesn't count as the mouse having moved slots | Hardware check 2026-12-05: the mouse refuses setCurrentProfile in host mode (error 0x02) and reports slot 0 there. The spec's order was slot, then mode | Unverified: switching to a real on-board profile in slots 2–5, since no profile uses one yet |
 | The DPI LED indicator is not built | The spec left it to the builder | None |
+
+### State of the mouse after the hardware checks
+
+- Slot 1 holds `default` as saved on 2026-12-05 after H4. G6 = F16 (as before), G9 = off, and everything else is as G HUB left it. The project 1 test macro that G9 used to run is gone; its bytes are in the backups.
+- Backups of every sector the saves overwrote: `%LOCALAPPDATA%\tavo\data\backups\backup-sector{1,6}-1796430993.hex` (before H4) and `backup-sector1-1796433785.hex` (before the revert). No command restores them yet.
+- Autostart is off: the task pointed at the worktree's build, so it was removed. Turn it on from main's build to do the sign-in checks.
+
+### Notes from the hardware session (2026-12-04/05)
+
+- **Saving an empty profile does not undo bindings.** Unset buttons keep slot 1's current bytes, so to revert a
+  binding on the mouse, write the old binding explicitly and save. The H4 revert set `g6 = { key = "f16" }` and
+  `g9 = "off"`.
+- **Windows doesn't auto-repeat keys sent by software.** A macro step `down = "w"` shows as one `w` in a text
+  editor, though games that read key state see it held. To test a held key by eye, hold Shift and type.
+- **The first second after `daemon start` belongs to the firmware.** Presses before the daemon takes host mode run
+  slot 1's own bindings, so a G9 pressed then typed slot 1's `hi`.
+- **Debug logging:** `tavod.exe --instance default --log-level info,tavod=debug` logs every HID++ notification
+  (spy button events are `feature=10`). The scheduled task can't pass the flag, so run tavod directly (not admin).
+  Logs are in `%LOCALAPPDATA%\tavo\data\logs`.
+- **An elevated tray start leaves an Explorer helper running:** `explorer.exe /factory,{75dff2b7…} -Embedding`,
+  about 30 MB. It is the tray's parent and is not a second shell (the taskbar Explorer has no arguments). Keep this in
+  mind for the sign-in second-shell check.
+- **Checking elevation without Task Manager:** a non-admin process can't read an elevated process's command line
+  (`Get-CimInstance Win32_Process` shows it blank).
+- **Sector 6 still holds the H4 test macro (`hi`) bytes**, with nothing pointing at them. Harmless; the next save
+  with macros overwrites it.
+- **Since the H5 fix:** while slot 1 is unread, the daemon sends no DPI and leaves G6–G11 to the firmware until a
+  read succeeds. A mouse with an empty profile directory is re-read every 5 s (reads only, but a warning each time).
+- **G HUB's updater service (`lghub_updater.exe`) ran during every check** with no interference. The G HUB guard
+  only looks for `lghub_agent.exe`.
+- **The probe commands used for H1 (`remap`) and the slot check (`slot`) were temporary** and never committed.
+  `protocol.md` describes what they sent, if they are needed again.
+- **The design spec was not updated.** Where hardware disagreed with it (factory remap table, slot select order),
+  `protocol.md` and the decisions table above are the current truth.
+
+### Follow-up work
+
+- A command to restore a sector backup (`backup-sector<N>-<unix>.hex`). Today a bad save can only be undone by
+  saving again.
 
 ### Known limits
 
