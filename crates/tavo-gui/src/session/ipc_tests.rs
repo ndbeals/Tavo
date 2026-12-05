@@ -4,7 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use tavo_core::config::{ActiveProfile, ActiveReason, AppSettings, Resolved};
+use tavo_core::config::{ActiveProfile, ActiveReason, Resolved, Settings};
 use tavo_ipc::ProfileSummary;
 use tokio::time::sleep;
 
@@ -116,7 +116,7 @@ impl Daemon for FakeLink {
                 id: id("default"),
                 reason: ActiveReason::Default,
             },
-            settings: AppSettings::default(),
+            settings: Settings::default(),
             history: HistoryStatus::default(),
         })
     }

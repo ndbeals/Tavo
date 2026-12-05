@@ -34,7 +34,11 @@ pub fn image(
     base: &[u8],
     sector_count: u8,
 ) -> Result<Compiled, String> {
-    let resolved = resolve(&config.profiles, id, config.settings.lighting_lock.as_ref());
+    let resolved = resolve(
+        &config.profiles,
+        id,
+        config.settings.app.lighting_lock.as_ref(),
+    );
     let name = (config.profiles.get(id)).map_or(id.as_str(), |p| p.name.as_str());
     let sectors = macro_sectors(slot, sector_count);
     let mut compiled = compile(&resolved, key, slot, name, base, &sectors)?;
@@ -134,7 +138,7 @@ mod tests {
     use std::sync::Arc;
 
     use tavo_core::config::{
-        AppSettings, ButtonAction, MacroDef, MouseSettings, Profile, Step, default_profile,
+        ButtonAction, MacroDef, MouseSettings, Profile, Settings, Step, default_profile,
         parse_combo,
     };
     use tavo_hidpp::decode::sector_with_crc;
@@ -176,7 +180,7 @@ mod tests {
                 (ProfileId::default_id(), default_profile()),
                 (game(), profile),
             ]),
-            settings: AppSettings::default(),
+            settings: Settings::default(),
         })
     }
 

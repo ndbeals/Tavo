@@ -5,9 +5,9 @@ use std::time::Duration;
 
 use tavo_core::Lighting;
 use tavo_core::config::{
-    ActiveProfile, ActiveReason, AppSettings, ButtonAction, Dpi, MacroDef, MouseButton,
-    MouseSettings, Profile, ProfileAction, ProfileId, ProfileProblem, Step, default_profile,
-    parse_combo,
+    ActiveProfile, ActiveReason, AppSettings, ButtonAction, Dpi, DpiOnSwitch, MacroDef,
+    MouseButton, MouseSettings, Profile, ProfileAction, ProfileId, ProfileProblem, Settings, Step,
+    default_profile, parse_combo,
 };
 use tavo_hidpp::fake::{Collection, FakeControl, scripted};
 use tavo_hidpp::fixtures::{
@@ -57,7 +57,7 @@ fn config(profiles: Vec<(&str, Profile)>) -> Arc<Config> {
     map.extend(profiles.into_iter().map(|(i, p)| (id(i), p)));
     Arc::new(Config {
         profiles: map,
-        settings: AppSettings::default(),
+        settings: Settings::default(),
     })
 }
 
@@ -339,8 +339,8 @@ async fn config_problems_listed() {
             },
         ),
     ]));
-    cfg.settings.pinned = Some(id("gone"));
-    cfg.settings.lighting_lock = Some(id("gone2"));
+    cfg.settings.app.pinned = Some(id("gone"));
+    cfg.settings.app.lighting_lock = Some(id("gone2"));
     let rig = rig(Arc::new(FakeOpener::default()), Arc::new(cfg));
     let problems = rig.engine.problems();
     for want in [
@@ -953,9 +953,12 @@ async fn pin_beats_profile_buttons() {
     let cfg = two_linked();
     let pinned = Arc::new(Config {
         profiles: cfg.profiles.clone(),
-        settings: AppSettings {
-            pinned: Some(id("c")),
-            ..AppSettings::default()
+        settings: Settings {
+            app: AppSettings {
+                pinned: Some(id("c")),
+                ..AppSettings::default()
+            },
+            ..Settings::default()
         },
     });
     let rig = rig(Arc::new(FakeOpener::default()), pinned);
@@ -1002,4 +1005,36 @@ async fn onboard_status_compares_with_the_mouse() {
     rig.config.send(Arc::new(renamed)).unwrap();
     default_becomes(&rig.engine, OnboardState::OutOfDate).await;
     assert_eq!(ctl.writes().len(), before, "slot 1 was not read again");
+}
+
+#[tokio::test(start_paused = true)]
+async fn switch_waits_the_configured_delay() {
+    let mut cfg = Arc::unwrap_or_clone(config(vec![("cs2", profile(&["cs2.exe"], 2, 800))]));
+    cfg.settings.daemon.switch_delay_ms = 1000;
+    let rig = rig(Arc::new(FakeOpener::default()), Arc::new(cfg));
+    tokio::time::sleep(Duration::from_millis(10)).await;
+    rig.focus.send(Some(r"C:\x\cs2.exe".into())).unwrap();
+    tokio::time::sleep(Duration::from_millis(900)).await;
+    assert_eq!(rig.engine.active().id, id("default"));
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(rig.engine.active().id, id("cs2"));
+}
+
+/// The mouse is on stage 5 of default's; cs2 starts on stage 1, but the stage is kept.
+#[tokio::test(start_paused = true)]
+async fn keep_stage_does_not_jump() {
+    let mut script = onboard_read();
+    script.extend(host_setup());
+    script.extend(set_dpi(ONBOARD_DPI));
+    script.extend(set_dpi(800));
+    let (opener, ctl) = g502_opener(script);
+    let mut cs2 = profile(&["cs2.exe"], 5, 800);
+    cs2.mice.get_mut(G502).unwrap().dpi.default_stage = Some(1);
+    let mut cfg = Arc::unwrap_or_clone(config(vec![("cs2", cs2)]));
+    cfg.settings.daemon.dpi_on_switch = DpiOnSwitch::KeepStage;
+    let rig = rig(opener, Arc::new(cfg));
+    assert_eq!(dpi_writes_reach(&ctl, 1).await, [ONBOARD_DPI]);
+
+    rig.focus.send(Some(r"C:\x\cs2.exe".into())).unwrap();
+    assert_eq!(dpi_writes_reach(&ctl, 2).await, [ONBOARD_DPI, 800]);
 }

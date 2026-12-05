@@ -1,4 +1,4 @@
-//! `Edit` and `Change`: what the fake daemon does with each, and the history of them.
+//! `Edit`: what the fake daemon does with each, and the history of them.
 
 use tavo_core::config::{
     ButtonAction, Edit, MouseSettings, Profile, ProfileId, chain, default_profile, resolve,
@@ -6,7 +6,7 @@ use tavo_core::config::{
 
 use super::FakeDaemon;
 use super::daemon::{Snapshot, refused};
-use crate::protocol::{Change, LinkWhen, MouseSetting, RequestError};
+use crate::protocol::{LinkWhen, MouseSetting, RequestError};
 
 type Done = Result<String, RequestError>;
 
@@ -203,6 +203,10 @@ impl FakeDaemon {
                 }
                 format!("Moved macro {name}")
             }
+            Edit::SetSettings { settings } => {
+                self.settings = *settings;
+                "Changed settings".into()
+            }
             Edit::CreateProfiles { profiles } => {
                 let label = format!("Created {} profiles", profiles.len());
                 for new in profiles {
@@ -217,12 +221,6 @@ impl FakeDaemon {
                 label
             }
         })
-    }
-
-    pub(super) fn change(&mut self, change: Change) -> Done {
-        let Change::SetSettings(settings) = change;
-        self.settings = *settings;
-        Ok("Changed settings".into())
     }
 
     fn profile_mut(&mut self, id: &ProfileId) -> Result<&mut Profile, RequestError> {
@@ -898,7 +896,9 @@ mod tests {
 
         let mut settings = profiles(&daemon).settings;
         settings.gui.notice_on_switch = false;
-        let set = Request::Change(Change::SetSettings(Box::new(settings.clone())));
+        let set = Request::Edit(Edit::SetSettings {
+            settings: Box::new(settings.clone()),
+        });
         assert_eq!(send(&mut daemon, set), Ok(Reply::Done));
         assert_eq!(profiles(&daemon).settings, settings);
 

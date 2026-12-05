@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use tavo_core::config::{ActiveReason::*, AppSettings, Profile, ProfileId, default_profile};
+use tavo_core::config::{ActiveReason::*, Profile, ProfileId, Settings, default_profile};
 
 use super::*;
 
@@ -79,8 +79,8 @@ fn own_apps() {
     assert!(!is_own_app("C:\\tavo2.exe"));
 }
 
-fn sw() -> (Switcher, AppSettings) {
-    (Switcher::default(), AppSettings::default())
+fn sw() -> (Switcher, Settings) {
+    (Switcher::default(), Settings::default())
 }
 
 #[test]
@@ -127,10 +127,10 @@ fn pin_beats_everything() {
     let ps = profs(&[("cs2", &["cs2.exe"]), ("chill", &[])]);
     let (mut s, mut st) = sw();
     s.pick(id("cs2"));
-    st.pinned = Some(id("chill"));
+    st.app.pinned = Some(id("chill"));
     let a = s.choose(&st, &ps, Some("cs2.exe"));
     assert_eq!((a.id, a.reason), (id("chill"), Pinned));
-    st.pinned = Some(id("gone"));
+    st.app.pinned = Some(id("gone"));
     assert_eq!(s.choose(&st, &ps, None).reason, Manual);
 }
 
@@ -138,7 +138,7 @@ fn pin_beats_everything() {
 fn auto_switch_setting_off() {
     let ps = profs(&[("cs2", &["cs2.exe"])]);
     let (mut s, mut st) = sw();
-    st.auto_switch = false;
+    st.app.auto_switch = false;
     let a = s.choose(&st, &ps, Some("cs2.exe"));
     assert_eq!((a.id, a.reason), (ProfileId::default_id(), Default));
 }
@@ -154,7 +154,7 @@ fn duplicate_links_reported() {
 fn manual_pick_kept_when_auto_switch_off() {
     let ps = profs(&[("cs2", &["cs2.exe"]), ("chill", &["spotify.exe"])]);
     let (mut s, mut st) = sw();
-    st.auto_switch = false;
+    st.app.auto_switch = false;
     s.pick(id("cs2"));
     let a = s.choose(&st, &ps, Some("spotify.exe"));
     assert_eq!((a.id, a.reason), (id("cs2"), Manual));
@@ -208,5 +208,16 @@ fn own_app_in_front_keeps_the_matched_profile() {
     let (mut s, st) = sw();
     s.choose(&st, &ps, Some("C:\\cs2.exe"));
     let a = s.choose(&st, &ps, Some("C:\\bin\\tavo-gui.exe"));
+    assert_eq!((a.id, a.reason), (id("cs2"), App));
+}
+
+#[test]
+fn never_switch_app_keeps_the_current_profile() {
+    let ps = profs(&[("cs2", &["cs2.exe"]), ("chill", &["spotify.exe"])]);
+    let (mut s, mut st) = sw();
+    st.daemon.never_switch_apps = vec!["spotify.exe".into()];
+    s.choose(&st, &ps, Some("C:\\cs2.exe"));
+    // linked to another profile, but set never to switch
+    let a = s.choose(&st, &ps, Some("C:\\Spotify.exe"));
     assert_eq!((a.id, a.reason), (id("cs2"), App));
 }

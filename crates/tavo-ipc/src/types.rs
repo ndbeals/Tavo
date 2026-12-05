@@ -3,7 +3,7 @@
 use jsonrpsee::types::ErrorObjectOwned;
 use std::collections::BTreeMap;
 
-use tavo_core::config::{ActiveProfile, AppSettings, ProfileId, Resolved, Route};
+use tavo_core::config::{ActiveProfile, ProfileId, Resolved, Route, Settings};
 use tavo_core::{Battery, DeviceId, DeviceInfo, OnboardProfile, ProfileSlot};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -117,7 +117,7 @@ pub struct ProfilesReply {
     /// The profile active now, and why.
     pub active: ActiveProfile,
     /// The app-wide settings.
-    pub settings: AppSettings,
+    pub settings: Settings,
     /// Whether there is something to undo or redo.
     pub history: HistoryStatus,
 }

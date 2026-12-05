@@ -46,7 +46,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use tavo_core::config::AppSettings;
+use tavo_core::config::Settings;
 use tavo_ipc::{ConfigStatus, HistoryStatus};
 use tokio::sync::{mpsc, oneshot, watch as watch_channel};
 use tokio::time::Instant;
@@ -153,7 +153,7 @@ impl ConfigStore {
         drop(received);
         let empty = Arc::new(Config {
             profiles: BTreeMap::new(),
-            settings: AppSettings::default(),
+            settings: Settings::default(),
         });
         let (_, config) = watch_channel::channel(empty);
         let (_, status) = watch_channel::channel(ConfigStatus {
@@ -536,14 +536,14 @@ mod tests {
         let default = paths.config.path.join("profiles").join("default.toml");
         let default_id = ProfileId::new("default").unwrap();
         let store = ConfigStore::start(paths).await;
-        assert!(store.config().borrow().settings.auto_switch);
+        assert!(store.config().borrow().settings.app.auto_switch);
         assert!(store.config().borrow().profiles.contains_key(&default_id));
         assert!(store.status().borrow().problems.is_empty());
 
         // The config folder is watched once the look after starting has been made.
         tokio::time::sleep(WATCHES_READY).await;
         std::fs::write(&settings, "version = 1\nauto_switch = false\n").unwrap();
-        config_where(&store, |config| !config.settings.auto_switch).await;
+        config_where(&store, |config| !config.settings.app.auto_switch).await;
 
         std::fs::write(&default, "version = 1\nname = \"Hand edited\"\n").unwrap();
         config_where(&store, |config| {
@@ -570,7 +570,7 @@ mod tests {
         let undone = store.undo().await.unwrap();
         assert_eq!(undone.as_deref(), Some("Edited settings.toml"));
         assert_eq!(store.undo().await.unwrap(), None);
-        assert!(store.config().borrow().settings.auto_switch);
+        assert!(store.config().borrow().settings.app.auto_switch);
 
         store.shutdown().await;
         assert!(matches!(store.undo().await, Err(StoreError::Stopped)));

@@ -59,7 +59,7 @@ use std::time::{Duration, Instant, SystemTime};
 use tavo_config::{
     ConfigFile, Diagnostic, KeyPath, Parsed, ProfileFile, SettingsFile, Severity, normalize,
 };
-use tavo_core::config::{AppSettings, Profile, ProfileId, default_profile};
+use tavo_core::config::{Profile, ProfileId, Settings, default_profile};
 use tavo_ipc::{ConfigDiagnostic, ConfigDir, ConfigFileStatus, ConfigSeverity, ConfigStatus};
 use tracing::{info, warn};
 
@@ -107,7 +107,7 @@ pub struct Now {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
     pub profiles: BTreeMap<ProfileId, Profile>,
-    pub settings: AppSettings,
+    pub settings: Settings,
 }
 
 /// Where the files are.
@@ -463,7 +463,7 @@ impl<F: Fs> Core<F> {
             name_problems: Vec::new(),
             current: Arc::new(Config {
                 profiles: BTreeMap::new(),
-                settings: AppSettings::default(),
+                settings: Settings::default(),
             }),
             history: History::default(),
             edits: EditState::default(),
@@ -862,7 +862,7 @@ impl<F: Fs> Core<F> {
     pub(super) fn build_config(&self) -> Config {
         let settings = match &self.settings.good {
             Some(good) => good.value.clone(),
-            None => SettingsFile(AppSettings::default()),
+            None => SettingsFile(Settings::default()),
         };
         let profiles = self
             .profiles
@@ -1418,7 +1418,7 @@ pub(super) mod tests {
             pace: Pace::Discrete,
         };
         let change: Change = Box::new(|config| {
-            config.settings.auto_switch = true;
+            config.settings.app.auto_switch = true;
             Ok(())
         });
         core.edit(&[FileKey::Settings], meta, change, now).unwrap();
@@ -1523,7 +1523,7 @@ pub(super) mod tests {
         let (env, mut core, backup) = with_a_settings_backup();
         let pre_restore = env.read(&env.settings());
         let steps_before = steps(&core);
-        assert!(core.snapshot().settings.auto_switch);
+        assert!(core.snapshot().settings.app.auto_switch);
 
         // Under ten minutes after the last backup: the backup of the current file is forced.
         let label = core.restore_backup(&backup.name, at(1002)).unwrap();
@@ -1538,7 +1538,7 @@ pub(super) mod tests {
             )
         );
         assert_eq!(env.read(&env.settings()), SETTINGS_OFF);
-        assert!(!core.snapshot().settings.auto_switch);
+        assert!(!core.snapshot().settings.app.auto_switch);
         assert_eq!(steps(&core), steps_before + 1);
         assert_eq!(
             core.history.next_undo().unwrap().label,
@@ -1559,7 +1559,7 @@ pub(super) mod tests {
         let pre_restore = env.read(&env.settings());
         let label = core.restore_backup(&backup.name, at(1002)).unwrap();
         assert_eq!(core.undo(at(1003)).unwrap(), label);
-        assert!(core.snapshot().settings.auto_switch);
+        assert!(core.snapshot().settings.app.auto_switch);
         assert_eq!(env.read(&env.settings()), pre_restore);
     }
 
@@ -1616,7 +1616,7 @@ pub(super) mod tests {
                 "{name}: {result:?}"
             );
         }
-        assert!(core.snapshot().settings.auto_switch);
+        assert!(core.snapshot().settings.app.auto_switch);
     }
 
     #[test]
@@ -1778,7 +1778,7 @@ pub(super) mod tests {
         assert!(!missing.exists());
         assert!(core.status().files.iter().all(|file| file.edits_refused));
         assert_eq!(core.history.status(), (false, false));
-        assert!(core.snapshot().settings == AppSettings::default());
+        assert!(core.snapshot().settings == Settings::default());
 
         // The folder is made, with files in it: they were always there, so loading them is no
         // step. Only edits after that are.
@@ -1794,7 +1794,7 @@ pub(super) mod tests {
         core.rescan(at(3));
         assert_eq!(core.history.status(), (false, false));
         let loaded = core.snapshot();
-        assert!(!loaded.settings.auto_switch);
+        assert!(!loaded.settings.app.auto_switch);
         assert_eq!(loaded.profiles[&profile("alt")].name, "Late alt");
         assert_eq!(loaded.profiles[&profile("other")].name, "Other");
         assert!(core.status().problems.is_empty());
@@ -1924,7 +1924,7 @@ pub(super) mod tests {
         env.write(&env.settings(), settings);
         env.write(&env.profile_path("alt"), broken);
         let core = env.open();
-        assert!(core.snapshot().settings == AppSettings::default());
+        assert!(core.snapshot().settings == Settings::default());
         assert!(file_status(&core, &env.settings()).edits_refused);
         assert!(file_status(&core, &env.profile_path("alt")).edits_refused);
         assert!(env.read(&env.settings()) == settings);
@@ -1970,7 +1970,7 @@ pub(super) mod tests {
         assert!(!Arc::ptr_eq(&step.before, &before));
         assert!(Arc::ptr_eq(&step.after, &core.snapshot()));
         let (old, new) = (&step.before, &step.after);
-        assert!(!old.settings.auto_switch);
+        assert!(!old.settings.app.auto_switch);
         assert_eq!(old.profiles[&profile("third")].name, "Fixed");
         assert_eq!(old.profiles[&profile("alt")].name, "Second");
         assert_eq!(new.profiles[&profile("alt")].name, "Third");
@@ -1995,8 +1995,8 @@ pub(super) mod tests {
         assert_eq!(step.label, "Edited 2 config files");
         assert!(Arc::ptr_eq(&step.before, &before));
         assert!(Arc::ptr_eq(&step.after, &core.snapshot()));
-        assert!(!before.settings.auto_switch);
-        assert!(core.snapshot().settings.auto_switch);
+        assert!(!before.settings.app.auto_switch);
+        assert!(core.snapshot().settings.app.auto_switch);
         assert_eq!(core.snapshot().profiles[&profile("alt")].name, "Second");
 
         // A change that's the same again isn't a change.

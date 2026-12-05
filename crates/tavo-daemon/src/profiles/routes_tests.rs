@@ -87,6 +87,7 @@ fn host_bindings_skip_native_buttons() {
         stages: vec![800, 1600],
         default_index: 1,
         shift: None,
+        keep: false,
     };
     let b = host_bindings(normal, gshift.clone(), BTreeMap::new(), dpi.clone(), 5);
     // G6 is past the 5-entry table: its click goes through software
@@ -113,6 +114,7 @@ fn gshift_on_a_native_button_takes_it_out_of_the_table() {
         stages: vec![800],
         default_index: 0,
         shift: None,
+        keep: false,
     };
     let b = host_bindings(normal, gshift.clone(), BTreeMap::new(), dpi, 5);
     assert_eq!(b.normal, BTreeMap::from([(4, BACK)]));

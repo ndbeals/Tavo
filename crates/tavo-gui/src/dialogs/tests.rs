@@ -20,7 +20,7 @@ use crate::fake::FakeDaemon;
 use crate::model::{Edit, Opening, ProfileId, View};
 use crate::pages::testing::{self, press, type_over};
 use crate::protocol::{
-    Change, Envelope, GhubState, Inbound, LinkWhen, Reply, Request, RequestError, Update,
+    Envelope, GhubState, Inbound, LinkWhen, Reply, Request, RequestError, Update,
 };
 
 const SHOOTER_EXE: &str = r"D:\Games\ExampleShooter\ExampleShooter.exe";
@@ -663,7 +663,7 @@ fn already_linked_apps_cannot_be_added(cx: &mut TestAppContext) {
     w.click(("app", 0usize), cx);
     w.click("dialog-confirm", cx);
     let sent = w.sent();
-    let [Request::Change(Change::SetSettings(settings))] = &sent[..] else {
+    let [Request::Edit(Edit::SetSettings { settings })] = &sent[..] else {
         panic!("{sent:?}");
     };
     assert_eq!(

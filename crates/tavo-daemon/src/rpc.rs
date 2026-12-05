@@ -201,7 +201,7 @@ impl TavoApiServer for DaemonRpc {
         if !config.profiles.contains_key(&id) {
             return Err(ErrorCode::Refused.error(format!("no profile {id}")));
         }
-        let lock = config.settings.lighting_lock.as_ref();
+        let lock = config.settings.app.lighting_lock.as_ref();
         let resolved = resolve(&config.profiles, &id, lock);
         Ok(ProfileReply {
             routes: self.engine.routes(&resolved),
@@ -469,7 +469,7 @@ mod tests {
             reply["active"],
             json!({"id": "default", "reason": "default"})
         );
-        assert_eq!(reply["settings"]["auto_switch"], true, "{response}");
+        assert_eq!(reply["settings"]["app"]["auto_switch"], true, "{response}");
         rig.store.shutdown().await;
     }
 
@@ -568,7 +568,7 @@ mod tests {
         event_where(&mut sub, |e| *e == Event::ConfigChanged).await;
         let response = request(&rig.module, "profiles.list", json!([])).await;
         let reply = &response["result"];
-        assert_eq!(reply["settings"]["auto_switch"], false, "{response}");
+        assert_eq!(reply["settings"]["app"]["auto_switch"], false, "{response}");
         assert_eq!(reply["history"]["can_undo"], true, "{response}");
         rig.store.shutdown().await;
     }
@@ -614,6 +614,7 @@ mod tests {
         let mut config = rig.store.config();
         let pinned = config.wait_for(|c| {
             c.settings
+                .app
                 .pinned
                 .as_ref()
                 .is_some_and(|p| p.as_str() == "gone")

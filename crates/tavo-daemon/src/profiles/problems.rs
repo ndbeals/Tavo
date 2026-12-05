@@ -241,7 +241,7 @@ fn describe(problem: &ProfileProblem, config: &Config) -> (Option<FileKey>, KeyP
 mod tests {
     use std::collections::BTreeMap;
 
-    use tavo_core::config::{AppSettings, Profile, default_profile};
+    use tavo_core::config::{Profile, Settings, default_profile};
     use tavo_ipc::ConfigFileStatus;
 
     use super::*;
@@ -254,7 +254,7 @@ mod tests {
     fn button_problems_are_located() {
         let config = Config {
             profiles: BTreeMap::new(),
-            settings: AppSettings::default(),
+            settings: Settings::default(),
         };
         let at = |p: ProfileProblem| {
             let (file, path, _) = describe(&p, &config);
@@ -356,7 +356,7 @@ mod tests {
         };
         let config = Config {
             profiles: BTreeMap::from([(id("cs2"), profile)]),
-            settings: AppSettings::default(),
+            settings: Settings::default(),
         };
         let problems = vec![
             ProfileProblem::DuplicateLink {

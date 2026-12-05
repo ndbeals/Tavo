@@ -2,7 +2,7 @@
 
 use tavo_core::Lighting;
 use tavo_core::config::{
-    AppSettings, ButtonAction, DpiAction, MacroDef, ProfileId, Step, parse_combo,
+    ButtonAction, DpiAction, MacroDef, ProfileId, Settings, Step, parse_combo,
 };
 
 use super::*;
@@ -207,12 +207,5 @@ fn button_mistakes_are_located() {
 #[test]
 fn settings_defaults() {
     let settings = SettingsFile::read("version = 1\n").unwrap().value.0;
-    assert_eq!(
-        settings,
-        AppSettings {
-            auto_switch: true,
-            pinned: None,
-            lighting_lock: None,
-        }
-    );
+    assert_eq!(settings, Settings::default());
 }

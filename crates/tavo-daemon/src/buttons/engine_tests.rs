@@ -128,6 +128,7 @@ fn bindings(normal: Vec<(u8, ButtonAction)>) -> Bindings {
             stages: vec![800, 1600, 3200],
             default_index: 1,
             shift: Some(400),
+            keep: false,
         },
     }
 }

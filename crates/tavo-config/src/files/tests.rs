@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use tavo_core::Lighting;
 use tavo_core::config::{
-    AppSettings, ButtonAction, Dpi, DpiAction, MacroDef, MouseSettings, Profile, ProfileId, Step,
+    ButtonAction, Dpi, DpiAction, MacroDef, MouseSettings, Profile, ProfileId, Settings, Step,
 };
 
 use super::*;
@@ -75,7 +75,7 @@ fn versions_are_checked_first_and_alone() {
 fn check_refuses_what_wont_read_back() {
     let profile = profile_of("version = 1\nname = \"Work\"\n");
     assert_eq!(ProfileFile(profile.clone()).check(), Ok(()));
-    assert_eq!(SettingsFile(AppSettings::default()).check(), Ok(()));
+    assert_eq!(SettingsFile(Settings::default()).check(), Ok(()));
 
     // Stage 0 would be written as `0`, which isn't a stage.
     let mut stage_zero = profile.clone();
@@ -206,18 +206,54 @@ fn a_dpi_stage_is_a_number_from_one() {
 // ---- Settings ----
 
 #[test]
-fn settings_default_to_auto_switch_on() {
-    let settings = SettingsFile::read("version = 1\n").unwrap().value.0;
-    assert_eq!(settings, AppSettings::default());
+fn old_settings_file_reads_with_defaults() {
+    let settings = SettingsFile::read("version = 1\nauto_switch = false\n")
+        .unwrap()
+        .value
+        .0;
+    let mut expected = Settings::default();
+    expected.app.auto_switch = false;
+    assert_eq!(settings, expected);
+}
+
+#[test]
+fn only_changed_keys_are_written() {
+    let text = "# mine\nversion = 1\nauto_switch = true # on\n";
+    let mut settings = SettingsFile::read(text).unwrap().value.0;
+    settings.daemon.switch_delay_ms = 300;
+    let patched = SettingsFile(settings.clone()).patch(text).unwrap();
+    assert_eq!(patched, format!("{text}switch_delay_ms = 300\n"));
+
+    settings.gui.theme = "Light".to_owned();
+    let patched = SettingsFile(settings).patch(&patched).unwrap();
+    assert_eq!(
+        patched,
+        format!("{text}switch_delay_ms = 300\n\n[gui]\ntheme = \"Light\"\n")
+    );
+}
+
+#[test]
+fn out_of_range_values_are_file_errors() {
+    for line in [
+        "switch_delay_ms = 5001",
+        "battery_warn_percent = 0",
+        "backup_keep = 201",
+        "log_level = \"loud\"",
+        "dpi_on_switch = \"never\"",
+    ] {
+        assert!(
+            SettingsFile::read(&format!("version = 1\n{line}\n")).is_err(),
+            "{line}"
+        );
+    }
 }
 
 #[test]
 fn settings_patch_round_trips() {
-    let settings = AppSettings {
-        auto_switch: false,
-        pinned: Some(id("work")),
-        lighting_lock: None,
-    };
+    let mut settings = Settings::default();
+    settings.app.auto_switch = false;
+    settings.app.pinned = Some(id("work"));
+    settings.daemon.never_switch_apps = vec!["launcher.exe".to_owned()];
     let text = SettingsFile(settings.clone())
         .patch("version = 1\n")
         .unwrap();

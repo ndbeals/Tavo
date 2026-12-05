@@ -31,6 +31,8 @@ enum Command {
 /// Turns pressed-button sets into actions. All but [`ButtonEngine::stop`] only queue a command.
 pub struct ButtonEngine {
     commands: mpsc::UnboundedSender<Command>,
+    /// The DPI stage each mouse it runs is on, as of the last command handled.
+    stages: Arc<Mutex<Vec<(DeviceId, usize)>>>,
 }
 
 impl ButtonEngine {
@@ -47,6 +49,8 @@ impl ButtonEngine {
             profile,
             events,
         };
+        let stages: Arc<Mutex<Vec<(DeviceId, usize)>>> = Arc::default();
+        let shared = stages.clone();
         tokio::spawn(async move {
             let mut mice: Vec<Mouse> = Vec::new();
             while let Some(command) = rx.recv().await {
@@ -75,9 +79,19 @@ impl ButtonEngine {
                         break;
                     }
                 }
+                *shared.lock().unwrap() = mice.iter().map(|m| (m.id.clone(), m.stage)).collect();
             }
         });
-        ButtonEngine { commands }
+        ButtonEngine { commands, stages }
+    }
+
+    /// The index of the DPI stage `id` is on; `None` when the daemon doesn't run its buttons.
+    pub fn stage(&self, id: &DeviceId) -> Option<usize> {
+        let stages = self.stages.lock().unwrap();
+        stages
+            .iter()
+            .find(|(m, _)| m == id)
+            .map(|(_, stage)| *stage)
     }
 
     /// `None`: the daemon doesn't run this mouse's buttons now. Either way its macros stop.
@@ -155,7 +169,10 @@ impl Mouse {
     }
 
     fn set_bindings(&mut self, bindings: Bindings) {
-        self.stage = bindings.dpi.default_index;
+        self.stage = match bindings.dpi.keep {
+            true => self.stage.min(bindings.dpi.stages.len().saturating_sub(1)),
+            false => bindings.dpi.default_index,
+        };
         self.bindings = bindings;
     }
 

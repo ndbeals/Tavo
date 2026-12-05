@@ -289,7 +289,7 @@ fn merge_by_id(
 
 #[cfg(test)]
 mod tests {
-    use tavo_core::config::{AppSettings, ProfileId};
+    use tavo_core::config::{ProfileId, Settings};
 
     use super::*;
     use crate::ConfigFile;
@@ -359,11 +359,9 @@ mod tests {
             &settings("pinned = \"work\"\n"),
             &settings("auto_switch = false\n"),
         );
-        let expected = AppSettings {
-            auto_switch: false,
-            pinned: Some(id("work")),
-            lighting_lock: None,
-        };
+        let mut expected = Settings::default();
+        expected.app.auto_switch = false;
+        expected.app.pinned = Some(id("work"));
         assert_eq!(both.expect("a valid result").0, expected);
     }
 
@@ -393,7 +391,7 @@ mod tests {
         };
         let pinned_merged = |base, draft, current| {
             let merged = rebase(&pinned(base), &pinned(draft), &pinned(current));
-            merged.expect("a valid result").0.pinned
+            merged.expect("a valid result").0.app.pinned
         };
         assert_eq!(pinned_merged(Some("a"), None, Some("hand")), None);
         assert_eq!(pinned_merged(Some("a"), Some("a"), None), None);
