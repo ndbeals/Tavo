@@ -14,14 +14,29 @@ use tavo_core::{
 
 use super::daemon::Extra;
 use crate::protocol::{
-    Backup, BatteryReading, DaemonSettings, DeviceKind, DeviceState, Effect, Presence, Settings,
-    ZoneLighting,
+    Backup, BatteryReading, DaemonSettings, DeviceKind, DeviceState, Effect, Presence, RunningApp,
+    Settings, ZoneLighting,
 };
 
 pub(super) const MOUSE: &str = "G502 LIGHTSPEED";
 
 /// The app in focus.
 pub(super) const APP: &str = "ExampleShooter.exe";
+
+/// 26's running apps, in its order.
+pub(super) fn running_apps() -> Vec<RunningApp> {
+    [
+        r"C:\Program Files\ExampleBrowser\ExampleBrowser.exe",
+        r"D:\Games\ExampleShooter\ExampleShooter.exe",
+        r"C:\Program Files\ExampleChat\ExampleChat.exe",
+        r"C:\Program Files\ExampleEditor\ExampleEditor.exe",
+    ]
+    .map(|path| RunningApp {
+        name: path.rsplit('\\').next().unwrap_or(path).into(),
+        path: path.into(),
+    })
+    .into()
+}
 
 pub(super) fn ago(minutes: u64) -> SystemTime {
     SystemTime::now() - Duration::from_secs(minutes * 60)

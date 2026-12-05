@@ -6,9 +6,10 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::settings::open_folder;
+use crate::dialogs::save_to_mouse;
 use crate::model::ProfileId;
 use crate::protocol::{DeviceState, GhubState, Presence};
-use crate::session::State;
+use crate::session::{Session, State};
 use crate::shell::problems::{Problem, profile_error};
 use crate::theme::ActivePalette as _;
 use crate::widgets::{Banner, Button, Dimmed};
@@ -160,10 +161,12 @@ pub fn page_header<L: IntoElement>(
         .child(div().flex().flex_none().gap(px(8.)).children(actions))
 }
 
-/// The header's "Save to mouse".
-// shortcut: does nothing yet; its confirm dialog is Task 20.
-pub fn save_button(state: PageState) -> Button {
-    Button::save_to_mouse("save-to-mouse").disabled(!state.can_save)
+/// The header's "Save to mouse": it opens the confirm for `profile`, the one the page shows.
+pub fn save_button(state: PageState, session: &Entity<Session>, profile: &ProfileId) -> Button {
+    let (session, profile) = (session.clone(), profile.clone());
+    Button::save_to_mouse("save-to-mouse")
+        .disabled(!state.can_save)
+        .on_click(move |_, window, cx| save_to_mouse::open(&session, profile.clone(), window, cx))
 }
 
 #[cfg(test)]

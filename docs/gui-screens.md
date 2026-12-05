@@ -31,7 +31,7 @@ compared against the design by Claude only; the user has not seen them.
 | `25a-outofdate`, `25b-notonmouse` | 25-profiles-states | | 15 | [x] |
 | `25c-readonly` | 25-profiles-states | | 19 | [ ] checked by Claude, review waived |
 | `25d-notice` | 25-profiles-states | | 22 | [ ] |
-| `26-new`, `26-addapp`, `26-delete`, `26-save`, `26-restore`, `26-quitghub` | 26-dialogs | | 20 | [ ] |
+| `26-new`, `26-addapp`, `26-delete`, `26-save`, `26-restore`, `26-quitghub` | 26-dialogs | each dialog over its page; 26 is one sheet of all of them | 20 | [ ] checked by Claude, review waived |
 | `27-switched`, `27-kinds` | 27-notices | | 22 | [ ] |
 | `27-scanning`, `27-nogames` | 27-notices | | 21 | [ ] |
 

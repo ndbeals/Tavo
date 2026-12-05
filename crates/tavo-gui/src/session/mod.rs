@@ -45,6 +45,8 @@ pub struct Session {
     link: LinkStatus,
     state: State,
     selected: Option<DeviceId>,
+    /// A save to the mouse is under way. It outlives its dialog.
+    saving: bool,
     client: Client,
     _pump: Task<()>,
 }
@@ -73,6 +75,7 @@ impl Session {
             link: LinkStatus::Connecting,
             state: State::default(),
             selected: None,
+            saving: false,
             client: Client::new(outbound),
             _pump: pump,
         }
@@ -97,6 +100,27 @@ impl Session {
 
     pub fn select_device(&mut self, id: DeviceId, cx: &mut Context<Self>) {
         self.selected = Some(id);
+        cx.notify();
+    }
+
+    pub fn saving(&self) -> bool {
+        self.saving
+    }
+
+    /// Takes the one flash write the window may have under way; `false` while another has it.
+    /// Whoever got `true` gives it back with [`Session::release_save`], once its last reply is in.
+    #[must_use]
+    pub fn claim_save(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.saving {
+            return false;
+        }
+        self.saving = true;
+        cx.notify();
+        true
+    }
+
+    pub fn release_save(&mut self, cx: &mut Context<Self>) {
+        self.saving = false;
         cx.notify();
     }
 

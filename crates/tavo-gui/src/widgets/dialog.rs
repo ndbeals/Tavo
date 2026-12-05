@@ -205,6 +205,7 @@ fn card(
         let (spec, rest) = (spec.clone(), rest.clone());
         Button::new("dialog-confirm", label)
             .kind(kind)
+            .wide()
             .disabled(!enabled)
             .on_click(move |_, window, cx| {
                 if press(&spec, window, cx) {

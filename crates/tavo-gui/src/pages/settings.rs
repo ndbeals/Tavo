@@ -11,6 +11,8 @@ use super::settings_vm::{
     BATTERY_POLL_MINUTES, LOG_LEVELS, Number, Section, holds, parse_bounded, sections, stamp,
 };
 use crate::assets::MONO_FONT;
+use crate::dialogs::add_app::{self, AddTo};
+use crate::dialogs::confirm as confirms;
 use crate::model::{ProfileId, profile_labels};
 use crate::protocol::{
     Backup, Change, DeviceSwitcher, DpiOnSwitch, IconStyle, Reply, Request, Settings,
@@ -404,17 +406,39 @@ impl SettingsPage {
         .detach();
     }
 
-    fn restore(&mut self, backup: Backup, window: &mut Window, cx: &mut Context<Self>) {
-        let spec = ConfirmSpec {
-            title: format!("Restore the backup from {}?", stamp(backup.taken)).into(),
-            body: "The current file is backed up first, and Undo puts it back.".into(),
-            items: Vec::new(),
-            confirm_label: "Restore".into(),
-            // 26 draws a primary button, but it replaces files: no stray Enter.
-            destructive: false,
-            enter_needs_focus: true,
+    /// "+ Add app": the list holds file names, whatever folder the app was picked from.
+    fn add_never_switch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(settings) = self.current(cx) else {
+            return;
         };
-        let answer = confirm(window, cx, spec);
+        let to = AddTo {
+            title: "Add an app that never switches profiles".into(),
+            taken: settings.daemon.never_switch_apps,
+            there: "already listed",
+            folders: false,
+            selected: None,
+        };
+        let added = add_app::open(&self.session, to, window, cx);
+        cx.spawn_in(window, async move |this, cx| {
+            let Some(link) = added.await else {
+                return;
+            };
+            let name = link.rsplit('\\').next().unwrap_or(&link).to_owned();
+            // The page is gone only with the window.
+            let _ = this.update_in(cx, |this, window, cx| {
+                // The file may have broken while the dialog was up.
+                if refuses_edits(this.session.read(cx).state(), &["settings.toml"]) {
+                    return;
+                }
+                let add = |s: &mut Settings| s.daemon.never_switch_apps.push(name);
+                this.change(add, window, cx);
+            });
+        })
+        .detach();
+    }
+
+    fn restore(&mut self, backup: Backup, window: &mut Window, cx: &mut Context<Self>) {
+        let answer = confirms::restore(&stamp(backup.taken), window, cx);
         cx.spawn(async move |this, cx| {
             if !answer.await {
                 return;
@@ -690,10 +714,10 @@ impl SettingsPage {
                     )
             })
             .collect();
-        // shortcut: does nothing yet; its dialog is Task 20.
         let add = Button::new("add-app", "+ Add app")
             .ghost()
-            .disabled(read_only);
+            .disabled(read_only)
+            .on_click(cx.listener(|this, _, window, cx| this.add_never_switch(window, cx)));
         let never = div()
             .w(px(360.))
             .flex()
@@ -1378,11 +1402,11 @@ mod tests {
     }
 
     #[gpui_kit::test]
-    fn add_app_does_nothing_yet(cx: &mut TestAppContext) {
+    fn add_app_asks_which_apps_are_running(cx: &mut TestAppContext) {
         let mut page = open(cx);
         page.click("add-app", cx);
-        assert_eq!(page.sent(), []);
-        assert!(!page.shows("dialog-confirm", cx));
+        assert_eq!(page.sent(), [Request::RunningApps]);
+        assert!(page.shows("dialog-confirm", cx));
     }
 
     #[gpui_kit::test]

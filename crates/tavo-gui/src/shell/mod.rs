@@ -30,7 +30,7 @@ use crate::pages::tester::{self, TesterPage};
 use crate::protocol::{DeviceSwitcher, IconStyle, LinkStatus, Request};
 use crate::session::{Connection, Session};
 use crate::theme::ActivePalette as _;
-use crate::widgets::{IndexPath, SelectEvent, SelectState, set_material_icons};
+use crate::widgets::{IndexPath, SelectEvent, SelectState, close_dialogs, set_material_icons};
 
 /// Where a test looks to see what Tab reaches inside the page.
 #[cfg(test)]
@@ -93,6 +93,9 @@ pub struct Shell {
     /// Only a dev screen opens the battery tooltip without a hover.
     tooltip_open: bool,
     problems_open: bool,
+    /// A dev screen's dialog, until there is enough to open it on.
+    #[cfg(any(test, feature = "fake"))]
+    dialog: Option<&'static str>,
     /// Taken by the problems popover as it opens, so that Tab goes on into it.
     problems_focus: FocusHandle,
     picker: Entity<PickerState>,
@@ -157,6 +160,8 @@ impl Shell {
                 }
                 this.apply_look(cx);
                 this.sync_picker(window, cx);
+                #[cfg(any(test, feature = "fake"))]
+                this.open_screen_dialog(window, cx);
                 // The tester has nothing to test once the pages are blocked. Only as that starts:
                 // until the first reports are in, the window reads as blocked too.
                 let blocked = this.blocked(cx).is_some();
@@ -187,6 +192,11 @@ impl Shell {
             dropdown_open: opening.overlay == Overlay::DeviceDropdown,
             tooltip_open: opening.overlay == Overlay::BatteryTooltip,
             problems_open: opening.overlay == Overlay::Problems,
+            #[cfg(any(test, feature = "fake"))]
+            dialog: match opening.overlay {
+                Overlay::Dialog(id) => Some(id),
+                _ => None,
+            },
             problems_focus: cx.focus_handle(),
             picker,
             buttons,
@@ -224,6 +234,8 @@ impl Shell {
 
     fn show(&mut self, view: View, window: &mut Window, cx: &mut Context<Self>) {
         if view != self.view {
+            // A dialog belongs to the view it was opened on.
+            close_dialogs(window, cx);
             self.settings.update(cx, |page, cx| match view {
                 View::Settings => page.opened(cx),
                 _ => page.leave(window, cx),
@@ -236,6 +248,21 @@ impl Shell {
         self.view = view;
         self.problems_open = false;
         cx.notify();
+    }
+
+    /// Once the profiles and the device are in, which every dialog needs.
+    #[cfg(any(test, feature = "fake"))]
+    fn open_screen_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let session = self.session.read(cx);
+        let state = session.state();
+        let heard = state.profiles.is_some() && state.config.is_some();
+        if !heard || session.selected_device().is_none() {
+            return;
+        }
+        if let Some(id) = self.dialog.take() {
+            let profiles = &self.profiles;
+            crate::fake::screens::open_dialog(id, &self.session, profiles, window, cx);
+        }
     }
 
     /// What's wrong with the config files, as a daemon that is still there last said.

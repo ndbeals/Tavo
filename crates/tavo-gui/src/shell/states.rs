@@ -6,10 +6,11 @@ use gpui_kit::*;
 
 use super::Shell;
 use crate::assets::MONO_FONT;
+use crate::dialogs::confirm as confirms;
 use crate::pages::settings::{LogDir, open_folder};
 use crate::protocol::{DeviceKind, DeviceState, GhubState, LinkStatus, Request};
 use crate::theme::ActivePalette as _;
-use crate::widgets::{Button, ConfirmSpec, EmptyState, IconName, TitleBar, Tone, confirm};
+use crate::widgets::{Button, EmptyState, IconName, TitleBar, Tone};
 
 /// Why the pages aren't drawn.
 #[derive(Debug, Clone, PartialEq)]
@@ -249,18 +250,8 @@ impl Shell {
     }
 
     /// Asks before closing G HUB.
-    // shortcut: screen 26's words in the plain confirm; Task 20 owns the dialog's final look.
     fn quit_ghub(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let spec = ConfirmSpec {
-            title: "Quit G HUB?".into(),
-            body: "tavo closes these, then takes over the mouse. You can start G HUB again later."
-                .into(),
-            items: vec!["lghub_agent.exe".into(), "G HUB's tray app".into()],
-            confirm_label: "Quit G HUB".into(),
-            destructive: true,
-            enter_needs_focus: true,
-        };
-        let answer = confirm(window, cx, spec);
+        let answer = confirms::quit_ghub(window, cx);
         cx.spawn_in(window, async move |this, cx| {
             if answer.await {
                 // The window is closing if the shell is gone.

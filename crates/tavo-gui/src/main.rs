@@ -4,6 +4,7 @@
 mod args;
 mod assets;
 mod diagram;
+mod dialogs;
 #[cfg(any(test, feature = "fake"))]
 mod fake;
 #[cfg(test)]

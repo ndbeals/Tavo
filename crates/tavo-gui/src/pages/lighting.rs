@@ -677,7 +677,7 @@ impl Render for LightingPage {
         let broken = read_only_banner(state, profile).map(IntoElement::into_any_element);
         let hint = asleep_hint(device, may, cx);
 
-        let actions = vec![save_button(may).into_any_element()];
+        let actions = vec![save_button(may, &self.session, profile).into_any_element()];
         let header = page_header("Lighting", line, actions, cx);
         let muted = cx.palette().muted_text;
         let banners = self.banners(cx);
