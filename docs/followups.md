@@ -93,10 +93,8 @@ pass. Nothing has run against the mouse yet.
 - [ ] The second-shell check and the pipe check under "Checks by hand" in the project 5 section above. The elevated
       tray start (`8fccd87`) must not reach main until the second-shell check passes.
 - [x] Hand checks H6–H7 below.
-- [ ] After merging: run `graphify update .` on main (the worktree has no `graphify-out/`), then delete
-      `.superpowers/sdd/2026-12-03-buttons-macros/`.
-- [ ] Remove the Task 12 side branch: `git worktree remove` on the scratchpad worktree, then
-      `git branch -d worktree-project-3-admin` (it was merged at `91c61c5`).
+- [x] Merged to main 2026-12-05; `graphify update .` run and the planning folder deleted. The project 3 worktree (`.claude/worktrees/project-3-buttons`) is kept for now; remove it with `git worktree remove` when done.
+- [x] Task 12 side branch and its scratchpad worktree removed.
 
 ### Hardware facts the code assumes but nobody has checked
 
@@ -140,6 +138,12 @@ With G HUB closed, and only with the user's OK to run the default instance:
 | `tavo daemon start` prints the not-admin hint. Switching to an out-of-date on-board profile logs a warning | The spec says so; the plan left both out | One line each |
 | Slot select comes after onboard mode, both when switching to an on-board profile and at shutdown. A host-mode "slot 0" read doesn't count as the mouse having moved slots | Hardware check 2026-12-05: the mouse refuses setCurrentProfile in host mode (error 0x02) and reports slot 0 there. The spec's order was slot, then mode | Unverified: switching to a real on-board profile in slots 2–5, since no profile uses one yet |
 | The DPI LED indicator is not built | The spec left it to the builder | None |
+
+### State of the mouse after the hardware checks
+
+- Slot 1 holds `default` as saved on 2026-12-05 after H4. G6 = F16 (as before), G9 = off, and everything else is as G HUB left it. The project 1 test macro that G9 used to run is gone; its bytes are in the backups.
+- Backups of every sector the saves overwrote: `%LOCALAPPDATA%\tavo\data\backups\backup-sector{1,6}-1796430993.hex` (before H4) and `backup-sector1-1796433785.hex` (before the revert). No command restores them yet.
+- Autostart is off: the task pointed at the worktree's build, so it was removed. Turn it on from main's build to do the sign-in checks.
 
 ### Known limits
 
