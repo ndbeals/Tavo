@@ -1,0 +1,421 @@
+//! The device block at the top of the sidebar, and the dropdown it opens. Custom: the kit has
+//! nothing like them.
+
+use std::rc::Rc;
+
+use gpui_kit::assets::IconName;
+use gpui_kit::component::Selectable;
+use gpui_kit::component::popover::PopoverState;
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+
+use super::button::bare;
+use super::rail::SelectHandler;
+use super::{Icon, Popover, RailItem, Tag, TagKind, mono_tooltip};
+use crate::assets::MONO_FONT;
+use crate::theme::{ActivePalette as _, Palette};
+
+/// How the battery is doing; the caller applies the warning thresholds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tone {
+    /// `green`.
+    Ok,
+    /// `yellow`.
+    Warn,
+    /// `red`, with the alert icon.
+    Bad,
+}
+
+impl Tone {
+    fn color(self, p: &Palette) -> Hsla {
+        match self {
+            Tone::Ok => p.green,
+            Tone::Warn => p.yellow,
+            Tone::Bad => p.red,
+        }
+    }
+}
+
+/// A battery reading: a 15 icon and the percentage in 12 mono, in the tone's colour. `dim` (the
+/// block's whole battery row at 50%) is the last value of a sleeping mouse. The `tooltip` is the block's ("4.02 V · read 3 min ago ·
+/// not charging").
+#[derive(Clone)]
+pub struct BatteryLine {
+    percent: u8,
+    tone: Tone,
+    dim: bool,
+    tooltip: Option<SharedString>,
+}
+
+impl BatteryLine {
+    pub fn new(percent: u8, tone: Tone) -> Self {
+        Self {
+            percent,
+            tone,
+            dim: false,
+            tooltip: None,
+        }
+    }
+
+    pub fn dim(mut self, dim: bool) -> Self {
+        self.dim = dim;
+        self
+    }
+
+    pub fn tooltip(mut self, tooltip: impl Into<SharedString>) -> Self {
+        self.tooltip = Some(tooltip.into());
+        self
+    }
+
+    fn icon(&self) -> IconName {
+        match (self.tone, self.percent) {
+            (Tone::Bad, _) => IconName::BatteryWarning,
+            (_, 60..) => IconName::BatteryFull,
+            (_, 30..) => IconName::BatteryMedium,
+            _ => IconName::BatteryLow,
+        }
+    }
+
+    fn percent_text(&self, p: &Palette) -> Div {
+        div()
+            .font_family(MONO_FONT)
+            .text_size(px(12.))
+            .text_color(self.tone.color(p))
+            .child(format!("{}%", self.percent))
+    }
+}
+
+type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
+/// The device block: padding 12 (10 below), bottom hairline. Name 15/600; then battery and state
+/// (13, `muted_text`, 2 below); an optional `hint` line (12, "Changes apply when it wakes"); a red
+/// "N problems" tag. Clickable (`on_click`, or inside a [`DeviceDropdown`]): `selected` on hover,
+/// and a chevron that shows only on hover and while open.
+#[derive(IntoElement)]
+pub struct DeviceBlock {
+    name: SharedString,
+    battery: Option<BatteryLine>,
+    state: SharedString,
+    hint: Option<SharedString>,
+    problems: usize,
+    on_click: Option<ClickHandler>,
+    trigger: bool,
+    open: bool,
+}
+
+impl DeviceBlock {
+    pub fn new(
+        name: impl Into<SharedString>,
+        battery: Option<BatteryLine>,
+        state_line: impl Into<SharedString>,
+    ) -> Self {
+        Self {
+            name: name.into(),
+            battery,
+            state: state_line.into(),
+            hint: None,
+            problems: 0,
+            on_click: None,
+            trigger: false,
+            open: false,
+        }
+    }
+
+    pub fn hint(mut self, hint: impl Into<SharedString>) -> Self {
+        self.hint = Some(hint.into());
+        self
+    }
+
+    /// No tag for 0.
+    pub fn problems(mut self, count: usize) -> Self {
+        self.problems = count;
+        self
+    }
+
+    pub fn on_click(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_click = Some(Box::new(handler));
+        self
+    }
+}
+
+/// So the block can be the dropdown's trigger.
+impl Selectable for DeviceBlock {
+    fn selected(mut self, selected: bool) -> Self {
+        self.open = selected;
+        self
+    }
+
+    fn is_selected(&self) -> bool {
+        self.open
+    }
+}
+
+const GROUP: &str = "device-block";
+
+impl RenderOnce for DeviceBlock {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let p = cx.palette().clone();
+        let clickable = self.trigger || self.on_click.is_some();
+        let chevron = clickable.then(|| {
+            let icon = if self.open {
+                IconName::ChevronUp
+            } else {
+                IconName::ChevronDown
+            };
+            div()
+                .when(!self.open, |this| {
+                    this.invisible().group_hover(GROUP, |s| s.visible())
+                })
+                .child(Icon::new(icon).color(p.muted_text))
+        });
+        let dim = self.battery.as_ref().is_some_and(|battery| battery.dim);
+        let battery = self.battery.map(|battery| {
+            div()
+                .id("battery")
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .child(
+                    Icon::new(battery.icon())
+                        .size(px(15.))
+                        .color(battery.tone.color(&p)),
+                )
+                .child(battery.percent_text(&p))
+                .when_some(battery.tooltip, |this, text| {
+                    this.tooltip(mono_tooltip(text))
+                })
+        });
+        let state = match battery {
+            Some(_) => format!("· {}", self.state).into(),
+            None => self.state,
+        };
+        let content = div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .items_start()
+            .px(px(12.))
+            .pt(px(12.))
+            .pb(px(10.))
+            .child(
+                div()
+                    .w_full()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(px(15.))
+                            .line_height(px(20.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(p.text)
+                            .child(self.name.clone()),
+                    )
+                    .children(chevron),
+            )
+            .child(
+                div()
+                    .mt(px(2.))
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .text_size(px(13.))
+                    .line_height(px(18.))
+                    .text_color(p.muted_text)
+                    .when(dim, |row| row.opacity(0.5))
+                    .children(battery)
+                    .child(state),
+            )
+            .when_some(self.hint, |this, hint| {
+                this.child(
+                    div()
+                        .mt(px(2.))
+                        .text_size(px(12.))
+                        .line_height(px(16.))
+                        .text_color(p.muted_text)
+                        .child(hint),
+                )
+            })
+            .when(self.problems > 0, |this| {
+                let text = match self.problems {
+                    1 => "1 problem".into(),
+                    count => format!("{count} problems"),
+                };
+                this.child(
+                    div()
+                        .mt(px(6.))
+                        .child(Tag::new(TagKind::Danger, text).icon(IconName::CircleAlert)),
+                )
+            });
+        let outer = div()
+            .group(GROUP)
+            .w_full()
+            .border_b_1()
+            .border_color(p.border);
+        if !clickable {
+            return outer.child(content);
+        }
+        let colors = [transparent_black(), p.text, p.selected, p.selected];
+        outer.child(
+            bare("device-block", colors, transparent_black(), cx)
+                .w_full()
+                .h_auto()
+                .px_0()
+                .rounded_none()
+                .accessibility_label(self.name)
+                .when_some(self.on_click, |block, handler| block.on_click(handler))
+                .child(content),
+        )
+    }
+}
+
+type OpenHandler = Box<dyn Fn(&bool, &mut Window, &mut App)>;
+
+/// The [`DeviceBlock`] opening a 260 popover of 44 rows: icon 16, name 13, battery and state 12.
+/// The current device is on `selected` with an `accent` check; offline ones are at 50%. Row ids
+/// are `("device", index)`. Picking a row calls `on_select` and closes the popover, so
+/// `on_open_change(false)` follows.
+#[derive(IntoElement)]
+pub struct DeviceDropdown {
+    items: Vec<RailItem>,
+    block: DeviceBlock,
+    open: Option<bool>,
+    on_select: Option<SelectHandler>,
+    on_open_change: Option<OpenHandler>,
+}
+
+impl DeviceDropdown {
+    pub fn new(items: Vec<RailItem>, block: DeviceBlock) -> Self {
+        Self {
+            items,
+            block,
+            open: None,
+            on_select: None,
+            on_open_change: None,
+        }
+    }
+
+    /// Without this the dropdown keeps its own open state.
+    pub fn open(mut self, open: bool) -> Self {
+        self.open = Some(open);
+        self
+    }
+
+    pub fn on_select(mut self, handler: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
+        self.on_select = Some(Rc::new(handler));
+        self
+    }
+
+    pub fn on_open_change(
+        mut self,
+        handler: impl Fn(&bool, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_open_change = Some(Box::new(handler));
+        self
+    }
+}
+
+fn row(
+    ix: usize,
+    item: RailItem,
+    on_pick: impl Fn(&mut Window, &mut App) + 'static,
+    cx: &App,
+) -> impl IntoElement {
+    let p = cx.palette();
+    let bg = if item.selected {
+        p.selected
+    } else {
+        transparent_black()
+    };
+    let icon_color = if item.selected { p.text } else { p.muted_text };
+    let separator = item.battery.is_some();
+    let colors = [bg, p.text, p.selected, p.selected];
+    bare(("device", ix), colors, transparent_black(), cx)
+        .w_full()
+        .h(px(44.))
+        .px(px(8.))
+        .rounded(px(4.))
+        .when(item.offline, |row| row.opacity(0.5))
+        .accessibility_label(item.name.clone())
+        .on_click(move |_, window, cx| on_pick(window, cx))
+        .child(
+            div()
+                .w_full()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .child(Icon::new(item.icon).color(icon_color))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(
+                            div()
+                                .text_size(px(13.))
+                                .line_height(px(17.))
+                                .child(item.name),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .gap(px(4.))
+                                .text_size(px(12.))
+                                .line_height(px(16.))
+                                .text_color(p.muted_text)
+                                .children(item.battery.map(|battery| battery.percent_text(p)))
+                                .child(match separator {
+                                    true => format!("· {}", item.state).into(),
+                                    false => item.state,
+                                }),
+                        ),
+                )
+                .when(item.selected, |this| {
+                    this.child(Icon::new(IconName::Check).color(p.accent))
+                }),
+        )
+}
+
+impl RenderOnce for DeviceDropdown {
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        let mut block = self.block;
+        block.trigger = true;
+        let items = self.items;
+        let on_select = self.on_select;
+        let on_open_change = self.on_open_change;
+        let mut popover = Popover::new("device-dropdown");
+        // 23a: 8 in from the sidebar's edge, over the block's bottom padding.
+        popover.indent = px(8.);
+        popover.offset = Some(px(-8.));
+        popover
+            .trigger(block)
+            .when_some(self.open, |popover, open| popover.open(open))
+            .when_some(on_open_change, |popover, handler| {
+                popover.on_open_change(move |open, window, cx| handler(open, window, cx))
+            })
+            .content_with_state(move |state: &Entity<PopoverState>, _, cx| {
+                let rows = items.iter().cloned().enumerate().map(|(ix, item)| {
+                    let (on_select, state) = (on_select.clone(), state.clone());
+                    let pick = move |window: &mut Window, cx: &mut App| {
+                        if let Some(on_select) = &on_select {
+                            on_select(ix, window, cx);
+                        }
+                        state.update(cx, |state, cx| state.dismiss(window, cx));
+                    };
+                    row(ix, item, pick, cx)
+                });
+                div()
+                    .id("device-menu")
+                    .test_support()
+                    .w(px(260.))
+                    .p(px(4.))
+                    .flex()
+                    .flex_col()
+                    .children(rows)
+            })
+    }
+}

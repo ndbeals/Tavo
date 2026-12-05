@@ -1,0 +1,281 @@
+//! Buttons: a kit button drawn only in palette colours.
+
+use gpui_kit::assets::IconName;
+use gpui_kit::component::button::{Button as KitButton, ButtonCustomVariant, ButtonVariants as _};
+use gpui_kit::component::{Disableable as _, Selectable};
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+
+use super::{Icon, mono_tooltip};
+use crate::theme::{ActivePalette as _, Palette};
+
+type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
+/// A kit button that draws only the colours given: `bg` at rest, `hover` and `active` under the
+/// pointer, `edge` for a border the caller adds. The kit's own custom variant fades its resting
+/// fill to 20%, so the resting colours are set as the button's style, over it.
+pub(super) fn bare(
+    id: impl Into<ElementId>,
+    [bg, fg, hover, active]: [Hsla; 4],
+    edge: Hsla,
+    cx: &App,
+) -> KitButton {
+    KitButton::new(id)
+        .custom(
+            ButtonCustomVariant::new(cx)
+                .color(edge)
+                .foreground(fg)
+                .hover(hover)
+                .active(active),
+        )
+        .bg(bg)
+        .text_color(fg)
+        .border_color(edge)
+}
+
+#[derive(Clone, Copy, Default)]
+enum Kind {
+    Primary,
+    #[default]
+    Secondary,
+    Ghost,
+    DangerGhost,
+    Destructive,
+    Link,
+}
+
+/// A button: 28 high, radius 6, 13/500, icon 15, padding 8.
+///
+/// - primary: `accent` with `on_accent` text
+/// - secondary (the default): `panel`, `panel_hover` under the pointer
+/// - ghost: text only, `panel` on hover, `panel_hover` pressed
+/// - danger ghost: ghost with `red` text
+/// - destructive: solid `red` with `on_accent` text
+/// - link: underlined `accent` text, no padding
+///
+/// [`Button::icon_only`] is a 28x28 ghost with a 16 icon in `muted_text`.
+#[derive(IntoElement)]
+pub struct Button {
+    id: ElementId,
+    label: Option<SharedString>,
+    kind: Kind,
+    icon: Option<IconName>,
+    icon_color: Option<Hsla>,
+    /// The icon is `yellow`: it writes to flash.
+    flash: bool,
+    toggled: bool,
+    selected: bool,
+    disabled: bool,
+    loading: bool,
+    tooltip: Option<SharedString>,
+    on_click: Option<ClickHandler>,
+}
+
+impl Button {
+    pub fn new(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Self {
+        Self {
+            label: Some(label.into()),
+            ..Self::bare(id.into())
+        }
+    }
+
+    /// 28x28, ghost, 16 icon (the gear, undo and redo, the pin). Give it a `tooltip`: it is also
+    /// the button's accessible name.
+    pub fn icon_only(id: impl Into<ElementId>, icon: IconName) -> Self {
+        Self {
+            kind: Kind::Ghost,
+            icon: Some(icon),
+            ..Self::bare(id.into())
+        }
+    }
+
+    /// "Save to mouse": secondary with an amber icon, since it writes to flash.
+    pub fn save_to_mouse(id: impl Into<ElementId>) -> Self {
+        Self {
+            icon: Some(IconName::Cpu),
+            flash: true,
+            ..Self::new(id, "Save to mouse")
+        }
+    }
+
+    fn bare(id: ElementId) -> Self {
+        Self {
+            id,
+            label: None,
+            kind: Kind::default(),
+            icon: None,
+            icon_color: None,
+            flash: false,
+            toggled: false,
+            selected: false,
+            disabled: false,
+            loading: false,
+            tooltip: None,
+            on_click: None,
+        }
+    }
+
+    pub(super) fn icon_tint(&self, p: &Palette) -> Option<Hsla> {
+        self.icon_color.or_else(|| self.flash.then_some(p.yellow))
+    }
+
+    pub fn primary(mut self) -> Self {
+        self.kind = Kind::Primary;
+        self
+    }
+
+    pub fn secondary(mut self) -> Self {
+        self.kind = Kind::Secondary;
+        self
+    }
+
+    pub fn ghost(mut self) -> Self {
+        self.kind = Kind::Ghost;
+        self
+    }
+
+    pub fn danger_ghost(mut self) -> Self {
+        self.kind = Kind::DangerGhost;
+        self
+    }
+
+    pub fn destructive(mut self) -> Self {
+        self.kind = Kind::Destructive;
+        self
+    }
+
+    pub fn link(mut self) -> Self {
+        self.kind = Kind::Link;
+        self
+    }
+
+    pub fn icon(mut self, icon: IconName) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// Tints the icon apart from the label.
+    pub fn icon_color(mut self, color: Hsla) -> Self {
+        self.icon_color = Some(color);
+        self
+    }
+
+    /// Stays lit, `accent` on `selected`: the pin while pinned, the gear while Settings is open.
+    pub fn toggled(mut self, toggled: bool) -> Self {
+        self.toggled = toggled;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// A spinner in the icon's place; the button doesn't click while it shows.
+    pub fn loading(mut self, loading: bool) -> Self {
+        self.loading = loading;
+        self
+    }
+
+    /// One line of 12 mono; shown on a disabled button too.
+    pub fn tooltip(mut self, tooltip: impl Into<SharedString>) -> Self {
+        self.tooltip = Some(tooltip.into());
+        self
+    }
+
+    pub fn on_click(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_click = Some(Box::new(handler));
+        self
+    }
+}
+
+/// So a button can open a [`super::Popover`]. It draws the same while open.
+impl Selectable for Button {
+    fn selected(mut self, selected: bool) -> Self {
+        self.selected = selected;
+        self
+    }
+
+    fn is_selected(&self) -> bool {
+        self.selected
+    }
+}
+
+impl RenderOnce for Button {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let p = cx.palette();
+        let tint = self.icon_tint(p);
+        let none = transparent_black();
+        let mut colors = match self.kind {
+            Kind::Primary => [p.accent, p.on_accent, p.accent_hover, p.accent_pressed],
+            Kind::Secondary => [p.panel, p.text, p.panel_hover, p.panel_hover],
+            Kind::Ghost => [none, p.text, p.panel, p.panel_hover],
+            Kind::DangerGhost => [none, p.red, p.panel, p.panel_hover],
+            Kind::Destructive => [p.red, p.on_accent, p.red_hover, p.red_pressed],
+            Kind::Link => [none, p.accent, none, none],
+        };
+        let icon_only = self.label.is_none();
+        if icon_only && matches!(self.kind, Kind::Ghost) {
+            colors[1] = p.muted_text;
+        }
+        if self.toggled {
+            colors[0] = p.selected;
+            colors[1] = p.accent;
+        }
+        let icon = self.icon.filter(|_| !self.loading).map(|icon| {
+            let icon = Icon::new(icon).size(px(if icon_only { 16. } else { 15. }));
+            match tint {
+                Some(color) => icon.color(color),
+                None => icon,
+            }
+        });
+        let name = self.label.clone().or_else(|| self.tooltip.clone());
+        let label = self.label.map(|label| {
+            div()
+                .text_size(px(13.))
+                .line_height(px(18.))
+                .font_weight(FontWeight::MEDIUM)
+                .child(label)
+        });
+        let tooltip_id = ElementId::NamedChild(self.id.clone().into(), "tooltip".into());
+
+        let button = bare(self.id, colors, none, cx)
+            .h(px(28.))
+            .rounded(px(6.))
+            .flex_none()
+            .map(|b| match () {
+                _ if icon_only => b.w(px(28.)).px_0(),
+                _ if matches!(self.kind, Kind::Link) => b.px_0().text_decoration_1(),
+                _ => b.px(px(8.)),
+            })
+            .disabled(self.disabled)
+            .loading(self.loading)
+            .selected(self.selected)
+            .when(self.disabled, |b| b.opacity(0.5))
+            .when_some(name, |b, name| b.accessibility_label(name))
+            .when_some(self.on_click, |b, on_click| b.on_click(on_click))
+            .when(icon.is_some() || label.is_some(), |b| {
+                b.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(4.))
+                        .children(icon)
+                        .children(label),
+                )
+            });
+        // The kit's tooltip can't be restyled, so ours sits on a wrapper.
+        match self.tooltip {
+            Some(text) => div()
+                .id(tooltip_id)
+                .flex_none()
+                .tooltip(mono_tooltip(text))
+                .child(button)
+                .into_any_element(),
+            None => button.into_any_element(),
+        }
+    }
+}

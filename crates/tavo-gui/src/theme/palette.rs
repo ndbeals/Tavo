@@ -65,7 +65,6 @@ palette!(
 impl Global for Palette {}
 
 /// Reads the active palette from the app context.
-#[allow(dead_code)] // the widgets, Task 4
 pub trait ActivePalette {
     fn palette(&self) -> &Palette;
 }

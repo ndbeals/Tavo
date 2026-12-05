@@ -2,7 +2,6 @@
 //! gpui-kit's default icons. Also registers the fonts.
 
 use gpui_kit::assets::icon_assets;
-use gpui_kit::component::Theme;
 use gpui_kit::{App, AssetSource, SharedString};
 use rust_embed::RustEmbed;
 use std::borrow::Cow;
@@ -22,6 +21,9 @@ icon_assets!(
     Picked,
     [
         Activity,
+        AppWindow,
+        ArrowLeftRight,
+        Clock,
         Gamepad2,
         Gauge,
         Headphones,
@@ -32,9 +34,12 @@ icon_assets!(
         MousePointerClick,
         Pin,
         PinOff,
+        RotateCcw,
         Save,
         Shield,
         Trash,
+        Unlink,
+        Usb,
     ]
 );
 
@@ -65,7 +70,7 @@ impl AssetSource for AppAssets {
     }
 }
 
-/// Registers the embedded TTFs and makes Inter and JetBrains Mono the kit's fonts.
+/// Registers the embedded TTFs; `theme` makes Inter and JetBrains Mono the kit's fonts.
 pub fn load_fonts(cx: &mut App) {
     let fonts = Embedded::iter()
         .filter(|p| p.starts_with("fonts/") && p.ends_with(".ttf"))
@@ -74,10 +79,6 @@ pub fn load_fonts(cx: &mut App) {
     if let Err(err) = cx.text_system().add_fonts(fonts) {
         eprintln!("couldn't register the fonts: {err}");
     }
-    Theme::update(cx, |theme| {
-        theme.font_family = UI_FONT.into();
-        theme.mono_font_family = MONO_FONT.into();
-    });
 }
 
 #[cfg(test)]

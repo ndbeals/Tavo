@@ -31,12 +31,12 @@ fn main() -> ExitCode {
     // Dev screens show the fake daemon's data, so only a fake build has them.
     if let Some(screen) = &args.screen {
         #[cfg(feature = "fake")]
-        let known = fake::screens::find(screen).is_some();
+        let (known, why) = (fake::screens::find(screen).is_some(), "no such screen");
         #[cfg(not(feature = "fake"))]
-        let known = false;
+        let (known, why) = (false, "dev screens need a fake build");
         if !known {
             // The capture script relies on the non-zero exit.
-            eprintln!("--screen {screen}: no such screen (dev screens need a fake build)");
+            eprintln!("--screen {screen}: {why}");
             return ExitCode::from(2);
         }
     }
@@ -44,6 +44,7 @@ fn main() -> ExitCode {
         gpui_kit::init(cx);
         assets::load_fonts(cx);
         theme::init(cx);
+        widgets::set_material_icons(true, cx);
         // A fake build has no daemon to say where the config folder is.
         #[cfg(feature = "fake")]
         if let Some(dir) = std::env::var_os("TAVO_FAKE_THEMES_DIR") {
