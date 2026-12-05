@@ -22,6 +22,7 @@ type ChangeHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 /// [`Segmented::mono`] is for values: 12 mono, padding 12, a `panel` track. [`Segmented::muted`]
 /// shows a value that isn't set here: the active label in `text`, and nothing clicks.
 /// [`Segmented::fill`] spans its container in equal segments with no gap (screen 14).
+/// [`Segmented::small`] has 11/600 labels (screen 15).
 #[derive(IntoElement)]
 pub struct Segmented {
     id: ElementId,
@@ -31,6 +32,7 @@ pub struct Segmented {
     mono: bool,
     muted: bool,
     fill: bool,
+    small: bool,
     on_change: Option<ChangeHandler>,
 }
 
@@ -44,6 +46,7 @@ impl Segmented {
             mono: false,
             muted: false,
             fill: false,
+            small: false,
             on_change: None,
         }
     }
@@ -68,6 +71,11 @@ impl Segmented {
         self
     }
 
+    pub fn small(mut self) -> Self {
+        self.small = true;
+        self
+    }
+
     pub fn on_change(mut self, handler: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
         self.on_change = Some(Rc::new(handler));
         self
@@ -79,6 +87,7 @@ impl RenderOnce for Segmented {
         let p = cx.palette().clone();
         let parent = Arc::new(self.id.clone());
         let (mono, muted, fill) = (self.mono, self.muted, self.fill);
+        let small = self.small;
         let segments = self.labels.into_iter().enumerate().map(|(ix, label)| {
             let active = ix == self.selected;
             let colors = if muted {
@@ -112,6 +121,9 @@ impl RenderOnce for Segmented {
                         .map(|text| match mono {
                             true => text.font_family(MONO_FONT).text_size(px(12.)),
                             false => text.font_weight(FontWeight::MEDIUM),
+                        })
+                        .when(small, |text| {
+                            text.text_size(px(11.)).font_weight(FontWeight::SEMIBOLD)
                         })
                         .child(label),
                 )

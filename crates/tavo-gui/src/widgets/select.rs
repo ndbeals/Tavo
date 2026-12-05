@@ -8,6 +8,38 @@ use gpui_kit::*;
 
 use crate::theme::ActivePalette as _;
 
+/// A select row that may be shown but not picked.
+#[derive(Clone)]
+pub struct Choice {
+    label: SharedString,
+    off: bool,
+}
+
+impl Choice {
+    pub fn new(label: impl Into<SharedString>, off: bool) -> Self {
+        Choice {
+            label: label.into(),
+            off,
+        }
+    }
+}
+
+impl SearchableListItem for Choice {
+    type Value = SharedString;
+
+    fn title(&self) -> SharedString {
+        self.label.clone()
+    }
+
+    fn value(&self) -> &SharedString {
+        &self.label
+    }
+
+    fn disabled(&self) -> bool {
+        self.off
+    }
+}
+
 /// A select (kit `Select`): 28 high, radius 6, 13 text. `dot` draws a 6 status dot before the
 /// value (the profile picker's green one). It fills its container's width.
 ///

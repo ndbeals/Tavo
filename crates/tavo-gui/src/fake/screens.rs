@@ -39,6 +39,18 @@ const SCREENS: &[Screen] = &[
         },
     },
     Screen {
+        id: "15-macros",
+        size: WINDOW,
+        // 15 draws G9 as running on the mouse; the fake alone would say software, as 17 does.
+        setup: |daemon| {
+            daemon.routes.insert("g9".into(), Route::Native);
+            Opening {
+                view: View::Macros,
+                ..one_mouse(daemon)
+            }
+        },
+    },
+    Screen {
         id: "buttons-hostonly",
         size: WINDOW,
         setup: |daemon| {

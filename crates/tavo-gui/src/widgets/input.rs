@@ -16,6 +16,7 @@ pub struct TextInput {
     state: Entity<InputState>,
     prefix_icon: Option<IconName>,
     disabled: bool,
+    sunken: bool,
 }
 
 impl TextInput {
@@ -24,7 +25,14 @@ impl TextInput {
             state: state.clone(),
             prefix_icon: None,
             disabled: false,
+            sunken: false,
         }
+    }
+
+    /// Filled with `frame`, as screen 15's name field.
+    pub fn sunken(mut self) -> Self {
+        self.sunken = true;
+        self
     }
 
     pub fn prefix_icon(mut self, icon: IconName) -> Self {
@@ -40,7 +48,9 @@ impl TextInput {
 
 impl RenderOnce for TextInput {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let (muted, fill) = (cx.palette().muted_text, cx.palette().background);
+        let p = cx.palette();
+        let muted = p.muted_text;
+        let fill = if self.sunken { p.frame } else { p.background };
         // The kit's Medium input is 2rem high: 28 at our font size of 14.
         KitInput::new(&self.state)
             // Midnight Ink; the kit tints its fields.

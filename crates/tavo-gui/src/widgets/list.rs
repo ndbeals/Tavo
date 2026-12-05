@@ -18,6 +18,7 @@ type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 pub struct ListRow {
     id: ElementId,
     selected: bool,
+    solid: bool,
     disabled: bool,
     style: StyleRefinement,
     children: Vec<AnyElement>,
@@ -29,6 +30,7 @@ impl ListRow {
         Self {
             id: id.into(),
             selected: false,
+            solid: false,
             disabled: false,
             style: StyleRefinement::default(),
             children: Vec::new(),
@@ -38,6 +40,12 @@ impl ListRow {
 
     pub fn selected(mut self, selected: bool) -> Self {
         self.selected = selected;
+        self
+    }
+
+    /// Draws the selection on `selected` instead of `accent_tint`, as screen 15's macro list.
+    pub fn solid(mut self) -> Self {
+        self.solid = true;
         self
     }
 
@@ -69,10 +77,14 @@ impl Styled for ListRow {
 
 impl RenderOnce for ListRow {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let accent = cx.palette().accent;
-        let selected = self.selected;
+        let (accent, fill) = (cx.palette().accent, cx.palette().selected);
+        let (selected, solid) = (self.selected, self.selected && self.solid);
         let mut row = ListItem::new(self.id)
-            .selected(selected)
+            // The kit paints its own selection over any fill set here, so a solid one only
+            // tells it the row is active, which also keeps the hover fill off it.
+            .selected(selected && !solid)
+            .confirmed(solid)
+            .when(solid, |row| row.bg(fill))
             .disabled(self.disabled)
             .w_full()
             .min_h(px(28.))

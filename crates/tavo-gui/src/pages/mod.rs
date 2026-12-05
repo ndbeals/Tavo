@@ -7,5 +7,7 @@ pub mod dpi_vm;
 pub mod header;
 pub mod lighting;
 pub mod lighting_vm;
+pub mod macros;
+pub mod macros_vm;
 #[cfg(test)]
 mod testing;

@@ -29,6 +29,7 @@ pub fn open(
         gpui_kit::init(cx);
         crate::assets::load_fonts(cx);
         crate::theme::init(cx);
+        crate::widgets::init(cx);
         let session = cx.new(|cx| Session::new(Connection { outbound, inbound }, cx));
         gpui_kit::open_window(Default::default(), cx, |window, cx| {
             cx.new(|cx| Shell::open(opening, session, window, cx))

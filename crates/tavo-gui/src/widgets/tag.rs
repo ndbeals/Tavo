@@ -30,6 +30,16 @@ pub enum TagKind {
     InheritedFrom,
     /// "Active now": a 20 high box, 12 mono `green` on `success_tint`.
     ActiveNow,
+    /// A macro's mode in its list: 18 high, 11/600 `muted_text` on faded `panel`, radius 2.
+    ListKind,
+    /// The same on the selected row: `accent` on its own faint tint.
+    ListKindSelected,
+    /// "Runs on the mouse": a 20 high bordered box, 11/600 `green`.
+    OnMouse,
+    /// The same for what needs tavo: `yellow`.
+    InSoftware,
+    /// "G9 in Shooter": a 22 high bordered box on `frame`, 12 mono `accent`.
+    UsedBy,
 }
 
 /// A pill (kit `Tag::custom`): 20 high, 12/500, padding 8, a 12 icon. `mono` makes the button tag:
@@ -82,6 +92,19 @@ impl RenderOnce for Tag {
                 .text_size(px(12.))
                 .line_height(px(16.))
         };
+        // Square-cornered with an 11/600 label.
+        let labelled = |bg, fg| {
+            div()
+                .flex_none()
+                .flex()
+                .items_center()
+                .rounded(px(2.))
+                .bg(bg)
+                .text_color(fg)
+                .text_size(px(11.))
+                .line_height(px(14.))
+                .font_weight(FontWeight::SEMIBOLD)
+        };
         match self.kind {
             TagKind::SetIn | TagKind::InheritedFrom => {
                 let here = self.kind == TagKind::SetIn;
@@ -100,6 +123,38 @@ impl RenderOnce for Tag {
                     .child(self.text)
                     .into_any_element();
             }
+            TagKind::ListKind | TagKind::ListKindSelected => {
+                let (bg, fg) = match self.kind == TagKind::ListKind {
+                    true => (p.panel.opacity(0.6), p.muted_text),
+                    false => (p.accent.opacity(0.15), p.accent),
+                };
+                return labelled(bg, fg)
+                    .px(px(6.))
+                    .h(px(18.))
+                    .child(self.text)
+                    .into_any_element();
+            }
+            TagKind::OnMouse | TagKind::InSoftware => {
+                let (bg, fg) = match self.kind == TagKind::OnMouse {
+                    true => (p.success_tint, p.green),
+                    false => (p.warning_tint, p.yellow),
+                };
+                return labelled(bg, fg)
+                    .h(px(20.))
+                    .px(px(8.))
+                    .border_1()
+                    .border_color(fg.opacity(0.3))
+                    .child(self.text)
+                    .into_any_element();
+            }
+            TagKind::UsedBy => {
+                return boxed(p.frame, p.accent)
+                    .rounded(px(2.))
+                    .border_1()
+                    .border_color(p.panel)
+                    .child(self.text)
+                    .into_any_element();
+            }
             _ => {}
         }
         let (bg, fg) = match self.kind {
@@ -109,7 +164,7 @@ impl RenderOnce for Tag {
             TagKind::Warning => (p.warning_tint, p.yellow),
             TagKind::Danger => (p.danger_tint, p.red),
             TagKind::SetHere => (p.selected, p.accent),
-            TagKind::SetIn | TagKind::InheritedFrom | TagKind::ActiveNow => unreachable!("boxed"),
+            _ => unreachable!("boxed"),
         };
         let set_here = self.kind == TagKind::SetHere;
         KitTag::custom(bg, fg, transparent_black())

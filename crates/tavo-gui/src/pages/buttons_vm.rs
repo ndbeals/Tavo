@@ -13,7 +13,7 @@ use crate::protocol::{MouseSetting, ProfileDetail, Profiles};
 const BUTTONS: u8 = 11;
 
 /// Media keys by their file name, as the window calls them.
-const MEDIA: [(&str, &str); 7] = [
+pub(super) const MEDIA: [(&str, &str); 7] = [
     ("play_pause", "Play/pause"),
     ("next", "Next track"),
     ("previous", "Previous track"),
