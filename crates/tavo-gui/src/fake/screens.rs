@@ -1,21 +1,80 @@
 //! The dev screens (`--screen <id>`): each sets the fake daemon up to match one approved design.
 //! The task that builds a screen adds its entry.
 
-#[allow(unused_imports)] // until the first screen, Task 6
-pub use crate::model::{Opening, Overlay, View};
-
-use super::FakeDaemon;
+use super::{FakeDaemon, seed};
+use crate::model::{HistoryStatus, Opening, Overlay};
+use crate::protocol::DeviceSwitcher;
 
 pub struct Screen {
     pub id: &'static str,
     /// The window's size.
+    #[cfg_attr(not(feature = "fake"), allow(dead_code))] // read by `main` in fake builds
     pub size: (f32, f32),
     /// Changes the seeded daemon, and says what the window opens on.
     pub setup: fn(&mut FakeDaemon) -> Opening,
 }
 
-const SCREENS: &[Screen] = &[];
+const WINDOW: (f32, f32) = (1280., 760.);
+
+const SCREENS: &[Screen] = &[
+    Screen {
+        id: "17-rail",
+        size: WINDOW,
+        setup: rail,
+    },
+    Screen {
+        id: "sidebar-pinned",
+        size: WINDOW,
+        setup: pinned,
+    },
+    Screen {
+        id: "23a-dropdown",
+        size: WINDOW,
+        setup: |daemon| dropdown(daemon, Overlay::DeviceDropdown),
+    },
+    Screen {
+        id: "23c-tooltip",
+        size: WINDOW,
+        setup: |daemon| dropdown(daemon, Overlay::BatteryTooltip),
+    },
+];
 
 pub fn find(id: &str) -> Option<&'static Screen> {
     SCREENS.iter().find(|screen| screen.id == id)
+}
+
+/// Three devices, so the rail. Undo and redo are lit, as the design draws them.
+fn rail(daemon: &mut FakeDaemon) -> Opening {
+    daemon.history = HistoryStatus {
+        can_undo: true,
+        can_redo: true,
+    };
+    Opening::default()
+}
+
+fn pinned(daemon: &mut FakeDaemon) -> Opening {
+    daemon.settings.app.pinned = Some(seed::id("shooter"));
+    rail(daemon)
+}
+
+/// 23 shows the dropdown with two more devices in its list.
+fn dropdown(daemon: &mut FakeDaemon, overlay: Overlay) -> Opening {
+    daemon.settings.gui.device_switcher = DeviceSwitcher::Dropdown;
+    Opening {
+        overlay,
+        ..rail(daemon)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn screen_ids_are_in_the_sign_off_table() {
+        let table = include_str!("../../../../docs/gui-screens.md");
+        for screen in SCREENS {
+            assert!(table.contains(&format!("`{}`", screen.id)), "{}", screen.id);
+        }
+    }
 }

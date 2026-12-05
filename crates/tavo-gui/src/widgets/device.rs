@@ -11,6 +11,7 @@ use gpui_kit::*;
 
 use super::button::bare;
 use super::rail::SelectHandler;
+use super::tooltip::open_tooltip;
 use super::{Icon, Popover, RailItem, Tag, TagKind, mono_tooltip};
 use crate::assets::MONO_FONT;
 use crate::theme::{ActivePalette as _, Palette};
@@ -45,6 +46,7 @@ pub struct BatteryLine {
     tone: Tone,
     dim: bool,
     tooltip: Option<SharedString>,
+    tooltip_open: bool,
 }
 
 impl BatteryLine {
@@ -54,6 +56,7 @@ impl BatteryLine {
             tone,
             dim: false,
             tooltip: None,
+            tooltip_open: false,
         }
     }
 
@@ -64,6 +67,12 @@ impl BatteryLine {
 
     pub fn tooltip(mut self, tooltip: impl Into<SharedString>) -> Self {
         self.tooltip = Some(tooltip.into());
+        self
+    }
+
+    /// Draws the tooltip open without a hover, as the dev screen of it needs.
+    pub fn tooltip_open(mut self, open: bool) -> Self {
+        self.tooltip_open = open;
         self
     }
 
@@ -156,7 +165,7 @@ impl Selectable for DeviceBlock {
 const GROUP: &str = "device-block";
 
 impl RenderOnce for DeviceBlock {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let p = cx.palette().clone();
         let clickable = self.trigger || self.on_click.is_some();
         let chevron = clickable.then(|| {
@@ -173,8 +182,19 @@ impl RenderOnce for DeviceBlock {
         });
         let dim = self.battery.as_ref().is_some_and(|battery| battery.dim);
         let battery = self.battery.map(|battery| {
+            let (drawn, hovered) = match battery.tooltip.clone() {
+                // 66 from the sidebar's top as in 23c, but 8 from its edge rather than 16, which
+                // leaves the "P" of PROFILE showing beside it.
+                Some(text) if battery.tooltip_open => (
+                    Some(open_tooltip(text, point(px(-4.), px(32.)), window, cx)),
+                    None,
+                ),
+                tooltip => (None, tooltip),
+            };
             div()
                 .id("battery")
+                .test_support()
+                .relative()
                 .flex()
                 .items_center()
                 .gap(px(6.))
@@ -184,9 +204,8 @@ impl RenderOnce for DeviceBlock {
                         .color(battery.tone.color(&p)),
                 )
                 .child(battery.percent_text(&p))
-                .when_some(battery.tooltip, |this, text| {
-                    this.tooltip(mono_tooltip(text))
-                })
+                .when_some(hovered, |this, text| this.tooltip(mono_tooltip(text)))
+                .children(drawn)
         });
         let state = match battery {
             Some(_) => format!("· {}", self.state).into(),
@@ -388,9 +407,9 @@ impl RenderOnce for DeviceDropdown {
         let on_select = self.on_select;
         let on_open_change = self.on_open_change;
         let mut popover = Popover::new("device-dropdown");
-        // 23a: 8 in from the sidebar's edge, over the block's bottom padding.
-        popover.indent = px(8.);
-        popover.offset = Some(px(-8.));
+        // 23a: over the block's bottom padding. It also sits 8 in from the sidebar's edge, since
+        // the kit keeps a popover that far inside the window.
+        popover.offset = Some(px(-4.));
         popover
             .trigger(block)
             .when_some(self.open, |popover, open| popover.open(open))

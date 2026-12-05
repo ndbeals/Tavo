@@ -31,7 +31,7 @@ pub struct State {
 }
 
 /// A write to a device failed. Not state: the session emits it once.
-pub struct WriteFailed(pub String);
+pub struct WriteFailed(#[allow(dead_code)] pub String); // read by the notices, Task 22
 
 pub struct Session {
     link: LinkStatus,
@@ -69,6 +69,7 @@ impl Session {
         }
     }
 
+    #[allow(dead_code)] // until the link states, Task 18
     pub fn link(&self) -> &LinkStatus {
         &self.link
     }
@@ -149,7 +150,7 @@ mod tests {
     #[gpui_kit::test]
     fn session_mirrors_updates(cx: &mut TestAppContext) {
         let session = cx.update(|cx| {
-            let connection = crate::fake::connect(None, cx);
+            let (connection, _) = crate::fake::connect(None, cx);
             cx.new(|cx| Session::new(connection, cx))
         });
         cx.run_until_parked();

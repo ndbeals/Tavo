@@ -33,8 +33,6 @@ pub struct Popover {
     trigger: Option<Box<dyn FnOnce(KitPopover) -> KitPopover>>,
     content: Option<Content>,
     on_open_change: Option<OpenHandler>,
-    /// Moves the surface right of the trigger's left edge.
-    pub(super) indent: Pixels,
     /// The gap under the trigger; negative overlaps it. `None` is the kit's.
     pub(super) offset: Option<Pixels>,
 }
@@ -47,7 +45,6 @@ impl Popover {
             trigger: None,
             content: None,
             on_open_change: None,
-            indent: px(0.),
             offset: None,
         }
     }
@@ -91,7 +88,6 @@ impl Popover {
 
 impl RenderOnce for Popover {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        let indent = self.indent;
         let popover = KitPopover::new(self.id)
             // The kit's own surface has another border and shadow.
             .appearance(false)
@@ -105,7 +101,6 @@ impl RenderOnce for Popover {
                     let state = cx.entity();
                     let p = cx.palette();
                     div()
-                        .ml(indent)
                         .bg(p.background)
                         .text_color(p.text)
                         .border_1()
