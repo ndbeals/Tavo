@@ -399,6 +399,8 @@ fn lucide_keeps_the_path(cx: &mut TestAppContext) {
 /// One of each page widget a test measures.
 struct Page {
     input: Entity<InputState>,
+    text: Entity<InputState>,
+    search: Entity<InputState>,
     log: Log,
 }
 
@@ -418,6 +420,20 @@ impl Render for Page {
                     .w(px(160.))
                     .child(NumberField::new(&self.input).unit("DPI")),
             )
+            .child(
+                probe("p-text")
+                    .test_support()
+                    .w(px(160.))
+                    .child(TextInput::new(&self.text)),
+            )
+            .child(
+                probe("p-search")
+                    .test_support()
+                    .w(px(160.))
+                    .child(TextInput::new(&self.search).prefix_icon(IconName::Search)),
+            )
+            .child(Switch::new("sw-off", false))
+            .child(Switch::new("sw-on", true))
             .child(
                 probe("p-rows")
                     .test_support()
@@ -448,7 +464,14 @@ fn open_page(cx: &mut TestAppContext) -> (AnyWindowHandle, Log) {
         let log = log.clone();
         gpui_kit::open_window(options, cx, move |window, cx| {
             let input = cx.new(|cx| InputState::new(window, cx));
-            cx.new(|_| Page { input, log })
+            let text = cx.new(|cx| InputState::new(window, cx));
+            let search = cx.new(|cx| InputState::new(window, cx));
+            cx.new(|_| Page {
+                input,
+                text,
+                search,
+                log,
+            })
         })
         .expect("open window")
         .0
@@ -535,6 +558,64 @@ fn a_number_field_types_wherever_it_is_clicked(cx: &mut TestAppContext) {
         .unwrap();
         cx.run_until_parked();
     }
+}
+
+/// The padding and the search icon are outside the kit's text element.
+#[gpui_kit::test]
+fn a_text_field_types_wherever_it_is_clicked(cx: &mut TestAppContext) {
+    let (window, _) = open_page(cx);
+    for field in ["p-text", "p-search"] {
+        // Left padding (the search icon), top padding, the text, right padding.
+        for (x, y) in [(3., 14.), (16., 14.), (60., 2.), (60., 14.), (157., 14.)] {
+            let typed = cx
+                .update_window(window, |_, window, cx| {
+                    window.blur(cx);
+                    window.render_frame(cx);
+                    window.click_at(field, point(px(x), px(y)), cx);
+                    window.render_frame(cx);
+                    window.input("7", cx);
+                    window.render_frame(cx);
+                    let value = window.within(field).elements();
+                    value.iter().find_map(|e| e.value().map(str::to_owned))
+                })
+                .unwrap();
+            assert_eq!(typed.as_deref(), Some("7"), "{field} clicked at {x},{y}");
+            cx.update_window(window, |_, window, cx| {
+                window.press("ctrl-a", cx);
+                window.press("backspace", cx);
+            })
+            .unwrap();
+            cx.run_until_parked();
+        }
+    }
+}
+
+/// Screen 16: an off knob is light, so it can be seen on the dark track.
+#[gpui_kit::test]
+fn a_switch_has_a_light_knob_off_and_a_dark_one_on(cx: &mut TestAppContext) {
+    let (window, _) = open_page(cx);
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let scale = window.scale_factor();
+        let (light, dark) = (cx.palette().text, cx.palette().background);
+        for (id, knob) in [("sw-off", light), ("sw-on", dark)] {
+            let switch = window.find(id).bounds().scale(scale);
+            let size = px(12.).scale(scale);
+            let knobs: Vec<Background> = window
+                .painted_quads()
+                .into_iter()
+                .filter(|quad| {
+                    quad.bounds.size.width == size
+                        && quad.bounds.size.height == size
+                        && switch.contains(&quad.bounds.center())
+                })
+                .map(|quad| quad.background)
+                .collect();
+            // The list holds every frame's quads; the last is what shows.
+            assert_eq!(knobs.last(), Some(&Background::from(knob)), "{id}");
+        }
+    })
+    .unwrap();
 }
 
 #[gpui_kit::test]
