@@ -9,13 +9,14 @@ mod switcher;
 mod tests;
 mod titlebar;
 
+use states::Blocked;
 use switcher::{Switcher, switcher_mode};
 
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::model::{
-    ActiveReason, DeviceId, Edit, Opening, Overlay, ProfileId, View, profile_labels,
+    ActiveReason, DeviceId, Edit, HistoryStatus, Opening, Overlay, ProfileId, View, profile_labels,
 };
 use crate::pages::buttons::{ButtonsPage, OpenTester};
 use crate::pages::dpi::{DpiPage, OpenButtons};
@@ -24,7 +25,7 @@ use crate::pages::macros::MacrosPage;
 use crate::pages::profiles::ProfilesPage;
 use crate::pages::settings::SettingsPage;
 use crate::pages::tester::{self, TesterPage};
-use crate::protocol::{DeviceSwitcher, IconStyle, Request};
+use crate::protocol::{DeviceSwitcher, IconStyle, LinkStatus, Request};
 use crate::session::{Connection, Session};
 use crate::theme::ActivePalette as _;
 use crate::widgets::{IndexPath, SelectEvent, SelectState, set_material_icons};
@@ -76,6 +77,7 @@ struct Picker {
 pub struct Shell {
     session: Entity<Session>,
     view: View,
+    was_blocked: bool,
     /// The theme and icon set last applied from the settings.
     look: Option<(String, IconStyle)>,
     dropdown_open: bool,
@@ -135,6 +137,13 @@ impl Shell {
             cx.observe_in(&session, window, |this, _, window, cx| {
                 this.apply_look(cx);
                 this.sync_picker(window, cx);
+                // The tester has nothing to test once the pages are blocked. Only as that starts:
+                // until the first reports are in, the window reads as blocked too.
+                let blocked = this.blocked(cx).is_some();
+                if blocked && !this.was_blocked && this.view == View::Tester {
+                    this.show(View::Buttons, window, cx);
+                }
+                this.was_blocked = blocked;
                 cx.notify();
             }),
             cx.subscribe_in(&picker, window, |this, _, event, window, cx| {
@@ -153,6 +162,7 @@ impl Shell {
         let mut shell = Shell {
             session,
             view: opening.view,
+            was_blocked: true,
             look: None,
             dropdown_open: opening.overlay == Overlay::DeviceDropdown,
             tooltip_open: opening.overlay == Overlay::BatteryTooltip,
@@ -170,6 +180,9 @@ impl Shell {
             gallery,
             _subscriptions: subscriptions,
         };
+        if let Some(id) = opening.device {
+            shell.select_device(id, cx);
+        }
         shell.apply_look(cx);
         shell.sync_picker(window, cx);
         if shell.view == View::Settings {
@@ -267,14 +280,34 @@ impl Shell {
         self.send(Request::Edit(Edit::Pin { profile }), window, cx);
     }
 
+    /// What undo and redo can do now: nothing without the daemon whose history it is.
+    fn history(&self, cx: &App) -> HistoryStatus {
+        let session = self.session.read(cx);
+        match session.link() {
+            LinkStatus::Connected => session.state().history,
+            _ => HistoryStatus::default(),
+        }
+    }
+
+    /// The gear and Ctrl+, . Neither does anything without a daemon; while blocked the page list
+    /// is off, so a second press leads back.
+    fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let view = match self.blocked(cx) {
+            Some(blocked) if !blocked.settings_reachable() => return,
+            Some(_) if self.view == View::Settings => View::Buttons,
+            _ => View::Settings,
+        };
+        self.show(view, window, cx);
+    }
+
     fn undo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.session.read(cx).state().history.can_undo {
+        if self.history(cx).can_undo {
             self.send(Request::Undo, window, cx);
         }
     }
 
     fn redo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.session.read(cx).state().history.can_redo {
+        if self.history(cx).can_redo {
             self.send(Request::Redo, window, cx);
         }
     }
@@ -296,6 +329,10 @@ impl Shell {
     }
 
     fn switcher(&self, cx: &App) -> Switcher {
+        // A lost daemon's list is old, so it offers no switching.
+        if self.blocked(cx).is_some_and(|b| b.daemon_absent()) {
+            return Switcher::Dropdown;
+        }
         let state = self.session.read(cx).state();
         let setting = state
             .profiles
@@ -307,7 +344,12 @@ impl Shell {
     }
 
     /// The page area.
-    fn page(&self) -> impl IntoElement {
+    fn page(&self, cx: &mut Context<Self>) -> AnyElement {
+        if let Some(blocked) = self.blocked(cx)
+            && !(self.view == View::Settings && blocked.settings_reachable())
+        {
+            return self.blocked_page(&blocked, cx);
+        }
         let (id, page) = match self.view {
             View::Buttons => ("page-Buttons", AnyView::from(self.buttons.clone())),
             View::Dpi => ("page-DPI & Report rate", self.dpi.clone().into()),
@@ -338,6 +380,7 @@ impl Shell {
 impl Render for Shell {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let switcher = self.switcher(cx);
+        let page = self.page(cx);
         let p = cx.palette();
         div()
             .size_full()
@@ -349,9 +392,9 @@ impl Render for Shell {
             .track_focus(&self.focus)
             .on_action(cx.listener(|this, _: &Undo, window, cx| this.undo(window, cx)))
             .on_action(cx.listener(|this, _: &Redo, window, cx| this.redo(window, cx)))
-            .on_action(cx.listener(|this, _: &OpenSettings, window, cx| {
-                this.show(View::Settings, window, cx)
-            }))
+            .on_action(
+                cx.listener(|this, _: &OpenSettings, window, cx| this.open_settings(window, cx)),
+            )
             .child(self.title_bar(cx))
             .child(
                 div()
@@ -360,7 +403,7 @@ impl Render for Shell {
                     .flex()
                     .when(switcher == Switcher::Rail, |row| row.child(self.rail(cx)))
                     .child(self.sidebar(switcher, cx))
-                    .child(self.page()),
+                    .child(page),
             )
     }
 }

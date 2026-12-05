@@ -667,7 +667,6 @@ impl Render for LightingPage {
         let default = ProfileId::default_id();
         let profile = profiles.map_or(&default, |p| &p.active.id);
         let may = page_state(state, device, profile);
-        let no_pages = device.is_some_and(|d| d.kind != DeviceKind::Mouse);
 
         let actions = vec![save_button(may).into_any_element()];
         let header = page_header("Lighting", line, actions, cx);
@@ -703,7 +702,6 @@ impl Render for LightingPage {
         let keys: Vec<String> = self.zones.keys().cloned().collect();
         let cards: Vec<AnyElement> = keys
             .iter()
-            .filter(|_| !no_pages)
             .filter_map(|key| self.card(key, may.read_only, cx))
             .collect();
         let cards_id = match off {
@@ -744,16 +742,7 @@ impl Render for LightingPage {
                         .gap(px(20.))
                         .children(drawing)
                         .child(cards),
-                )
-                // Task 18 draws the empty state.
-                .when(no_pages, |body| {
-                    body.child(
-                        div()
-                            .text_size(px(13.))
-                            .text_color(muted)
-                            .child("tavo can't configure this device yet"),
-                    )
-                }),
+                ),
         )
     }
 }

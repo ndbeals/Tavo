@@ -4,6 +4,7 @@
 //! set.
 
 use gpui_kit::assets::IconName;
+use gpui_kit::component::Disableable as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -49,11 +50,14 @@ impl NavItem {
 /// for the gear: a 28 icon button) at the bottom bring their own content; between them the page
 /// list: padding 8, rows 28 high, 4 apart (the screens' 32 pitch), radius 4, 16 icon, 13 text in
 /// `list_text`; on hover `selected` behind and the label in `text` (the icon stays). The active row has a 2 left edge in `accent`, `accent` text and icon on `selected`.
+/// `dimmed`, the list is off at 40%; a `note` (12 `muted_text`) stands where there is no list.
 #[derive(IntoElement)]
 pub struct Sidebar {
     header: AnyElement,
     items: Vec<NavItem>,
     footer: AnyElement,
+    dimmed: bool,
+    note: Option<SharedString>,
 }
 
 impl Sidebar {
@@ -62,7 +66,19 @@ impl Sidebar {
             header: header.into_any_element(),
             items,
             footer: footer.into_any_element(),
+            dimmed: false,
+            note: None,
         }
+    }
+
+    pub fn dimmed(mut self, dimmed: bool) -> Self {
+        self.dimmed = dimmed;
+        self
+    }
+
+    pub fn note(mut self, note: impl Into<SharedString>) -> Self {
+        self.note = Some(note.into());
+        self
     }
 }
 
@@ -75,7 +91,7 @@ impl RenderOnce for Sidebar {
             // remembers the pointer itself.
             let key = SharedString::from(format!("nav-hover-{}", item.label));
             let hovered = window.use_keyed_state(ElementId::from(key.clone()), cx, |_, _| false);
-            let lit = !item.active && *hovered.read(cx);
+            let lit = !self.dimmed && !item.active && *hovered.read(cx);
             let (colors, edge, icon) = if item.active {
                 (
                     [p.selected, p.accent, p.selected, p.selected],
@@ -97,6 +113,7 @@ impl RenderOnce for Sidebar {
                     false => row.px(px(10.)),
                 })
                 .accessibility_label(item.label.clone())
+                .disabled(self.dimmed)
                 .when_some(item.on_click, |row, handler| row.on_click(handler))
                 .child(
                     div()
@@ -137,7 +154,26 @@ impl RenderOnce for Sidebar {
             .border_color(p.border)
             .text_color(p.text)
             .child(self.header)
-            .child(div().flex().flex_col().gap(px(4.)).p(px(8.)).children(rows))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.))
+                    .p(px(8.))
+                    .when(self.dimmed, |list| list.opacity(0.4))
+                    .children(rows)
+                    .children(self.note.map(|note| {
+                        div()
+                            .id("no-pages")
+                            .test_support()
+                            .px(px(10.))
+                            .py(px(6.))
+                            .text_size(px(12.))
+                            .line_height(px(16.))
+                            .text_color(p.muted_text)
+                            .child(note)
+                    })),
+            )
             // 10 + the 6 around a 28 button's 16 icon puts the gear 16 in.
             .child(div().mt_auto().p(px(10.)).flex().child(self.footer))
     }

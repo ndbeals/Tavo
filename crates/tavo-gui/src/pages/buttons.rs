@@ -526,7 +526,6 @@ impl Render for ButtonsPage {
             selected: Some(target.button),
             ..Default::default()
         });
-        let no_pages = device.is_some_and(|d| d.kind != DeviceKind::Mouse);
 
         let layers = ["Base".into(), "G-Shift".into()];
         let layer = Segmented::new("layer", &layers, usize::from(self.gshift)).on_change({
@@ -537,8 +536,8 @@ impl Render for ButtonsPage {
             }
         });
         let test = Button::new("test-buttons", "Test buttons")
-            // Only a mouse's buttons can be tried.
-            .disabled(drawing.is_none())
+            // Only a mouse that answers can be tried.
+            .disabled(drawing.is_none() || !may.live)
             .on_click(cx.listener(|this, _, window, cx| {
                 // What is being typed goes out first, as on picking another button.
                 this.commit(window, cx);
@@ -559,7 +558,6 @@ impl Render for ButtonsPage {
         });
         let header = page_header("Buttons", line, actions, cx);
         let panel = self.panel(stacked, cx);
-        let muted = cx.palette().muted_text;
         div().size_full().flex().flex_col().child(header).child(
             div()
                 .flex_1()
@@ -567,17 +565,7 @@ impl Render for ButtonsPage {
                 .flex()
                 .when(stacked, |body| body.flex_col())
                 .children(drawing)
-                .children(panel)
-                // Task 18 draws the empty state.
-                .when(no_pages, |body| {
-                    body.child(
-                        div()
-                            .p(px(16.))
-                            .text_size(px(13.))
-                            .text_color(muted)
-                            .child("tavo can't configure this device yet"),
-                    )
-                }),
+                .children(panel),
         )
     }
 }
@@ -591,7 +579,7 @@ mod tests {
     use crate::fake::FakeDaemon;
     use crate::model::{ButtonAction, Opening, ProfileId, model_key, parse_combo};
     use crate::pages::testing::{self, click, leave_field, press, sent, type_over};
-    use crate::protocol::{Change, Inbound, MouseSetting, Request};
+    use crate::protocol::{Change, Inbound, MouseSetting, Presence, Request, Update};
 
     fn set_shooter(settings: Vec<MouseSetting>) -> Request {
         Request::Change(Change::SetMouse {
@@ -711,6 +699,32 @@ mod tests {
         let id = FakeDaemon::seeded().devices[0].info.id.clone();
         let on = Request::ButtonTest { id, on: true };
         assert_eq!(sent(&mut requests), [set_shooter(shift), on]);
+    }
+
+    #[gpui_kit::test]
+    fn testing_needs_a_mouse_that_answers(cx: &mut TestAppContext) {
+        let daemon = FakeDaemon::seeded();
+        let (window, mut requests, replies) = testing::open(Opening::default(), cx);
+        let offline = Presence::Offline {
+            last_seen: std::time::SystemTime::UNIX_EPOCH,
+        };
+        for presence in [Presence::Asleep, offline] {
+            let mut devices = daemon.devices.clone();
+            devices[0].presence = presence;
+            replies
+                .send(Inbound::Update(Update::Devices(devices)))
+                .unwrap();
+            cx.run_until_parked();
+            click(window, "test-buttons", cx);
+            assert_eq!(sent(&mut requests), [], "{presence:?}");
+        }
+        replies
+            .send(Inbound::Update(Update::Devices(daemon.devices.clone())))
+            .unwrap();
+        cx.run_until_parked();
+        click(window, "test-buttons", cx);
+        let id = daemon.devices[0].info.id.clone();
+        assert_eq!(sent(&mut requests), [Request::ButtonTest { id, on: true }]);
     }
 
     /// A switch of profile while a value is being typed doesn't move where it goes.

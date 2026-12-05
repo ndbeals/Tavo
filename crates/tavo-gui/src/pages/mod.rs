@@ -16,4 +16,4 @@ pub mod settings_vm;
 pub mod tester;
 pub mod tester_vm;
 #[cfg(test)]
-mod testing;
+pub mod testing;

@@ -50,6 +50,8 @@ struct Written {
 
 /// A screen's setup changes these before the window connects.
 pub struct FakeDaemon {
+    /// How the window hears of the daemon on connecting.
+    pub link: LinkStatus,
     pub devices: Vec<DeviceState>,
     pub ghub: GhubState,
     pub profiles: BTreeMap<ProfileId, Profile>,
@@ -76,6 +78,7 @@ pub struct FakeDaemon {
 impl FakeDaemon {
     pub fn seeded() -> FakeDaemon {
         let mut daemon = FakeDaemon {
+            link: LinkStatus::Connected,
             devices: seed::devices(),
             ghub: GhubState::NotRunning,
             profiles: seed::profiles(),
@@ -103,8 +106,13 @@ impl FakeDaemon {
         daemon
     }
 
-    /// Everything a client learns on connecting.
+    /// Everything a client learns on connecting. A window that never got through learns only why;
+    /// a stopped daemon was there first.
     pub fn snapshot(&self) -> Vec<Inbound> {
+        let stopped = matches!(self.link, LinkStatus::Stopped { .. });
+        if self.link != LinkStatus::Connected && !stopped {
+            return vec![Inbound::Link(self.link.clone())];
+        }
         let mut out = vec![Inbound::Link(LinkStatus::Connected)];
         out.extend(
             [
@@ -117,6 +125,9 @@ impl FakeDaemon {
             ]
             .map(Inbound::Update),
         );
+        if stopped {
+            out.push(Inbound::Link(self.link.clone()));
+        }
         out
     }
 
@@ -193,10 +204,17 @@ impl FakeDaemon {
                 }
             }
             Request::Rescan => {
+                out.push(Inbound::Update(Update::Ghub(self.ghub.clone())));
                 out.push(Inbound::Update(Update::Devices(self.devices.clone())));
                 Ok(Reply::Done)
             }
+            Request::QuitGhub => {
+                self.ghub = GhubState::NotRunning;
+                out.push(Inbound::Update(Update::Ghub(self.ghub.clone())));
+                Ok(Reply::Done)
+            }
             Request::StartDaemon => {
+                self.link = LinkStatus::Connected;
                 out = self.snapshot();
                 Ok(Reply::Done)
             }

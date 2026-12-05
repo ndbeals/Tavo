@@ -111,6 +111,7 @@ pub struct DeviceBlock {
     state: SharedString,
     hint: Option<SharedString>,
     problems: usize,
+    status: Option<(IconName, Tone)>,
     on_click: Option<ClickHandler>,
     trigger: bool,
     open: bool,
@@ -128,10 +129,17 @@ impl DeviceBlock {
             state: state_line.into(),
             hint: None,
             problems: 0,
+            status: None,
             on_click: None,
             trigger: false,
             open: false,
         }
+    }
+
+    /// A 15 icon before the state line, both in the tone's colour ("Blocked by G HUB").
+    pub fn status(mut self, icon: IconName, tone: Tone) -> Self {
+        self.status = Some((icon, tone));
+        self
     }
 
     pub fn hint(mut self, hint: impl Into<SharedString>) -> Self {
@@ -215,6 +223,10 @@ impl RenderOnce for DeviceBlock {
             Some(_) => format!("· {}", self.state).into(),
             None => self.state,
         };
+        let state_color = self.status.map_or(p.muted_text, |(_, tone)| tone.color(&p));
+        let icon = self
+            .status
+            .map(|(icon, tone)| Icon::new(icon).size(px(15.)).color(tone.color(&p)));
         let content = div()
             .w_full()
             .flex()
@@ -249,8 +261,9 @@ impl RenderOnce for DeviceBlock {
                     .gap(px(6.))
                     .text_size(px(13.))
                     .line_height(px(18.))
-                    .text_color(p.muted_text)
+                    .text_color(state_color)
                     .when(dim, |row| row.opacity(0.5))
+                    .children(icon)
                     .children(battery)
                     .child(state),
             )

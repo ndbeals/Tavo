@@ -7,7 +7,7 @@ use crate::widgets::{Button, IconName, TitleBar};
 
 impl Shell {
     pub(super) fn title_bar(&self, cx: &mut Context<Self>) -> TitleBar {
-        let history = self.session.read(cx).state().history;
+        let history = self.history(cx);
         TitleBar::new()
             .actions(
                 Button::icon_only("undo", IconName::Undo2)
