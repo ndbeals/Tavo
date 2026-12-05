@@ -14,7 +14,10 @@ use switcher::{Switcher, switcher_mode};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use crate::model::{ActiveReason, DeviceId, Edit, Opening, Overlay, ProfileId, View};
+use crate::model::{
+    ActiveReason, DeviceId, Edit, Opening, Overlay, ProfileId, View, profile_labels,
+};
+use crate::pages::buttons::ButtonsPage;
 use crate::protocol::{DeviceSwitcher, Request};
 use crate::session::{Connection, Session};
 use crate::theme::ActivePalette as _;
@@ -71,6 +74,7 @@ pub struct Shell {
     /// Only a dev screen opens the battery tooltip without a hover.
     tooltip_open: bool,
     picker: Entity<PickerState>,
+    buttons: Entity<ButtonsPage>,
     /// `None` makes the next sync set the picker again.
     shown: Option<Picker>,
     focus: FocusHandle,
@@ -90,6 +94,7 @@ impl Shell {
         let picker = cx.new(|cx| PickerState::new(Vec::new(), None, window, cx));
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
+        let buttons = cx.new(|cx| ButtonsPage::new(session.clone(), window, cx));
         let subscriptions = [
             cx.observe_in(&session, window, |this, _, window, cx| {
                 this.sync_picker(window, cx);
@@ -114,6 +119,7 @@ impl Shell {
             dropdown_open: opening.overlay == Overlay::DeviceDropdown,
             tooltip_open: opening.overlay == Overlay::BatteryTooltip,
             picker,
+            buttons,
             shown: None,
             focus,
             #[cfg(any(test, feature = "fake"))]
@@ -139,18 +145,9 @@ impl Shell {
         let Some(profiles) = &self.session.read(cx).state().profiles else {
             return;
         };
-        let list = &profiles.list;
-        let rows: Vec<(ProfileId, SharedString)> = list
-            .iter()
-            .map(|profile| {
-                // The select tells its rows apart by their text.
-                let shared = list.iter().filter(|p| p.name == profile.name).count() > 1;
-                let label = match shared {
-                    true => format!("{} ({})", profile.name, profile.id).into(),
-                    false => profile.name.clone().into(),
-                };
-                (profile.id.clone(), label)
-            })
+        let rows: Vec<(ProfileId, SharedString)> = profile_labels(&profiles.list)
+            .into_iter()
+            .map(|(id, label)| (id, label.into()))
             .collect();
         let active = rows.iter().position(|(id, _)| *id == profiles.active.id);
         let wanted = Picker { rows, active };
@@ -232,7 +229,7 @@ impl Shell {
         switcher_mode(setting, state.devices.len())
     }
 
-    /// The page area, until the pages exist: the view's name.
+    /// The page area. Views whose page isn't built yet show only their name.
     fn page(&self, cx: &App) -> impl IntoElement {
         #[cfg(any(test, feature = "fake"))]
         if self.view == View::Widgets {
@@ -240,6 +237,15 @@ impl Shell {
                 .flex_1()
                 .min_w_0()
                 .children(self.gallery.clone())
+                .into_any_element();
+        }
+        if self.view == View::Buttons {
+            return div()
+                .id("page-Buttons")
+                .test_support()
+                .flex_1()
+                .min_w_0()
+                .child(self.buttons.clone())
                 .into_any_element();
         }
         let p = cx.palette();

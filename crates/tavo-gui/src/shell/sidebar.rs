@@ -6,22 +6,14 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::{Shell, Switcher, switcher};
-use crate::model::{ProfileId, View};
+use crate::model::{View, inheritance};
 use crate::protocol::{Presence, Profiles};
 use crate::theme::ActivePalette as _;
 use crate::widgets::{Button, DeviceBlock, DeviceDropdown, IconName, NavItem, Select, Sidebar};
 
 /// The line under the picker.
 fn profile_line(profiles: &Profiles, pinned: bool) -> String {
-    let find = |id: &ProfileId| profiles.list.iter().find(|p| p.id == *id);
-    let line = if profiles.active.id == ProfileId::default_id() {
-        "base profile".to_string()
-    } else {
-        let parent = find(&profiles.active.id).and_then(|p| p.parent.clone());
-        let parent = parent.unwrap_or_else(ProfileId::default_id);
-        let name = find(&parent).map_or_else(|| parent.to_string(), |p| p.name.clone());
-        format!("inherits from {name}")
-    };
+    let line = inheritance(&profiles.list, &profiles.active.id);
     match pinned {
         true => format!("Pinned · {line}"),
         false => line,
@@ -147,6 +139,7 @@ impl Shell {
         });
         let gear = Button::icon_only("settings", IconName::Settings)
             .marked(self.view == View::Settings)
+            .lights_on_hover()
             .tooltip("Settings (Ctrl+,)")
             .on_click(cx.listener(|this, _, _, cx| this.show(View::Settings, cx)));
         Sidebar::new(header, items.into(), gear)

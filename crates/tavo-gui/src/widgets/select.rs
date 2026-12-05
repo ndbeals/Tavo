@@ -6,6 +6,8 @@ use gpui_kit::component::select::{Select as KitSelect, SelectState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use crate::theme::ActivePalette as _;
+
 /// A select (kit `Select`): 28 high, radius 6, 13 text. `dot` draws a 6 status dot before the
 /// value (the profile picker's green one). It fills its container's width.
 ///
@@ -18,6 +20,7 @@ where
 {
     state: Entity<SelectState<D>>,
     dot: Option<Hsla>,
+    placeholder: Option<SharedString>,
     disabled: bool,
 }
 
@@ -30,12 +33,19 @@ where
         Self {
             state: state.clone(),
             dot: None,
+            placeholder: None,
             disabled: false,
         }
     }
 
     pub fn dot(mut self, dot: Option<Hsla>) -> Self {
         self.dot = dot;
+        self
+    }
+
+    /// What shows while nothing is selected.
+    pub fn placeholder(mut self, text: impl Into<SharedString>) -> Self {
+        self.placeholder = Some(text.into());
         self
     }
 
@@ -50,11 +60,14 @@ where
     D: SearchableListDelegate + 'static,
     <D::Item as SearchableListItem>::Value: PartialEq + Clone,
 {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let select = KitSelect::new(&self.state)
+            // Midnight Ink; the kit tints its fields.
+            .bg(cx.palette().background)
             .text_size(px(13.))
             .disabled(self.disabled)
-            .when(self.dot.is_some(), |select| select.pl(px(20.)));
+            .when(self.dot.is_some(), |select| select.pl(px(20.)))
+            .when_some(self.placeholder, |select, text| select.placeholder(text));
         // The kit has no slot before the value, so the dot is drawn over the padding.
         div()
             .relative()

@@ -1,0 +1,128 @@
+//! What every page shares: its header, and whether it may edit and save.
+
+use std::path::Path;
+
+use gpui_kit::*;
+
+use crate::model::ProfileId;
+use crate::protocol::{DeviceState, GhubState, Presence};
+use crate::session::State;
+use crate::theme::ActivePalette as _;
+use crate::widgets::Button;
+
+/// What a page may do with the profile it shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PageState {
+    /// The profile's file takes no edits.
+    pub read_only: bool,
+    /// "Save to mouse" can run now: the mouse is awake and nothing else holds it. A profile
+    /// without a slot can still be saved: the dialog asks for one.
+    pub can_save: bool,
+}
+
+pub fn page_state(state: &State, device: Option<&DeviceState>, profile: &ProfileId) -> PageState {
+    let read_only = state.config.as_ref().is_some_and(|config| {
+        let file = Path::new(&config.config_dir)
+            .join("profiles")
+            .join(format!("{profile}.toml"));
+        let mut files = config.files.iter();
+        files.any(|f| f.edits_refused && Path::new(&f.path) == file)
+    });
+    let awake = device.is_some_and(|d| d.presence == Presence::Connected);
+    PageState {
+        read_only,
+        can_save: !read_only && awake && state.ghub == GhubState::NotRunning,
+    }
+}
+
+/// A page's header, 55 high with its hairline: the title, the profile line under it and the
+/// actions at the right, 8 apart.
+pub fn page_header(
+    title: &'static str,
+    line: Option<String>,
+    actions: Vec<AnyElement>,
+    cx: &App,
+) -> impl IntoElement + use<> {
+    let p = cx.palette();
+    let titles = div()
+        .min_w_0()
+        .child(
+            div()
+                .text_size(px(15.))
+                .line_height(px(20.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(title),
+        )
+        .child(
+            div()
+                .h(px(18.))
+                .truncate()
+                .text_size(px(13.))
+                .line_height(px(18.))
+                .text_color(p.muted_text)
+                .children(line),
+        );
+    div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap(px(8.))
+        .px(px(16.))
+        .py(px(8.))
+        .border_b_1()
+        .border_color(p.border)
+        .child(titles)
+        .child(div().flex().flex_none().gap(px(8.)).children(actions))
+}
+
+/// The header's "Save to mouse".
+// shortcut: does nothing yet; its confirm dialog is Task 20.
+pub fn save_button(state: PageState) -> Button {
+    Button::save_to_mouse("save-to-mouse").disabled(!state.can_save)
+}
+
+#[cfg(test)]
+mod tests {
+    // Not `super::*`: the module's `gpui_kit::*` would shadow `#[test]`.
+    use super::page_state;
+    use crate::fake::FakeDaemon;
+    use crate::model::ProfileId;
+    use crate::protocol::{GhubState, Presence};
+    use crate::session::State;
+
+    #[test]
+    fn asleep_keeps_editing_but_not_saving() {
+        let daemon = FakeDaemon::seeded();
+        let state = State {
+            config: Some(daemon.config.clone()),
+            ..State::default()
+        };
+        let shooter = ProfileId::new("shooter").unwrap();
+        let mut mouse = daemon.devices[0].clone();
+        let at = |state: &State, mouse: &_| page_state(state, Some(mouse), &shooter);
+        let awake = at(&state, &mouse);
+        assert_eq!((awake.read_only, awake.can_save), (false, true));
+        mouse.presence = Presence::Asleep;
+        let asleep = at(&state, &mouse);
+        assert_eq!((asleep.read_only, asleep.can_save), (false, false));
+
+        // G HUB holds the mouse, and a broken file is read-only.
+        mouse.presence = Presence::Connected;
+        let ghub = State {
+            ghub: GhubState::Running,
+            ..state.clone()
+        };
+        assert!(!at(&ghub, &mouse).can_save);
+        let mut broken = state.clone();
+        let config = broken.config.as_mut().unwrap();
+        config.files.push(tavo_ipc::ConfigFileStatus {
+            path: format!(r"{}\profiles\shooter.toml", config.config_dir),
+            diagnostics: Vec::new(),
+            edits_refused: true,
+            unsaved_changes: false,
+        });
+        let broken = at(&broken, &mouse);
+        assert_eq!((broken.read_only, broken.can_save), (true, false));
+    }
+}

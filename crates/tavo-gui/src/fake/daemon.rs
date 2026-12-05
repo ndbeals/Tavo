@@ -68,6 +68,8 @@ pub struct FakeDaemon {
     pub focused: Option<String>,
     /// The profile picked by hand.
     pub manual: Option<ProfileId>,
+    /// Routes by button name (`g8`) that a screen forces: the fake finds only native and software.
+    pub routes: BTreeMap<String, Route>,
 }
 
 impl FakeDaemon {
@@ -91,6 +93,7 @@ impl FakeDaemon {
             autostart: true,
             focused: Some(seed::APP.into()),
             manual: None,
+            routes: BTreeMap::new(),
         };
         // Racing has a slot and no entry here: out of date.
         daemon.save(&ProfileId::default_id(), None);
@@ -253,13 +256,17 @@ impl FakeDaemon {
             ButtonAction::Macro(_) | ButtonAction::Stop(_) => Route::Software,
             _ => Route::Native,
         };
+        let forced = |(button, found): (String, Route)| {
+            let route = self.routes.get(&button).copied().unwrap_or(found);
+            (button, route)
+        };
         let routes = resolved.mice.iter().map(|(mouse, m)| {
             let sets = [("", &m.buttons), ("gshift.", &m.gshift)];
             let buttons = sets.into_iter().flat_map(|(prefix, set)| {
                 set.iter()
                     .map(move |(b, s)| (format!("{prefix}{b}"), route(&s.value)))
             });
-            (mouse.clone(), buttons.collect())
+            (mouse.clone(), buttons.map(forced).collect())
         });
         let running = self.overlay.get(id).map(|e| e.running_apps.clone());
         ProfileDetail {

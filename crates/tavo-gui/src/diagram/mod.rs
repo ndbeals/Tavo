@@ -1,9 +1,6 @@
 //! The mouse diagram: both drawings, a callout per button with its leader line, and the lighting.
 //! Positions are screen 17's frame, scaled to the box given; the callouts' text scales with it.
 
-// The Buttons page (11), Lighting (13) and the tester (17) are to use it.
-#![allow(dead_code)]
-
 mod layout;
 mod paths;
 
@@ -17,6 +14,10 @@ use crate::assets::MONO_FONT;
 use crate::theme::{ActivePalette as _, Palette};
 use layout::{DRAWING, Fit, Shape};
 use paths::{Part, Point as FramePoint, Segment};
+
+/// The smallest the text scales to: 13 text stays 10 px in a small frame, where the callouts
+/// spread into the margins the drawing leaves.
+const MIN_TEXT: f32 = 10. / 13.;
 
 type OnSelect = Rc<dyn Fn(u8, &mut Window, &mut App)>;
 
@@ -204,13 +205,15 @@ impl Diagram {
         cx: &App,
     ) -> AnyElement {
         let p = cx.palette();
-        let k = fit.scale;
-        let place = |x: f32, y: f32| {
+        let k = fit.scale.max(MIN_TEXT);
+        // A box `size` big whose point `size / 2` down sits on the frame point.
+        let place = |x: f32, y: f32, height: f32| {
             let (x, y) = fit.to_box((x, y));
-            div().absolute().left(px(x)).top(px(y))
+            div().absolute().left(px(x)).top(px(y - height * k / 2.))
         };
         let captions = layout::CAPTIONS.map(|(text, x, baseline)| {
-            place(x - 60., baseline - 11.)
+            place(x, baseline - 4., 14.)
+                .ml(px(-60. * k))
                 .w(px(120. * k))
                 .text_center()
                 .text_size(px(11. * k))
@@ -222,12 +225,18 @@ impl Diagram {
         let callouts = self.callouts.iter().filter_map(|callout| {
             let &(x, y) = layout::leader(callout.button)?.first()?;
             let left = x < layout::WIDTH / 2.;
+            // From the box's edge to where the leader starts, so a short frame leaves the
+            // text its side margins.
             let (from, to) = match left {
-                true => (layout::LEFT, layout::LEFT_CALLOUTS_END),
-                false => (layout::RIGHT_CALLOUTS_START, layout::LEFT + layout::WIDTH),
+                true => (0., fit.to_box((layout::LEFT_CALLOUTS_END, y)).0),
+                false => (
+                    fit.to_box((layout::RIGHT_CALLOUTS_START, y)).0,
+                    f32::from(bounds.size.width),
+                ),
             };
-            let row = place(from, y - layout::CALLOUT_HEIGHT / 2.)
-                .w(px((to - from) * k))
+            let row = place(layout::LEFT, y, layout::CALLOUT_HEIGHT)
+                .left(px(from))
+                .w(px(to - from))
                 .flex()
                 .when(left, |row| row.justify_end());
             Some(row.child(self.callout(callout, left, k, on_select.clone(), p)))
@@ -251,7 +260,7 @@ impl Diagram {
     }
 
     /// One callout, a focusable button: label, dot (set here), G-key and tag, mirrored on the
-    /// right. `k` is the frame's scale.
+    /// right. `k` is the text's scale.
     fn callout(
         &self,
         callout: &Callout,
@@ -469,11 +478,13 @@ mod tests {
         cx.update_window(window, |_, window, cx| {
             window.render_frame(cx);
             let g6 = window.find(("callout", 6usize)).bounds();
-            assert_eq!(g6.size.height, px(12.));
+            // Its text stops shrinking at 10 px, so it is more than half of 24 high.
+            assert_eq!(g6.size.height, px(18.5));
             // Its leader starts at frame (164, 400): the callout ends at x 160.
             let origin = window.find("diagram").bounds().origin;
             assert_eq!(g6.right() - origin.x, px(96.));
-            assert_eq!(g6.center().y - origin.y, px(200.));
+            // To the pixel the layout snaps to.
+            assert!((g6.center().y - origin.y - px(200.)).abs() < px(0.5));
             let long = window.find(("callout", 4usize)).bounds();
             assert!(
                 long.left() >= origin.x,

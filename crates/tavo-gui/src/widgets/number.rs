@@ -43,8 +43,10 @@ impl NumberField {
 
 impl RenderOnce for NumberField {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let muted = cx.palette().muted_text;
+        let (muted, fill) = (cx.palette().muted_text, cx.palette().background);
         KitInput::new(&self.state)
+            // Midnight Ink; the kit tints its fields.
+            .bg(fill)
             .font_family(MONO_FONT)
             .text_size(px(12.))
             .disabled(self.disabled)

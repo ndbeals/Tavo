@@ -60,6 +60,40 @@ impl Default for Opening {
     }
 }
 
+/// A profile's name, or its id if it isn't listed.
+pub fn name_of(list: &[ProfileSummary], id: &ProfileId) -> String {
+    let found = list.iter().find(|p| p.id == *id);
+    found.map_or_else(|| id.to_string(), |p| p.name.clone())
+}
+
+/// "inherits from Games", or "base profile" for `default`.
+pub fn inheritance(list: &[ProfileSummary], id: &ProfileId) -> String {
+    if *id == ProfileId::default_id() {
+        return "base profile".into();
+    }
+    let parent = list
+        .iter()
+        .find(|p| p.id == *id)
+        .and_then(|p| p.parent.clone());
+    let parent = parent.unwrap_or_else(ProfileId::default_id);
+    format!("inherits from {}", name_of(list, &parent))
+}
+
+/// Every profile with what a select calls it, in the list's order. A select tells its rows apart
+/// by their text, so a shared name gets its id.
+pub fn profile_labels(list: &[ProfileSummary]) -> Vec<(ProfileId, String)> {
+    list.iter()
+        .map(|profile| {
+            let shared = list.iter().filter(|p| p.name == profile.name).count() > 1;
+            let label = match shared {
+                true => format!("{} ({})", profile.name, profile.id),
+                false => profile.name.clone(),
+            };
+            (profile.id.clone(), label)
+        })
+        .collect()
+}
+
 /// How long ago `then` was, for the battery tooltip and the slot line. A time after `now` (the
 /// clock was set back) is "just now".
 pub fn ago(then: SystemTime, now: SystemTime) -> String {
