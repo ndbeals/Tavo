@@ -509,6 +509,34 @@ fn number_field_is_28_high(cx: &mut TestAppContext) {
     assert_eq!(wh(window, "p-number", cx).1, px(28.));
 }
 
+/// The unit and the padding are outside the kit's text element.
+#[gpui_kit::test]
+fn a_number_field_types_wherever_it_is_clicked(cx: &mut TestAppContext) {
+    let (window, _) = open_page(cx);
+    // Left padding, top padding, the value, the unit, right padding.
+    for (x, y) in [(3., 14.), (60., 2.), (40., 14.), (145., 14.), (157., 14.)] {
+        let typed = cx
+            .update_window(window, |_, window, cx| {
+                window.blur(cx);
+                window.render_frame(cx);
+                window.click_at("p-number", point(px(x), px(y)), cx);
+                window.render_frame(cx);
+                window.input("7", cx);
+                window.render_frame(cx);
+                let value = window.within("p-number").elements();
+                value.iter().find_map(|e| e.value().map(str::to_owned))
+            })
+            .unwrap();
+        assert_eq!(typed.as_deref(), Some("7"), "clicked at {x},{y}");
+        cx.update_window(window, |_, window, cx| {
+            window.press("ctrl-a", cx);
+            window.press("backspace", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+    }
+}
+
 #[gpui_kit::test]
 fn list_row_selected_has_left_edge(cx: &mut TestAppContext) {
     let (window, _) = open_page(cx);

@@ -962,7 +962,7 @@ mod tests {
     use std::sync::Arc;
 
     use gpui_kit::test::TestWindowExt as _;
-    use gpui_kit::{AnyWindowHandle, AppContext as _, ElementId, TestAppContext, point, px, size};
+    use gpui_kit::{AnyWindowHandle, AppContext as _, ElementId, TestAppContext, px, size};
     use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
     // Not `super::*`: the module's `gpui_kit::*` would shadow `#[test]`.
@@ -1051,12 +1051,7 @@ mod tests {
         }
 
         fn type_into(&self, id: &'static str, text: &str, cx: &mut TestAppContext) {
-            // On the value, left of the unit.
-            cx.update_window(self.window, |_, window, cx| {
-                window.click_at(id, point(px(12.), px(14.)), cx)
-            })
-            .unwrap();
-            cx.run_until_parked();
+            self.click(id, cx);
             type_over(self.window, text, cx);
         }
 
