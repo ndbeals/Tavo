@@ -97,7 +97,7 @@ fn main() -> ExitCode {
     }
     let icon = match TrayIconBuilder::new()
         .with_tooltip(ui::tooltip(&instance))
-        .with_icon(ui::placeholder_icon())
+        .with_icon(ui::app_icon())
         .with_menu(Box::new(menu))
         .with_menu_on_left_click(false)
         .build()

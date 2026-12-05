@@ -71,6 +71,11 @@ pub fn acquire_tray(paths: &Paths) -> Result<InstanceLock, LockError> {
     acquire_at(&paths.tray_lock_file, &paths.tray_pid_file)
 }
 
+/// Takes the window's lock ([`Paths::gui_lock_file`]), the same way [`acquire`] takes the daemon's.
+pub fn acquire_gui(paths: &Paths) -> Result<InstanceLock, LockError> {
+    acquire_at(&paths.gui_lock_file, &paths.gui_pid_file)
+}
+
 fn acquire_at(lock_file: &Path, pid_file: &Path) -> Result<InstanceLock, LockError> {
     let file = open_lock(lock_file)?;
     let deadline = Instant::now() + ACQUIRE_RETRY;
@@ -173,6 +178,18 @@ mod tests {
         drop(tray);
         assert_eq!(probe_tray(&paths).unwrap(), LockState::Free);
         assert!(matches!(probe(&paths).unwrap(), LockState::Held { .. }));
+    }
+
+    #[test]
+    fn gui_lock_is_separate_from_daemon_and_tray_locks() {
+        let (_t, paths) = temp_dir("lock-gui");
+        let _daemon = acquire(&paths).unwrap();
+        let _tray = acquire_tray(&paths).unwrap();
+        let _gui = acquire_gui(&paths).unwrap();
+        assert!(matches!(
+            acquire_gui(&paths),
+            Err(LockError::AlreadyRunning { pid: Some(_) })
+        ));
     }
 
     #[test]

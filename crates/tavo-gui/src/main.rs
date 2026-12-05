@@ -8,6 +8,7 @@ mod fake;
 #[cfg(test)]
 mod guards;
 mod model;
+mod process;
 // The shell reads part of it; the pages and the IPC connection (Task 24) read and build the rest.
 #[allow(dead_code)]
 mod protocol;
@@ -20,8 +21,10 @@ use std::process::ExitCode;
 
 use gpui_kit::component::TitleBar;
 use gpui_kit::*;
+use tavo_ipc::Instance;
 
 use args::GuiArgs;
+use process::Claim;
 
 fn main() -> ExitCode {
     let args = GuiArgs::parse();
@@ -37,6 +40,29 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     }
+    let instance = match args.instance.as_deref() {
+        Some(name) => Instance::new(name),
+        None => Instance::from_env(),
+    };
+    let instance = match instance {
+        Ok(instance) => instance,
+        Err(e) => {
+            eprintln!("tavo-gui: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    let elevated = tavo_ipc::is_elevated();
+    // A dev screen (fake builds only) never hands off to an open window. An elevated window must
+    // not be the one a normal launch raises.
+    let listener = if args.screen.is_some() || elevated {
+        None
+    } else {
+        match process::claim(&instance) {
+            Claim::First(listener) => Some(listener),
+            Claim::SentShow => return ExitCode::SUCCESS,
+            Claim::GaveUp => return ExitCode::FAILURE,
+        }
+    };
     application().with_assets(assets::AppAssets).run(move |cx| {
         gpui_kit::init(cx);
         assets::load_fonts(cx);
@@ -48,10 +74,6 @@ fn main() -> ExitCode {
         if let Some(dir) = std::env::var_os("TAVO_FAKE_THEMES_DIR") {
             theme::watch(dir.into(), cx);
         }
-        #[cfg(feature = "fake")]
-        let (connection, opening) = fake::connect(args.screen.as_deref(), cx);
-        #[cfg(not(feature = "fake"))]
-        let (connection, opening) = (session::Connection::none(), model::Opening::default());
         let (width, height) = (1280., 760.);
         // A dev screen may need a taller window.
         #[cfg(feature = "fake")]
@@ -71,12 +93,15 @@ fn main() -> ExitCode {
             window_min_size: Some(size(px(960.), px(640.))),
             ..TitleBar::window_options()
         };
-        let session = cx.new(|cx| session::Session::new(connection, cx));
-        let (window, _) = open_window(options, cx, |window, cx| {
-            cx.new(|cx| shell::Shell::open(opening, session, window, cx))
-        })
-        .expect("failed to open the window");
+        #[cfg(feature = "fake")]
+        let connect = |cx: &mut App| fake::connect(args.screen.as_deref(), cx);
+        #[cfg(not(feature = "fake"))]
+        let connect = |_: &mut App| (session::Connection::none(), model::Opening::default());
+        let window = shell::open_root(options, elevated, connect, cx);
         quit_on_close(window, cx);
+        if let Some(listener) = listener {
+            process::raise_on_show(listener, window, cx);
+        }
     });
     ExitCode::SUCCESS
 }

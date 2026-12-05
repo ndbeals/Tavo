@@ -2,7 +2,11 @@
 
 use crate::{Instance, endpoint_name};
 use interprocess::local_socket::tokio::Listener;
-use interprocess::local_socket::{GenericNamespaced, ListenerOptions, Name, ToNsName};
+use interprocess::local_socket::traits::Stream as _;
+use interprocess::local_socket::{
+    GenericNamespaced, Listener as GuiListener, ListenerOptions, Name, Stream as GuiStream,
+    ToNsName,
+};
 use std::io;
 
 /// Pipe DACL: full access for the current user's SID and SYSTEM, nothing else; `P` blocks
@@ -28,13 +32,35 @@ pub(crate) fn socket_name(instance: &Instance) -> io::Result<Name<'static>> {
 /// (interprocess always sets `FILE_FLAG_FIRST_PIPE_INSTANCE`), so binding fails if the name is
 /// already taken, by a second daemon or a squatter.
 pub fn bind(instance: &Instance) -> io::Result<Listener> {
-    let options = ListenerOptions::new().name(socket_name(instance)?);
+    options(socket_name(instance)?)?.create_tokio()
+}
+
+/// The window's pipe: the endpoint's name plus `-gui`.
+fn gui_socket_name(instance: &Instance) -> io::Result<Name<'static>> {
+    format!("{}-gui", endpoint_name(instance)?).to_ns_name::<GenericNamespaced>()
+}
+
+/// Binds the window's pipe, with the same access as [`bind`]'s. Blocking, so the window needs no
+/// async runtime for it.
+pub fn bind_gui(instance: &Instance) -> io::Result<GuiListener> {
+    options(gui_socket_name(instance)?)?.create_sync()
+}
+
+/// Connects to the open window's pipe. Blocking: a busy pipe waits without end, so the caller
+/// bounds the wait.
+pub fn connect_gui(instance: &Instance) -> io::Result<GuiStream> {
+    GuiStream::connect(gui_socket_name(instance)?)
+}
+
+/// Listener options for `name`, reachable only by the current user and SYSTEM.
+fn options(name: Name<'static>) -> io::Result<ListenerOptions<'static>> {
+    let options = ListenerOptions::new().name(name);
     #[cfg(windows)]
     let options = {
         use interprocess::os::windows::local_socket::ListenerOptionsExt;
         options.security_descriptor(security_descriptor(&pipe_sddl()?)?)
     };
-    options.create_tokio()
+    Ok(options)
 }
 
 #[cfg(windows)]
@@ -102,6 +128,22 @@ mod tests {
             crate::connect(&instance).await,
             Err(crate::ConnectError::AccessDenied)
         ));
+    }
+
+    #[test]
+    fn gui_pipe_is_its_own_endpoint() {
+        let instance = unique_instance();
+        // No tokio runtime here: the window has none.
+        let _gui = bind_gui(&instance).unwrap();
+        assert!(bind_gui(&instance).is_err());
+        assert!(connect_gui(&instance).is_ok());
+        // The daemon's name is still free.
+        assert!(
+            ListenerOptions::new()
+                .name(socket_name(&instance).unwrap())
+                .create_sync()
+                .is_ok()
+        );
     }
 
     #[tokio::test]

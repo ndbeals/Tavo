@@ -3,6 +3,7 @@
 
 mod rail;
 mod sidebar;
+mod states;
 mod switcher;
 #[cfg(test)]
 mod tests;
@@ -15,7 +16,7 @@ use gpui_kit::*;
 
 use crate::model::{ActiveReason, DeviceId, Edit, Opening, Overlay, ProfileId, View};
 use crate::protocol::{DeviceSwitcher, Request};
-use crate::session::Session;
+use crate::session::{Connection, Session};
 use crate::theme::ActivePalette as _;
 use crate::widgets::{IndexPath, SelectEvent, SelectState};
 
@@ -31,6 +32,27 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-shift-z", Redo, Some(CONTEXT)),
         KeyBinding::new("ctrl-,", OpenSettings, Some(CONTEXT)),
     ]);
+}
+
+/// Opens the window. An elevated one only says so: `connect` is never called for it.
+pub fn open_root(
+    options: WindowOptions,
+    elevated: bool,
+    connect: impl FnOnce(&mut App) -> (Connection, Opening),
+    cx: &mut App,
+) -> AnyWindowHandle {
+    let opened = if elevated {
+        gpui_kit::open_window(options, cx, |_, cx| cx.new(|_| states::Elevated))
+            .map(|(window, _)| window)
+    } else {
+        let (connection, opening) = connect(cx);
+        let session = cx.new(|cx| Session::new(connection, cx));
+        gpui_kit::open_window(options, cx, |window, cx| {
+            cx.new(|cx| Shell::open(opening, session, window, cx))
+        })
+        .map(|(window, _)| window)
+    };
+    opened.expect("failed to open the window")
 }
 
 type PickerState = SelectState<Vec<SharedString>>;
