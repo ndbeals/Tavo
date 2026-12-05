@@ -35,6 +35,9 @@ pub struct DialogSpec {
     pub body: DialogBody,
     pub left: Vec<Button>,
     pub confirm: Option<(SharedString, ButtonKind)>,
+    /// Enter confirms only while the confirm button itself has focus, for what shouldn't happen on a
+    /// stray key: destroying something, writing flash.
+    pub enter_needs_focus: bool,
     pub width: Pixels,
 }
 
@@ -65,7 +68,8 @@ impl Reply {
 /// and `dialog-confirm`). A body taller than the window scrolls.
 ///
 /// Resolves `true` on the confirm button or Enter, once; `false` on Cancel, Escape, a click outside,
-/// or the dialog being closed any other way. With no `confirm`, Enter does nothing.
+/// or the dialog being closed any other way. With no `confirm`, Enter does nothing; with
+/// `enter_needs_focus`, only the focused confirm button takes it.
 pub fn open_dialog(window: &mut Window, cx: &mut App, spec: DialogSpec) -> Task<bool> {
     show(window, cx, spec, (px(8.), px(16.)))
 }
@@ -82,7 +86,7 @@ fn show(
     window.open_dialog(cx, move |dialog, window, cx| {
         let card = card(&spec, &reply, body_space, window, cx);
         let (on_ok, on_cancel) = (reply.clone(), reply.clone());
-        let confirms = spec.confirm.is_some();
+        let enter_confirms = spec.confirm.is_some() && !spec.enter_needs_focus;
         dialog
             .width(spec.width)
             .centered()
@@ -94,7 +98,7 @@ fn show(
             .border_0()
             .rounded(px(8.))
             // `true` makes the kit close the dialog, so only the send that counted may say it.
-            .on_ok(move |_, _, _| confirms && on_ok.send(true))
+            .on_ok(move |_, _, _| enter_confirms && on_ok.send(true))
             .on_cancel(move |_, _, _| on_cancel.send(false))
             .footer(card)
     });
@@ -174,12 +178,13 @@ pub struct ConfirmSpec {
     pub body: SharedString,
     pub items: Vec<SharedString>,
     pub confirm_label: SharedString,
-    /// A solid `red` confirm button instead of the primary one.
+    /// A solid `red` confirm button instead of the primary one, and Enter only on that button.
     pub destructive: bool,
 }
 
 /// A 460 [`open_dialog`] that asks yes or no, the body in 13 `muted_text` right under the title.
-/// Resolves `true` once when confirmed (button or Enter), `false` otherwise.
+/// Resolves `true` once when confirmed (button or Enter, see [`ConfirmSpec::destructive`]), `false`
+/// otherwise.
 pub fn confirm(window: &mut Window, cx: &mut App, spec: ConfirmSpec) -> Task<bool> {
     let ConfirmSpec {
         title,
@@ -230,6 +235,7 @@ pub fn confirm(window: &mut Window, cx: &mut App, spec: ConfirmSpec) -> Task<boo
         body,
         left: Vec::new(),
         confirm: Some((confirm_label, kind)),
+        enter_needs_focus: destructive,
         width: px(460.),
     };
     show(window, cx, spec, (px(2.), below))
