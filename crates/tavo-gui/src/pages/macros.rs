@@ -434,6 +434,7 @@ impl MacrosPage {
             items: items.into_iter().map(Into::into).collect(),
             confirm_label: "Delete".into(),
             destructive: true,
+            enter_needs_focus: false,
         };
         let answer = confirm(window, cx, spec);
         cx.spawn_in(window, async move |this, cx| {
@@ -469,6 +470,7 @@ impl MacrosPage {
             items: lost.into_iter().map(Into::into).collect(),
             confirm_label: "Move".into(),
             destructive: false,
+            enter_needs_focus: false,
         };
         let answer = confirm(window, cx, spec);
         cx.spawn_in(window, async move |this, cx| {

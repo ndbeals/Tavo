@@ -1,7 +1,8 @@
 //! What every page shares: its header, and whether it may edit and save.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::model::ProfileId;
@@ -20,14 +21,18 @@ pub struct PageState {
     pub can_save: bool,
 }
 
-pub fn page_state(state: &State, device: Option<&DeviceState>, profile: &ProfileId) -> PageState {
-    let read_only = state.config.as_ref().is_some_and(|config| {
-        let file = Path::new(&config.config_dir)
-            .join("profiles")
-            .join(format!("{profile}.toml"));
+/// Whether the daemon says the config file at `path`, under the config folder, takes no edits.
+pub fn refuses_edits(state: &State, path: &[&str]) -> bool {
+    state.config.as_ref().is_some_and(|config| {
+        let mut file = PathBuf::from(&config.config_dir);
+        file.extend(path);
         let mut files = config.files.iter();
         files.any(|f| f.edits_refused && Path::new(&f.path) == file)
-    });
+    })
+}
+
+pub fn page_state(state: &State, device: Option<&DeviceState>, profile: &ProfileId) -> PageState {
+    let read_only = refuses_edits(state, &["profiles", &format!("{profile}.toml")]);
     let awake = device.is_some_and(|d| d.presence == Presence::Connected);
     PageState {
         read_only,
@@ -36,7 +41,7 @@ pub fn page_state(state: &State, device: Option<&DeviceState>, profile: &Profile
 }
 
 /// A page's header, 55 high with its hairline: the title, the profile line under it and the
-/// actions at the right, 8 apart.
+/// actions at the right, 8 apart. With no line the title stands in the middle.
 pub fn page_header<L: IntoElement>(
     title: &'static str,
     line: Option<L>,
@@ -53,17 +58,20 @@ pub fn page_header<L: IntoElement>(
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(title),
         )
-        .child(
-            div()
-                .h(px(18.))
-                .truncate()
-                .text_size(px(13.))
-                .line_height(px(18.))
-                .text_color(p.muted_text)
-                .children(line),
-        );
+        .when_some(line, |titles, line| {
+            titles.child(
+                div()
+                    .h(px(18.))
+                    .truncate()
+                    .text_size(px(13.))
+                    .line_height(px(18.))
+                    .text_color(p.muted_text)
+                    .child(line),
+            )
+        });
     div()
         .flex_none()
+        .min_h(px(55.))
         .flex()
         .items_center()
         .justify_between()

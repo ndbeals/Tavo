@@ -475,6 +475,7 @@ fn ask_as(window: AnyWindowHandle, destructive: bool, cx: &mut TestAppContext) -
                 items: vec!["Shooter".into()],
                 confirm_label: "Delete".into(),
                 destructive,
+                enter_needs_focus: false,
             },
         );
         cx.spawn(async move |_| answer(task.await.to_string()))

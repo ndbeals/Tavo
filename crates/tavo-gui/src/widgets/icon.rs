@@ -91,6 +91,12 @@ pub fn set_material_icons(on: bool, cx: &mut App) {
     cx.refresh_windows();
 }
 
+/// Where an icon is drawn from now, for tests outside the widgets.
+#[cfg(test)]
+pub fn icon_path(lucide: &'static str, cx: &App) -> SharedString {
+    gpui_kit::component::resolve_icon_path(lucide.into(), cx)
+}
+
 /// An icon: 14–16 (default 16), in the surrounding text colour unless `color` is set.
 #[derive(IntoElement)]
 pub struct Icon {

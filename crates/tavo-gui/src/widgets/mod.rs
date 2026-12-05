@@ -88,6 +88,8 @@ pub use gpui_kit::component::input::{InputEvent, InputState};
 pub use gpui_kit::component::select::{SelectEvent, SelectState};
 pub use gpui_kit::component::slider::{SliderEvent, SliderState, SliderValue};
 pub use gpui_kit::component::tree::{TreeEntry, TreeEvent, TreeItem, TreeState};
+#[cfg(test)]
+pub use icon::icon_path;
 pub use icon::{Icon, set_material_icons};
 pub use input::TextInput;
 pub use list::ListRow;

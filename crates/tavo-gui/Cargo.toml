@@ -20,6 +20,7 @@ fake = []
 tavo-core.workspace = true
 tavo-ipc.workspace = true
 interprocess.workspace = true
+jiff.workspace = true
 tokio = { workspace = true, features = ["sync"] }
 gpui-kit.workspace = true
 rust-embed.workspace = true

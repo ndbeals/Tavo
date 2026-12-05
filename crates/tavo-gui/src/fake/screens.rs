@@ -1,6 +1,10 @@
 //! The dev screens (`--screen <id>`): each sets the fake daemon up to match one approved design.
 //! The task that builds a screen adds its entry.
 
+use std::time::SystemTime;
+
+use jiff::tz::TimeZone;
+
 use super::{FakeDaemon, seed};
 use crate::model::{HistoryStatus, Opening, Overlay, ProfileId, Route, View};
 use crate::protocol::{DeviceKind, DeviceSwitcher};
@@ -56,6 +60,26 @@ const SCREENS: &[Screen] = &[
         setup: |daemon| Opening {
             view: View::Profiles,
             ..one_mouse(daemon)
+        },
+    },
+    Screen {
+        id: "18-settings",
+        // 18b's height, which shows every section.
+        size: (1280., 1500.),
+        setup: |daemon| {
+            // The times 18b draws, in local time.
+            for (backup, (hour, minute)) in
+                daemon
+                    .backups
+                    .iter_mut()
+                    .zip([(14, 30), (14, 20), (13, 50)])
+            {
+                backup.taken = local(hour, minute);
+            }
+            Opening {
+                view: View::Settings,
+                ..rail(daemon)
+            }
         },
     },
     Screen {
@@ -127,6 +151,14 @@ const SCREENS: &[Screen] = &[
 
 pub fn find(id: &str) -> Option<&'static Screen> {
     SCREENS.iter().find(|screen| screen.id == id)
+}
+
+/// A time on the designs' day.
+fn local(hour: i8, minute: i8) -> SystemTime {
+    let at = jiff::civil::date(2026, 12, 4).at(hour, minute, 0, 0);
+    let at = TimeZone::system().to_timestamp(at);
+    let at = at.expect("a time that exists");
+    at.try_into().expect("a time Windows can hold")
 }
 
 /// Three devices, so the rail. Undo and redo are lit, as the design draws them.

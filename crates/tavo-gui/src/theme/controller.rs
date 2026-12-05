@@ -54,7 +54,6 @@ pub fn init(cx: &mut App) {
 }
 
 /// The theme names: the built-in first, then the folder's by name.
-#[allow(dead_code)] // Settings, Task 16
 pub fn themes(cx: &App) -> Vec<String> {
     let mut names: Vec<String> = cx
         .global::<Controller>()
@@ -68,9 +67,22 @@ pub fn themes(cx: &App) -> Vec<String> {
 }
 
 /// Makes `name` the theme; a name that isn't there shows the built-in until it is.
-#[allow(dead_code)] // Settings, Task 16
 pub fn select(name: &str, cx: &mut App) {
     cx.global_mut::<Controller>().selected = name.into();
+    apply(cx);
+}
+
+/// Adds the themes in `json` as if the watched folder held them.
+#[cfg(test)]
+pub fn add_for_test(json: &str, cx: &mut App) {
+    let themes = files::parse(json).expect("a theme file");
+    let themes = themes.into_iter().map(|t| FileTheme {
+        name: t.name,
+        mode: t.mode,
+        colors: t.colors,
+        path: PathBuf::new(),
+    });
+    cx.global_mut::<Controller>().files.extend(themes);
     apply(cx);
 }
 

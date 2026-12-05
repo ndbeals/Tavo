@@ -61,7 +61,6 @@ pub struct FakeDaemon {
     pub(super) undo: Vec<(String, Snapshot)>,
     pub(super) redo: Vec<(String, Snapshot)>,
     written: BTreeMap<ProfileId, Written>,
-    #[allow(dead_code)] // until the backups list, Task 16
     pub backups: Vec<Backup>,
     pub autostart: bool,
     /// The app in front.
@@ -162,6 +161,19 @@ impl FakeDaemon {
                 }));
                 Ok(Reply::Done)
             }
+            Request::Backups => Ok(Reply::Backups(self.backups.clone())),
+            Request::RestoreBackup(name) => self.restore(&name).map(|()| {
+                self.push_config(&mut out);
+                Reply::Done
+            }),
+            Request::ResetBatteryHistory(id) => {
+                if self.devices.iter().any(|d| d.info.id == id) {
+                    Ok(Reply::Done)
+                } else {
+                    Err(refused("no such device".into()))
+                }
+            }
+            Request::Diagnostics => Ok(Reply::Report(seed::REPORT.into())),
             Request::Rescan => {
                 out.push(Inbound::Update(Update::Devices(self.devices.clone())));
                 Ok(Reply::Done)
@@ -188,6 +200,19 @@ impl FakeDaemon {
         } else {
             Err(refused(format!("no profile {id}")))
         }
+    }
+
+    /// The fake keeps no backup contents: every backup holds the seed.
+    fn restore(&mut self, name: &str) -> Result<(), RequestError> {
+        if !self.backups.iter().any(|b| b.name == name) {
+            return Err(refused(format!("there's no backup called {name}")));
+        }
+        self.commit(|d| {
+            d.profiles = seed::profiles();
+            d.overlay = seed::overlay();
+            d.settings = seed::settings();
+            Ok("Restored a backup".into())
+        })
     }
 
     fn push_config(&self, out: &mut Vec<Inbound>) {
@@ -502,6 +527,60 @@ mod tests {
             settings: vec![MouseSetting::ReportRate(Some(125))],
         });
         assert_eq!(dpi(&daemon.handle(rate)), None);
+    }
+
+    #[test]
+    fn backups_are_listed_and_restored_as_one_step() {
+        let mut daemon = FakeDaemon::seeded();
+        let out = daemon.handle(Request::Backups);
+        let list = Ok(Reply::Backups(daemon.backups.clone()));
+        assert_eq!(
+            out,
+            [Inbound::Reply {
+                id: 0,
+                result: list
+            }]
+        );
+
+        let unknown = daemon.handle(Request::RestoreBackup("nope".into()));
+        assert!(matches!(
+            unknown[..],
+            [Inbound::Reply { result: Err(_), .. }]
+        ));
+
+        // A restore puts the backed-up files back, and Undo takes it back.
+        daemon.handle(Request::Edit(Edit::Pin {
+            profile: Some(id("racing")),
+        }));
+        let out = daemon.handle(Request::RestoreBackup("backup-2".into()));
+        assert_eq!(profiles(&out).settings.app.pinned, None);
+        assert_eq!(out.last(), Some(&done()));
+        let out = daemon.handle(Request::Undo);
+        assert_eq!(profiles(&out).settings.app.pinned, Some(id("racing")));
+    }
+
+    #[test]
+    fn battery_history_and_diagnostics_are_answered() {
+        let mut daemon = FakeDaemon::seeded();
+        let mouse = daemon.devices[0].info.id.clone();
+        let out = daemon.handle(Request::ResetBatteryHistory(mouse));
+        assert_eq!(out, [done()]);
+
+        let out = daemon.handle(Request::Diagnostics);
+        let [
+            Inbound::Reply {
+                result: Ok(Reply::Report(report)),
+                ..
+            },
+        ] = &out[..]
+        else {
+            panic!("{out:?}");
+        };
+        // Made up, and no path in it.
+        assert!(
+            report.contains("tavo") && !report.contains('\\'),
+            "{report}"
+        );
     }
 
     #[test]
