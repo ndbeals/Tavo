@@ -1186,7 +1186,7 @@
         {
           "type": "string",
           "const": "keep_stage",
-          "description": "Stay on the same stage number, with the new profile's DPI for it."
+          "description": "Stay at the same place in the stages, lowest number first, with the new profile's DPI there."
         }
       ],
       "description": "What a profile switch does to the DPI."
