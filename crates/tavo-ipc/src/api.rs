@@ -1,11 +1,12 @@
 //! The JSON-RPC API trait; jsonrpsee generates the server and client halves.
 
 use crate::types::{
-    ConfigStatus, DaemonInfo, DevicesReply, Event, OnboardReply, ProfilesReply, Topic,
+    ConfigStatus, DaemonInfo, DevicesReply, Event, OnboardReply, ProfileReply, ProfilesReply,
+    SaveReply, Topic,
 };
 use jsonrpsee::core::{RpcResult, SubscriptionResult};
 use jsonrpsee::proc_macros::rpc;
-use tavo_core::config::{ActiveProfile, Edit, ProfileId, Resolved};
+use tavo_core::config::{ActiveProfile, Edit, ProfileId};
 use tavo_core::{Battery, DeviceId, Lighting, Mode};
 
 /// The daemon's JSON-RPC API.
@@ -69,8 +70,8 @@ pub trait TavoApi {
         sector: Option<u16>,
     ) -> RpcResult<OnboardReply>;
 
-    /// Turns button reporting on or off. Enabling switches to host mode and starts button events;
-    /// disabling stops them and restores onboard mode.
+    /// Kept for older clients: button reporting is always on while the daemon has the mouse, so
+    /// this accepts either value and changes nothing.
     #[method(name = "device.spy", with_extensions)]
     async fn device_spy(&self, id: DeviceId, enabled: bool) -> RpcResult<()>;
 
@@ -86,9 +87,15 @@ pub trait TavoApi {
     #[method(name = "profiles.list")]
     async fn profiles_list(&self) -> RpcResult<ProfilesReply>;
 
-    /// A profile's settings merged over its parents, each with the profile it came from.
+    /// A profile's settings merged over its parents, each with the profile it came from, how each
+    /// button runs, and its on-board slot and state.
     #[method(name = "profile.get")]
-    async fn profile_get(&self, id: ProfileId) -> RpcResult<Resolved>;
+    async fn profile_get(&self, id: ProfileId) -> RpcResult<ProfileReply>;
+
+    /// Saves `default` (slot 1) or a profile with an on-board slot to the mouse's on-board
+    /// memory. Writes flash; replies with the sectors written, their backups and the warnings.
+    #[method(name = "profile.save")]
+    async fn profile_save(&self, id: ProfileId) -> RpcResult<SaveReply>;
 
     /// Makes a profile active until focus moves to an app linked to another profile.
     #[method(name = "profile.use")]

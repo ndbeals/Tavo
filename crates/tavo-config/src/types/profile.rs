@@ -3,12 +3,12 @@
 use std::collections::BTreeMap;
 
 use tavo_core::Lighting;
-use tavo_core::config::{Dpi, MouseSettings, is_valid_id};
-use serde_json::Value as Json;
+use tavo_core::config::{ButtonAction, Dpi, MouseSettings, is_valid_id};
 
+use crate::types::read_buttons;
 use crate::{
-    Field, FileType, ID_RULE, KeyKind, Node, NodeKind, Presence, ReadCx, Seg, Shape, StrKind,
-    TableShape, Value, parse_str, read_choice, read_list, read_map, read_table,
+    Field, FileType, ID_RULE, KeyKind, Node, Presence, ReadCx, Seg, Shape, StrKind, TableShape,
+    Value, parse_str, read_choice, read_map, read_table,
 };
 
 const DPI_DOC: &str = "The mouse's DPI settings: its stages and the stage it starts on.";
@@ -16,8 +16,11 @@ const REPORT_RATE_DOC: &str = "How often the mouse reports its position, in repo
                                Left out, it isn't set.";
 const LIGHTING_DOC: &str = "Each light zone's lighting, by zone name such as `primary` or \
                             `logo`. A zone left out isn't set.";
-const BUTTONS_DOC: &str = "Each button's setting, by button name. The value can be any TOML \
-                           value. These are stored, but not applied yet.";
+const BUTTONS_DOC: &str = "What each button does, by button name from `g1` to `g16`: `\"off\"` \
+                           or a table with one key, such as `{ key = \"ctrl+c\" }`. A button left \
+                           out isn't set.";
+const GSHIFT_DOC: &str = "What each button does while a G-Shift button is held, in the same form \
+                          as `buttons`. A button left out acts as in `buttons`.";
 const STAGES_DOC: &str = "Each DPI stage, by its number from 1, and the DPI it has.";
 const DEFAULT_STAGE_DOC: &str = "The number of the stage the mouse starts on.";
 const SHIFT_DOC: &str = "The DPI to use while the shift button is held.";
@@ -135,10 +138,13 @@ impl FileType for MouseSettings {
                     Field {
                         name: "buttons",
                         doc: BUTTONS_DOC.to_owned(),
-                        shape: Shape::Map {
-                            keys: KeyKind::Id,
-                            value: Box::new(Shape::Named("ButtonValue", button_value_shape)),
-                        },
+                        shape: buttons_shape(),
+                        presence: Presence::Default(Value::Table(Vec::new())),
+                    },
+                    Field {
+                        name: "gshift",
+                        doc: GSHIFT_DOC.to_owned(),
+                        shape: buttons_shape(),
                         presence: Presence::Default(Value::Table(Vec::new())),
                     },
                 ],
@@ -157,12 +163,8 @@ impl FileType for MouseSettings {
             .map(|(zone, light)| (zone.clone(), light.to_value()))
             .collect();
         entries.push(("lighting".to_owned(), Value::Table(lighting)));
-        let buttons: Vec<_> = self
-            .buttons
-            .iter()
-            .map(|(name, json)| (name.clone(), json_to_value(json)))
-            .collect();
-        entries.push(("buttons".to_owned(), Value::Table(buttons)));
+        entries.push(("buttons".to_owned(), buttons_value(&self.buttons)));
+        entries.push(("gshift".to_owned(), buttons_value(&self.gshift)));
         Value::Table(entries)
     }
 
@@ -173,37 +175,31 @@ impl FileType for MouseSettings {
             let lighting = table.optional("lighting", cx, |node, cx| {
                 read_id_map(node, cx, Lighting::from_node)
             });
-            let buttons = table.optional("buttons", cx, |node, cx| {
-                read_id_map(node, cx, json_from_node)
-            });
+            let buttons = table.optional("buttons", cx, read_buttons);
+            let gshift = table.optional("gshift", cx, read_buttons);
             Some(MouseSettings {
                 dpi: dpi?.unwrap_or_default(),
                 report_rate: report_rate?,
                 lighting: lighting?.unwrap_or_default(),
                 buttons: buttons?.unwrap_or_default(),
+                gshift: gshift?.unwrap_or_default(),
             })
         })
     }
 }
 
-/// A button's value: any TOML value, with the shapes a nested table or list can have.
-fn button_value_shape() -> Shape {
-    let nested = || Shape::Named("ButtonValue", button_value_shape);
-    Shape::OneOf(vec![
-        Shape::Bool,
-        Shape::Int(i64::MIN..=i64::MAX),
-        Shape::Float(f64::MIN..=f64::MAX),
-        Shape::Str(StrKind::Any),
-        Shape::List {
-            item: Box::new(nested()),
-            id_key: None,
-            kind_key: None,
-        },
-        Shape::Map {
-            keys: KeyKind::Any,
-            value: Box::new(nested()),
-        },
-    ])
+fn buttons_shape() -> Shape {
+    Shape::Map {
+        keys: KeyKind::Button,
+        value: Box::new(ButtonAction::shape()),
+    }
+}
+
+fn buttons_value(buttons: &BTreeMap<String, ButtonAction>) -> Value {
+    let entries = buttons
+        .iter()
+        .map(|(name, action)| (name.clone(), action.to_value()));
+    Value::Table(entries.collect())
 }
 
 impl FileType for Lighting {
@@ -307,60 +303,4 @@ pub(crate) fn read_id_map<T>(
         Some((id?, value?))
     })?;
     Some(entries.into_iter().collect())
-}
-
-/// A button's value, read as the TOML it is. A date or time has no JSON form, so it's an error.
-fn json_from_node(node: &Node, cx: &mut ReadCx) -> Option<Json> {
-    match &node.kind {
-        NodeKind::Bool(value) => Some(Json::Bool(*value)),
-        NodeKind::Int(value) => Some(Json::from(*value)),
-        NodeKind::Float(value) => match serde_json::Number::from_f64(*value) {
-            Some(number) => Some(Json::Number(number)),
-            None => {
-                cx.error(&node.span, "must be an ordinary number, not `inf` or `nan`");
-                None
-            }
-        },
-        NodeKind::Str(text) => Some(Json::String(text.clone())),
-        NodeKind::Datetime => {
-            cx.error(&node.span, "dates and times aren't supported here");
-            None
-        }
-        NodeKind::List(_) => read_list(node, cx, json_from_node).map(Json::Array),
-        NodeKind::Table(entries) => {
-            let pairs: Vec<_> = entries
-                .iter()
-                .map(|(key, value)| {
-                    let json =
-                        cx.within(Seg::Key(key.name.clone()), |cx| json_from_node(value, cx));
-                    json.map(|json| (key.name.clone(), json))
-                })
-                .collect();
-            pairs
-                .into_iter()
-                .collect::<Option<serde_json::Map<_, _>>>()
-                .map(Json::Object)
-        }
-    }
-}
-
-/// A button's value in its file form.
-fn json_to_value(json: &Json) -> Value {
-    match json {
-        // shortcut: null isn't TOML and never comes from a file. Written as an empty string, so
-        // the read-back check in patch refuses to save it.
-        Json::Null => Value::Str(String::new()),
-        Json::Bool(value) => Value::Bool(*value),
-        Json::Number(number) => match number.as_i64() {
-            Some(value) => Value::Int(value),
-            None => Value::Float(number.as_f64().unwrap_or(f64::NAN)),
-        },
-        Json::String(text) => Value::Str(text.clone()),
-        Json::Array(items) => Value::List(items.iter().map(json_to_value).collect()),
-        Json::Object(map) => Value::Table(
-            map.iter()
-                .map(|(key, value)| (key.clone(), json_to_value(value)))
-                .collect(),
-        ),
-    }
 }

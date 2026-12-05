@@ -12,6 +12,13 @@ apps = [
   # the file
   'cs2.exe', # file name only
 ]
+onboard = 3 # on-board in slot 3
+macros = {
+  spray = { kind = "while_held", steps = [{ tap = "a" }, { wait = 50 }] }, # hold to spray
+  gg    = { kind = "once", steps = [{ tap = "enter" }, { text = "gg wp" }, { tap = "enter" }] },
+  run   = { kind = "toggle", steps = [{ down = "w" }, { wait = 2000 }, { up = "w" }] },
+  combo = { kind = "sequence", press = [{ tap = "q" }], hold = [{ tap = "e" }, { wait = 100 }], release = [{ tap = "r" }] },
+}
 
 # My main mouse
 [mice.g502-lightspeed] # the wireless one
@@ -22,7 +29,19 @@ lighting = {
   primary = { effect = "fixed", rgb = "#ff4000" }, # orange
   logo = { effect = "off" }, # dark
 }
-# buttons = later
+buttons = {
+  g1 = { mouse = "left" },             # left | right | middle | back | forward
+  g4 = { key = "ctrl+c" },
+  g6 = { dpi = "shift" },              # shift | next | previous | cycle | default
+  g7 = { media = "play_pause" },
+  g8 = { profile = "cycle" },          # cycle | previous | "<profile id>"
+  g9 = { macro = "spray" },
+  g10 = { tilt = "left" },             # left | right
+  g5 = { stop = "run" },               # stops macro "run"
+  g11 = { gshift = true },
+  g3 = "off",                          # does nothing
+}
+gshift = { g4 = { key = "ctrl+v" } }   # buttons left out act as normal
 
 # The spare
 [mice.g903]

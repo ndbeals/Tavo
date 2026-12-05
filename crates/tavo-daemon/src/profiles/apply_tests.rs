@@ -1,7 +1,9 @@
 use std::collections::BTreeMap;
 
 use tavo_core::config::{ProfileId, ResolvedMouse, Sourced};
-use tavo_core::{Capabilities, DpiCaps, Lighting, LightingEffect, LightingZone, ZoneLocation};
+use tavo_core::{
+    Capabilities, DpiCaps, Lighting, LightingEffect, LightingZone, Mode, ZoneLocation,
+};
 
 use super::*;
 
@@ -33,23 +35,60 @@ fn caps() -> Capabilities {
     }
 }
 
-/// Stage 2 = 800 as the default stage, primary fixed red.
-fn resolved() -> ResolvedMouse {
-    ResolvedMouse {
-        stages: BTreeMap::from([(2, src(800))]),
-        default_stage: Some(src(2)),
-        lighting: BTreeMap::from([("primary".to_owned(), src(RED))]),
-        ..ResolvedMouse::default()
+/// Host mode: 800 DPI, 500 Hz, the identity remap table, primary fixed red.
+fn host() -> Target {
+    Target {
+        onboard_slot: None,
+        dpi: Some(800),
+        report_rate: Some(500),
+        remap: Some(vec![1, 2, 3, 4, 5]),
+        lighting: vec![(0, RED)],
     }
 }
 
+fn onboard(slot: u8) -> Target {
+    Target {
+        onboard_slot: Some(slot),
+        ..host()
+    }
+}
+
+fn host_writes() -> Vec<Write> {
+    vec![
+        Write::Mode(Mode::Host),
+        Write::Remap(vec![1, 2, 3, 4, 5]),
+        Write::Spy(true),
+        Write::ReportRate(500),
+        Write::Dpi(800),
+        Write::Lighting {
+            zone: 0,
+            lighting: RED,
+        },
+    ]
+}
+
+fn recorded(writes: Vec<Write>) -> Applied {
+    let mut applied = Applied::default();
+    writes.into_iter().for_each(|w| applied.record(w));
+    applied
+}
+
 #[test]
-fn writes_dpi_and_set_zones() {
-    let writes = plan_writes(Some(&resolved()), &caps(), None, &Applied::default());
+fn host_target_order() {
     assert_eq!(
-        writes,
+        plan_writes(&host(), false, &Applied::default()),
+        host_writes()
+    );
+}
+
+#[test]
+fn onboard_target_order() {
+    assert_eq!(
+        plan_writes(&onboard(3), false, &Applied::default()),
         [
-            Write::Dpi(800),
+            Write::Spy(false),
+            Write::Mode(Mode::Onboard),
+            Write::Slot(3),
             Write::Lighting {
                 zone: 0,
                 lighting: RED
@@ -58,42 +97,40 @@ fn writes_dpi_and_set_zones() {
     );
 }
 
+/// Back from slot 3: slot 1 first, then everything host mode needs, as on connect. The slot's own
+/// DPI and report rate took over meanwhile, so they go again.
+#[test]
+fn leaving_onboard_writes_slot_1() {
+    let mut applied = recorded(host_writes());
+    for w in plan_writes(&onboard(3), false, &applied) {
+        applied.record(w);
+    }
+    let mut want = vec![Write::Slot(1)];
+    want.extend(host_writes());
+    want.pop(); // lighting: unchanged
+    assert_eq!(plan_writes(&host(), true, &applied), want);
+}
+
 #[test]
 fn nothing_when_unchanged() {
-    let applied = Applied {
-        dpi: Some(800),
-        lighting: BTreeMap::from([(0, RED)]),
-    };
-    assert_eq!(
-        plan_writes(Some(&resolved()), &caps(), Some(1600), &applied),
-        []
-    );
+    let mut applied = recorded(host_writes());
+    assert_eq!(plan_writes(&host(), false, &applied), []);
+    for w in plan_writes(&onboard(3), false, &applied) {
+        applied.record(w);
+    }
+    assert_eq!(plan_writes(&onboard(3), false, &applied), []);
 }
 
 #[test]
-fn onboard_dpi_when_unset() {
-    let applied = Applied::default();
-    assert_eq!(
-        plan_writes(None, &caps(), Some(1600), &applied),
-        [Write::Dpi(1600)]
-    );
-    let no_stages = ResolvedMouse::default();
-    assert_eq!(
-        plan_writes(Some(&no_stages), &caps(), Some(1600), &applied),
-        [Write::Dpi(1600)]
-    );
-}
-
-#[test]
-fn unknown_zone_skipped() {
+fn zones_skip_unknown() {
     let r = ResolvedMouse {
-        lighting: BTreeMap::from([("zone-7".to_owned(), src(RED))]),
+        lighting: BTreeMap::from([
+            ("primary".to_owned(), src(RED)),
+            ("zone-7".to_owned(), src(RED)),
+        ]),
         ..ResolvedMouse::default()
     };
-    assert_eq!(
-        plan_writes(Some(&r), &caps(), None, &Applied::default()),
-        []
-    );
+    assert_eq!(zones(&r, &caps()), [(0, RED)]);
 }
 
 #[test]
@@ -109,6 +146,7 @@ fn record_keeps_what_was_written() {
         Applied {
             dpi: Some(800),
             lighting: BTreeMap::from([(1, Lighting::Off)]),
+            ..Applied::default()
         }
     );
 }

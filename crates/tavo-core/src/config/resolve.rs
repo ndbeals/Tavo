@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::{Profile, ProfileId};
+use super::{ButtonAction, MacroDef, MouseButton, Profile, ProfileId};
 use crate::Lighting;
 
 /// A value and the profile it came from.
@@ -23,7 +23,9 @@ pub struct ResolvedMouse {
     pub shift: Option<Sourced<u16>>,
     pub report_rate: Option<Sourced<u16>>,
     pub lighting: BTreeMap<String, Sourced<Lighting>>,
-    pub buttons: BTreeMap<String, Sourced<serde_json::Value>>,
+    pub buttons: BTreeMap<String, Sourced<ButtonAction>>,
+    /// Only what G-Shift sets: overlay it on `buttons`.
+    pub gshift: BTreeMap<String, Sourced<ButtonAction>>,
 }
 
 impl ResolvedMouse {
@@ -72,14 +74,63 @@ pub enum ProfileProblem {
         mouse: String,
         dpi: u16,
     },
+    /// `button` runs or stops a macro no profile in the chain defines.
+    MissingMacro {
+        profile: ProfileId,
+        mouse: String,
+        button: String,
+        gshift: bool,
+        name: String,
+    },
+    /// `button` in the G-Shift set is itself G-Shift.
+    GShiftInGShift {
+        profile: ProfileId,
+        mouse: String,
+        button: String,
+    },
+    /// None of G1 to G5 is left click: `profile` bound G1 (or the last left click) away. Its button
+    /// set resolves as its parent's.
+    NoLeftClick {
+        profile: ProfileId,
+        mouse: String,
+        gshift: bool,
+    },
+    /// `profile` takes onboard slot `slot` after a profile before it (by id), which wins.
+    DuplicateSlot {
+        profile: ProfileId,
+        slot: u8,
+    },
+    /// `default` has an `onboard` slot; it is the host-mode profile and has none.
+    OnboardOnDefault,
+    /// Macro `name` is a toggle, but no button stops it.
+    ToggleWithoutStop {
+        profile: ProfileId,
+        name: String,
+    },
+    /// `button` can't be bound natively and isn't a software action, so it does nothing onboard.
+    NotOnboard {
+        profile: ProfileId,
+        mouse: String,
+        button: String,
+        why: String,
+    },
+    /// `button` runs a macro in the mouse's firmware, which the daemon doesn't take over.
+    FirmwareMacroButton {
+        mouse: String,
+        button: String,
+    },
 }
 
 impl ProfileProblem {
-    /// A setting a connected mouse can't do: the files may be shared across mice, so not an error.
+    /// A setting a connected mouse can't do, or a button that does less than asked: the files may be
+    /// shared across mice, so not an error.
     pub fn is_warning(&self) -> bool {
         matches!(
             self,
-            ProfileProblem::UnsupportedZone { .. } | ProfileProblem::UnsupportedDpi { .. }
+            ProfileProblem::UnsupportedZone { .. }
+                | ProfileProblem::UnsupportedDpi { .. }
+                | ProfileProblem::NotOnboard { .. }
+                | ProfileProblem::FirmwareMacroButton { .. }
         )
     }
 }
@@ -91,6 +142,10 @@ pub struct Resolved {
     /// The profile first, `default` last.
     pub chain: Vec<ProfileId>,
     pub mice: BTreeMap<String, ResolvedMouse>,
+    pub macros: BTreeMap<String, Sourced<MacroDef>>,
+    /// The profile's own slot, never inherited; none for `default` and for a profile that loses
+    /// its slot to another (see [`onboard_slot`]).
+    pub onboard: Option<u8>,
     pub problems: Vec<ProfileProblem>,
 }
 
@@ -138,17 +193,24 @@ fn src<T>(value: T, from: &ProfileId) -> Sourced<T> {
     }
 }
 
-/// Merges `chain` (nearest first) per leaf into `mice`; with `lighting_only` only lighting.
+/// Merges `chain` (nearest first) per leaf into `mice` and `macros`; with `lighting_only` only
+/// lighting.
 fn merge(
     profiles: &BTreeMap<ProfileId, Profile>,
     chain: &[ProfileId],
     lighting_only: bool,
     mice: &mut BTreeMap<String, ResolvedMouse>,
+    macros: &mut BTreeMap<String, Sourced<MacroDef>>,
 ) {
     for pid in chain.iter().rev() {
         let Some(profile) = profiles.get(pid) else {
             continue;
         };
+        if !lighting_only {
+            for (name, m) in &profile.macros {
+                macros.insert(name.clone(), src(m.clone(), pid));
+            }
+        }
         for (key, s) in &profile.mice {
             let m = mice.entry(key.clone()).or_default();
             for (zone, l) in &s.lighting {
@@ -170,6 +232,124 @@ fn merge(
             for (b, v) in &s.buttons {
                 m.buttons.insert(b.clone(), src(v.clone(), pid));
             }
+            for (b, v) in &s.gshift {
+                m.gshift.insert(b.clone(), src(v.clone(), pid));
+            }
+        }
+    }
+}
+
+/// Whether one of G1 to G5 is native left click, or G1 is unset (the mouse's own left click). A
+/// button `gshift` binds to something else isn't native: it leaves the remap table.
+pub fn has_native_left(
+    buttons: &BTreeMap<String, Sourced<ButtonAction>>,
+    gshift: &BTreeMap<String, Sourced<ButtonAction>>,
+) -> bool {
+    let left = ButtonAction::Mouse(MouseButton::Left);
+    ["g1", "g2", "g3", "g4", "g5"].iter().any(|b| {
+        let normal = buttons.get(*b).map(|s| &s.value);
+        let normal = normal.or((*b == "g1").then_some(&left));
+        normal == Some(&left) && gshift.get(*b).is_none_or(|s| s.value == left)
+    })
+}
+
+/// Where the normal set, or the normal set under G-Shift, loses its left click.
+fn left_click_lost(m: &ResolvedMouse) -> Option<(bool, ProfileId)> {
+    let mut held = m.buttons.clone();
+    held.extend(m.gshift.clone());
+    let none = BTreeMap::new();
+    // A failing set has g1 bound, in the set or in `over`: an unset g1 passes.
+    let lost = |gshift, set: &BTreeMap<String, Sourced<ButtonAction>>, over| {
+        let g1 = set.get("g1").or(m.gshift.get("g1"));
+        (!has_native_left(set, over)).then(|| {
+            (
+                gshift,
+                g1.map_or_else(ProfileId::default_id, |s| s.from.clone()),
+            )
+        })
+    };
+    lost(false, &m.buttons, &m.gshift).or_else(|| lost(true, &held, &none))
+}
+
+/// `id`'s on-board slot as it's used: none for `default` (the host-mode profile, slot 1 by
+/// itself), nor for a profile that loses its slot to one before it by id ([`slot_problems`]).
+pub fn onboard_slot(profiles: &BTreeMap<ProfileId, Profile>, id: &ProfileId) -> Option<u8> {
+    let default = ProfileId::default_id();
+    let slot = profiles.get(id)?.onboard.filter(|_| *id != default)?;
+    let (first, _) = (profiles.iter()).find(|(i, p)| **i != default && p.onboard == Some(slot))?;
+    (first == id).then_some(slot)
+}
+
+/// `OnboardOnDefault` and `DuplicateSlot` (the second profile by id loses) over all profiles.
+pub fn slot_problems(profiles: &BTreeMap<ProfileId, Profile>) -> Vec<ProfileProblem> {
+    let default = ProfileId::default_id();
+    let mut out = Vec::new();
+    if profiles.get(&default).is_some_and(|p| p.onboard.is_some()) {
+        out.push(ProfileProblem::OnboardOnDefault);
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    for (id, p) in profiles.iter().filter(|(id, _)| **id != default) {
+        if let Some(slot) = p.onboard.filter(|s| !seen.insert(*s)) {
+            out.push(ProfileProblem::DuplicateSlot {
+                profile: id.clone(),
+                slot,
+            });
+        }
+    }
+    out
+}
+
+/// Reports the left-click rule and broken button references of `m`; a mouse that loses its left
+/// click gets the buttons of the nearest suffix of `chain` that keeps it, or none.
+fn button_problems(
+    profiles: &BTreeMap<ProfileId, Profile>,
+    chain: &[ProfileId],
+    key: &str,
+    m: &mut ResolvedMouse,
+    macros: &BTreeMap<String, Sourced<MacroDef>>,
+    problems: &mut Vec<ProfileProblem>,
+) {
+    for (gshift, set) in [(false, &m.buttons), (true, &m.gshift)] {
+        for (button, s) in set {
+            let (mouse, button, profile) = (key.to_owned(), button.clone(), s.from.clone());
+            match &s.value {
+                ButtonAction::Macro(name) | ButtonAction::Stop(name)
+                    if !macros.contains_key(name) =>
+                {
+                    problems.push(ProfileProblem::MissingMacro {
+                        profile,
+                        mouse,
+                        button,
+                        gshift,
+                        name: name.clone(),
+                    });
+                }
+                ButtonAction::GShift if gshift => {
+                    problems.push(ProfileProblem::GShiftInGShift {
+                        profile,
+                        mouse,
+                        button,
+                    });
+                }
+                _ => {}
+            }
+        }
+    }
+    let Some((gshift, profile)) = left_click_lost(m) else {
+        return;
+    };
+    problems.push(ProfileProblem::NoLeftClick {
+        profile,
+        mouse: key.to_owned(),
+        gshift,
+    });
+    for i in 1..=chain.len() {
+        let (mut mice, mut unused) = (BTreeMap::new(), BTreeMap::new());
+        merge(profiles, &chain[i..], false, &mut mice, &mut unused);
+        let parent = mice.remove(key).unwrap_or_default();
+        if left_click_lost(&parent).is_none() {
+            (m.buttons, m.gshift) = (parent.buttons, parent.gshift);
+            return;
         }
     }
 }
@@ -189,15 +369,21 @@ pub fn resolve(
     if !profiles.contains_key(&default) {
         problems.push(ProfileProblem::MissingDefault);
     }
-    let mut mice = BTreeMap::new();
-    merge(profiles, &chain, false, &mut mice);
+    let (mut mice, mut macros) = (BTreeMap::new(), BTreeMap::new());
+    merge(profiles, &chain, false, &mut mice, &mut macros);
     if let Some(lock) = lighting_lock.filter(|l| profiles.contains_key(*l)) {
-        merge(profiles, &self::chain(profiles, lock).0, true, &mut mice);
+        let lock_chain = self::chain(profiles, lock).0;
+        merge(profiles, &lock_chain, true, &mut mice, &mut macros);
+    }
+    for (key, m) in &mut mice {
+        button_problems(profiles, &chain, key, m, &macros, &mut problems);
     }
     Resolved {
         profile: active.clone(),
         chain,
         mice,
+        macros,
+        onboard: onboard_slot(profiles, active),
         problems,
     }
 }

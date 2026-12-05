@@ -18,7 +18,7 @@ A headless **daemon** owns the mouse; the **CLI** (and later a GUI and tray) tal
 | `tavo-hidpp` | lib | HID++ 2.0 protocol, transport, safety gates, flash writer; `examples/probe` | core |
 | `tavo-config` | lib | config files: read, check, patch TOML 1.1 (settings, profiles) | core |
 | `tavo-ipc` | lib | daemon<->client contract (JSON-RPC over a per-user named pipe, schema in `schema/`) | core |
-| `tavo-daemon` | bin `tavod` | device manager, G HUB guard, RPC server | core, hidpp, config, ipc |
+| `tavo-daemon` | bin `tavod` | device manager, G HUB guard, profile engine, button engine, RPC server | core, hidpp, config, ipc |
 | `tavo-cli` | bin `tavo` | CLI client | core, ipc |
 | `tavo-tray` | bin `tavo-tray` | tray icon: open the window, quit the daemon; started by the daemon | ipc |
 
@@ -51,10 +51,11 @@ The default instance opens the real mouse. `run:daemon` starts it, and so can CL
 `devices` or `daemon start`. Agents ask first, or set `TAVO_INSTANCE=dev` for daemon and CLI.
 
 - G HUB's `lghub_agent.exe` must not be running: the daemon refuses to open the mouse while it is.
+- The daemon keeps the mouse in host mode and may run as admin through the `tavo` scheduled task.
 - The default-instance daemon also starts the tray (`tavo-tray.exe` next to it, or `TAVO_TRAY_PATH`); the
   tray closes when the daemon stops, and `daemon stop` waits up to 3 s for it. Other instances get a tray only
   with `--tray`: `TAVO_INSTANCE=dev mise run run:daemon -- --tray`.
-- `tavo daemon stop` (and any daemon shutdown) puts the mouse back in onboard mode.
+- `tavo daemon stop` (and any daemon shutdown) still puts the mouse back in onboard mode.
 - Never run `#[ignore]` hardware tests, the probe, or the default-instance daemon without the user's OK.
 - Hardware tests run one at a time (`mouse-hardware` group in `.config/nextest.toml`), only with
   G HUB closed: `mise exec -- cargo nextest run -p tavo-hidpp --run-ignored only`.

@@ -5,6 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
+use crate::autostart::{TASK_NAME, autostart_task_exists};
 use crate::lock::{self, LockState};
 use crate::protocol_compatible;
 use crate::{
@@ -41,11 +42,13 @@ pub const TRAY_EXE_ENV: &str = "TAVO_TRAY_PATH";
 pub const GUI_EXE_ENV: &str = "TAVO_GUI_PATH";
 
 /// Finds a sibling program: `env_var`'s path when set and not empty, else `name` next to the
-/// current executable. `None` when that file doesn't exist.
+/// current executable. `None` when that file doesn't exist. An elevated process ignores
+/// `env_var`: it is user-writable, and whatever it names would run as admin.
 pub fn find_exe(env_var: &str, name: &str) -> Option<PathBuf> {
     let exe = std::env::current_exe().ok();
     find_exe_from(
         std::env::var_os(env_var),
+        crate::is_elevated(),
         exe.as_deref().and_then(Path::parent),
         name,
     )
@@ -53,10 +56,11 @@ pub fn find_exe(env_var: &str, name: &str) -> Option<PathBuf> {
 
 fn find_exe_from(
     env_value: Option<OsString>,
+    elevated: bool,
     exe_dir: Option<&Path>,
     name: &str,
 ) -> Option<PathBuf> {
-    let path = match env_value.filter(|v| !v.is_empty()) {
+    let path = match env_value.filter(|v| !elevated && !v.is_empty()) {
         Some(v) => PathBuf::from(v),
         None => exe_dir?.join(name),
     };
@@ -153,7 +157,26 @@ pub async fn connect_or_start(
         Err(ConnectError::NotRunning) => {}
         Err(e) => return Err(StartError::Connect(e)),
     }
-    let mut child = Some(spawn_daemon(instance, opts).map_err(StartError::Spawn)?);
+    // With the autostart task registered the daemon must start through it (elevated); there is
+    // no child to watch then.
+    let mut child = if *instance == Instance::default_instance() && autostart_task_exists() {
+        use std::os::windows::process::CommandExt;
+        let status = std::process::Command::new("schtasks")
+            .args(["/run", "/tn", TASK_NAME])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
+            .status()
+            .map_err(StartError::Spawn)?;
+        if !status.success() {
+            return Err(StartError::Spawn(io::Error::other(format!(
+                "schtasks /run exited with {status}"
+            ))));
+        }
+        None
+    } else {
+        Some(spawn_daemon(instance, opts).map_err(StartError::Spawn)?)
+    };
     let log_dir = || {
         Paths::for_instance(instance)
             .map(|p| p.log_dir)
@@ -394,7 +417,7 @@ mod tests {
     fn find_exe_env_wins_when_it_exists() {
         let dir = exe_dir(&["a.exe", "b.exe"]);
         let a = dir.path().join("a.exe");
-        let found = find_exe_from(Some(a.clone().into()), Some(dir.path()), "b.exe");
+        let found = find_exe_from(Some(a.clone().into()), false, Some(dir.path()), "b.exe");
         assert_eq!(found, Some(a));
     }
 
@@ -403,7 +426,7 @@ mod tests {
         let dir = exe_dir(&["b.exe"]);
         let missing = dir.path().join("a.exe");
         assert_eq!(
-            find_exe_from(Some(missing.into()), Some(dir.path()), "b.exe"),
+            find_exe_from(Some(missing.into()), false, Some(dir.path()), "b.exe"),
             None
         );
     }
@@ -412,7 +435,7 @@ mod tests {
     fn find_exe_sibling() {
         let dir = exe_dir(&["b.exe"]);
         assert_eq!(
-            find_exe_from(None, Some(dir.path()), "b.exe"),
+            find_exe_from(None, false, Some(dir.path()), "b.exe"),
             Some(dir.path().join("b.exe"))
         );
     }
@@ -420,15 +443,25 @@ mod tests {
     #[test]
     fn find_exe_nothing() {
         let dir = exe_dir(&[]);
-        assert_eq!(find_exe_from(None, Some(dir.path()), "b.exe"), None);
-        assert_eq!(find_exe_from(None, None, "b.exe"), None);
+        assert_eq!(find_exe_from(None, false, Some(dir.path()), "b.exe"), None);
+        assert_eq!(find_exe_from(None, false, None, "b.exe"), None);
     }
 
     #[test]
     fn find_exe_empty_env_is_ignored() {
         let dir = exe_dir(&["b.exe"]);
         assert_eq!(
-            find_exe_from(Some("".into()), Some(dir.path()), "b.exe"),
+            find_exe_from(Some("".into()), false, Some(dir.path()), "b.exe"),
+            Some(dir.path().join("b.exe"))
+        );
+    }
+
+    #[test]
+    fn find_exe_elevated_ignores_env() {
+        let dir = exe_dir(&["a.exe", "b.exe"]);
+        let a = dir.path().join("a.exe");
+        assert_eq!(
+            find_exe_from(Some(a.into()), true, Some(dir.path()), "b.exe"),
             Some(dir.path().join("b.exe"))
         );
     }

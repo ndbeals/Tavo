@@ -143,17 +143,41 @@ The mouse doesn't run them. G HUB does:
 | Function | Params | Reply | Meaning |
 |---|---|---|---|
 | 0 | | `0B` | Button count: 11 (G1–G11) |
-| 3 | | `01 02 03 04 05` | Current remap table |
-| 4 | `01 02 03 04 05` | | Set remap table (G HUB writes the same values) |
+| 3 | | `01 02 03 04 05 06 07 08 09 0A 0B` | Current remap table, one entry per button (the mouse's own state, H1). A shorter write zeroes the rest |
+| 4 | `01 02 03 04 05` | | Set remap table, RAM only. Entry n = what G(n) does natively: `01`–`05` mouse buttons 1–5, `00` = software only (spy events still arrive). Capture 002 showed G HUB writing 5 bytes |
 | 1 | | | Start spy. G HUB sends it right after setOnboardMode(host). **Read fn 3 first**: without it the mouse sent no button events to tavod (2026-12-03 end-to-end run); with fn 3 then fn 1 every press arrived |
 | 2 | | | Stop spy. G HUB sends it before setOnboardMode(onboard) |
 
 - Spy events: `[mask u16 BE]`, bit n = G(n+1), `00 00` = all released. Our tool saw G1, G4–G9 press/release in host mode
-- Left click still clicked normally while spying, so the `01–05` table probably keeps G1–G5 as native buttons and G6+ go to software only
+- Left click still clicks normally while spying: a table entry keeps its button native, and spy events arrive either way (H1)
 - Not tested: whether spy works in onboard mode
 - G HUB then types the macro itself through its virtual keyboard driver (`LGHUBDEVICE\VID_046D&PID_C232`, "Logitech G HUB Virtual Keyboard" in Device Manager)
 
-That's why repeat/toggle macros only work while G HUB runs.
+That's why repeat/toggle macros only work while G HUB runs. `tavod` now runs them itself in host mode (button engine over the same spy events).
+
+- setCurrentProfile / getCurrentProfile (0x8100 fn 3 / fn 4), probe check 2026-12-05:
+  - In onboard mode, getCurrentProfile returned `00 01` (slot 1) and setCurrentProfile `[00 01]` succeeded.
+  - In host mode, getCurrentProfile returned `00 00` (no slot) and setCurrentProfile `[00 01]` failed with HID++ error 0x02 (invalid argument).
+  - So the slot can only be selected in onboard mode. The daemon goes to onboard mode first and then selects the slot, both when switching to an on-board profile and at shutdown. The spec's order (slot, then mode) was wrong.
+
+### Hardware checks (project 3)
+
+Results:
+- H1 (remap table, RAM), 2026-12-04, probe `remap` command (temporary, removed after):
+  - getProfilesDescr: `01 03 01 05 01 0B 10 00 FF 0A 04`: byte 5 = 11 buttons, byte 6 = 16 sectors, sector size 255.
+  - The table before the run was `01`…`0B` (11 entries, not `01`…`05`), so shutdown now writes `01`…`0B`.
+  - G4 = `00` (`01 02 03 00 05`): Back no longer went back in the browser, and the spy still reported G4. **`00` makes a button software-only.**
+  - `02 01 03 04 05`: left button opened the context menu. **Swaps are native.**
+  - An 11-entry write was accepted and read back. Writing `01`…`0B` restored the original. A 5-byte write zeroes entries 6–16.
+  - So G1–G5 can leave the table: the spec's G1–G5 fallback isn't needed.
+- H2 (admin daemon + normal CLI, SendInput into an admin window): pending (run with the user)
+- H3 (tilt as G10/G11), 2026-12-04, probe `spy`: **confirmed.** Tilting the wheel left and right in host mode arrives as spy events G10 and G11 (one press and release per tilt, about 100–500 ms long).
+- H4 (first real `tavo profile save default`), 2026-12-05: **confirmed.** Test profile: G9 = once macro `text "hi"`, G6 = G-Shift, G-Shift+G4 = `ctrl+v`. The save wrote sectors 6 (macro) and 1 (slot 1); the directory was unchanged because slots 2–5 were already disabled. Backups went to `%LOCALAPPDATA%\tavo\data\backups`. Re-reading the mouse afterwards gave status "saved". With the daemon stopped (onboard mode), G9 typed "hi" and G6+G4 pasted, while left, right and tilt worked as before.
+  - Proven: the G-Shift area is at offset 96, `text` compiles through the US layout, and a run-macro binding at offset 0 works.
+  - Still unproven: macro offsets above 0 (two macros sharing a sector).
+- H5 (receiver device-connection report `10 01 41 PP FF ..`, link down = bit 6 of FF), 2026-12-04/05: **confirmed.** Switching the mouse off logs `link changed up=false` within about 1 s, and switching it on logs `up=true` (5 power cycles over two runs). After reconnect the daemon re-takes host mode and spy events keep arriving.
+  - Bug found and fixed (`250b9cf`): the first slot-1 read right after reconnect can time out (seen once, 3 s after link-up), and it wasn't retried, so G6–G11 went dead. Now unknown buttons keep their factory remap entry and the read is retried every 5 s.
+  - Unexplained, seen once: in the admin (scheduled-task) run, tilt worked right after the reconnect but not about 10–40 s later. Not reproduced in 3 power cycles of a non-admin debug run, where spy events kept arriving the whole time. If it happens again, keep `tavod.log` and note the time.
 
 Note: `setSensorDpi` (0x2201 function 3) **does** work in onboard mode (our tool: 800 → 1600). It's temporary and writes no flash.
 
@@ -163,3 +187,4 @@ Note: `setSensorDpi` (0x2201 function 3) **does** work in onboard mode (our tool
 |---|---|---|
 | 0x0A MOUSE_BUTTON_SPY | `00 MM` = button bitmask, `00 00` = released | G HUB gets every button press in host mode. `01` = left button, `40` = probably the DPI-up button |
 | 0x07 COLOR_LED_EFFECTS | `01 0f 9e`, `00 1f 3b`, alternating every ~8 s | Unknown |
+| Short report, sub-id 0x41 (from the receiver, HID++ 1.0) | `PP FF ..`: PP protocol, FF bit 6 = link down | Device connection. Unverified on hardware (H5). tavod releases held keys on link down and sends host setup again on link up |

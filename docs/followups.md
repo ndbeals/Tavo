@@ -9,17 +9,7 @@ projects 3 and 4 **(user, option A)**, so two parts are switched off until those
 
 ### When project 3 lands (daemon runs as admin)
 
-1. **Turn on elevation for the tray start.** `crates/tavo-daemon/src/main.rs` passes `false` to
-   `tray::start_tray` (see the `shortcut:` comment there). Pass `is_elevated()` instead.
-2. **Check first, by hand:** run `explorer.exe <path to tavo-tray.exe>` from an elevated process while no shell is
-   running yet, and make sure it doesn't start a second Explorer shell. The daemon retries this 12 times at sign-in. If
-   it can start a shell, wait for the shell to be up first (a `Shell_TrayWnd` window, or `explorer.exe` running in the
-   session) before each try. (Final review, Important finding.)
-3. **Ignore `TAVO_TRAY_PATH` in an elevated daemon.** On the direct-start path (non-default instance with `--tray`),
-   an admin daemon would run whatever that user-writable variable names, as admin. (Final review recommendation.)
-4. **The tray reaching an admin daemon's pipe** depends on project 3's check that a normal process can connect (the
-   pipe's integrity label). Test it with the tray, not only the CLI.
-5. Project 3's plan doesn't mention any of this: the project 3 worktrees work from their own copy of it.
+Project 3's plan doesn't mention any of this: the project 3 worktrees work from their own copy of it.
 
 **Merging main into a project 3 branch** (merge, don't rebase). Expect conflicts in
 `crates/tavo-ipc/src/lifecycle.rs`, where the tray changed:
@@ -51,10 +41,15 @@ testing that a normal-user process can reach the admin daemon's pipe.
 With G HUB closed, and only with the user's OK to run the default instance (it opens the mouse):
 
 - [ ] At sign-in with Start with Windows on, the icon appears.
-- [ ] Task Manager → Details → Elevated column: `tavod.exe` yes, `tavo-tray.exe` and the window it opens no (needs
-      project 3).
+- [x] Task Manager → Details → Elevated column: `tavod.exe` yes, `tavo-tray.exe` and the window it opens no (needs
+      project 3). Done 2026-12-04 (H2), shown indirectly: a non-admin query can't read `tavod.exe`'s command line but can read `tavo-tray.exe`'s.
+- [ ] At sign-in, the elevated scheduled-task daemon's tray start (`explorer.exe <path to tavo-tray.exe>`, retried
+      12 times) doesn't start a second Explorer shell while none is up yet. If it can, wait for the shell
+      (`Shell_TrayWnd`, or `explorer.exe` in the session) before each try. Check before the elevated tray start
+      ships to main.
+- [x] A normal-user `tavo-tray` and `tavo` CLI can connect to the admin daemon's pipe (the pipe's integrity label). Done 2026-12-04 (H2): `daemon status` from a normal prompt showed `admin: yes`, and the tray stopped the admin daemon.
 - [ ] Left-click opens the window; a second left-click brings it to the front (needs project 4).
-- [ ] Quit tavo removes the icon, and the mouse is back on its onboard profile.
+- [x] Quit tavo removes the icon, and the mouse is back on its onboard profile. Done 2026-12-04: quitting from the tray menu stopped the daemon, the tray exited, and tilt worked again in onboard mode.
 - [ ] `tavo daemon stop` removes the icon; so does killing `tavod.exe` in Task Manager.
 - [ ] Restarting Explorer brings the icon back (`tray-icon` 0.28 handles `TaskbarCreated`; not tried).
 - [ ] Right-click → Quit tavo while the menu is open closes cleanly (not tried).
@@ -84,6 +79,109 @@ Safe to try now, no mouse: `mise run build`, then `TAVO_INSTANCE=dev mise run ru
   `daemon stop --force` doesn't wait for the tray; a daemon stopped within about 5 s of starting can leave the tray
   in its connect retry for up to 5 s (`daemon stop` then says the tray hasn't closed); the tray doesn't check the
   daemon's protocol version.
+
+## Project 3: buttons and macros (built 2026-12-04, not merged yet)
+
+Design: `superpowers/specs/2026-12-03-buttons-macros-design.md`. Plan: `superpowers/plans/2026-12-03-buttons-macros.md`.
+Built on branch `worktree-project-3-buttons` (worktree `.claude/worktrees/project-3-buttons`). Main (project 5) is
+merged into it at `b54d7fc`. Tasks 1–12 and Task 13 steps 1–4 are done. fmt, lint and build are clean and 419 tests
+pass. Nothing has run against the mouse yet.
+
+### Before merging to main
+
+- [x] H1–H5 (2026-12-04/05).
+- [ ] The second-shell check and the pipe check under "Checks by hand" in the project 5 section above. The elevated
+      tray start (`8fccd87`) must not reach main until the second-shell check passes.
+- [x] Hand checks H6–H7 below.
+- [ ] After merging: run `graphify update .` on main (the worktree has no `graphify-out/`), then delete
+      `.superpowers/sdd/2026-12-03-buttons-macros/`.
+- [ ] Remove the Task 12 side branch: `git worktree remove` on the scratchpad worktree, then
+      `git branch -d worktree-project-3-admin` (it was merged at `91c61c5`).
+
+### Hardware facts the code assumes but nobody has checked
+
+Each comes with what to change if the guess is wrong.
+
+| Check | Assumption in the code | If wrong |
+|---|---|---|
+| H1 remap table (RAM) | **Done 2026-12-04, all confirmed** (results in `protocol.md`): button count is byte 5 (11), `00` makes a button software-only, swaps are native, the table takes 11 entries. The factory table turned out to be `01`…`0B`, and shutdown now writes that | Nothing left. G1–G5 can leave the table, so the spec's G1–G5 fallback isn't needed |
+| H2 admin daemon | **Done 2026-12-04, confirmed**: the task XML is accepted, `daemon start` runs the admin daemon through the task, a normal CLI connects (`admin: yes`), the tray runs as the user and stopped the daemon over the pipe, and tilt via `SendInput` scrolled an admin Notepad | Nothing left |
+| H3 tilt | **Done 2026-12-04, confirmed**: tilt arrives as G10/G11 spy events in host mode | Nothing left |
+| H4 first save (flash, once) | **Done 2026-12-05, confirmed**: the G-Shift area is at offset 96, a macro at offset 0 runs on-board, and the status reads "saved" after the save. Macro offsets above 0 are still unproven | If a profile with two macros in one sector misbehaves on-board, check the packing in `tavod/src/onboard/compile.rs` (byte offsets), and add the sector-spill test |
+| H5 link loss | **Done 2026-12-05, confirmed** (results in `protocol.md`). One bug fixed (`250b9cf`: slot-1 read after reconnect not retried). One unexplained failure seen once in the admin run (tilt stopped 10–40 s after a reconnect) and not reproduced | If tilt or other software buttons die after a power cycle, keep `tavod.log` (in `%LOCALAPPDATA%\tavo\data\logs`) and note the time |
+
+The last three are not hardware facts and have no H number:
+- Whether `setCurrentProfile` writes to flash. The code treats it as if it might and calls it only on a real switch.
+- Whether `schtasks /create /xml` accepts the generated XML. It is written as UTF-16 LE with a BOM.
+- Whether the `SendInputTyper` thread empties its queue on exit. Its `Drop` joins the thread; nobody has watched
+  it happen.
+
+### Checks by hand, not done yet
+
+With G HUB closed, and only with the user's OK to run the default instance:
+
+- [x] H6 (2026-12-04): one UAC prompt, task `tavo` created; read back from Task Scheduler: no time limit, no battery conditions, IgnoreNew, highest privileges.
+      has no time limit and the "start only on AC power" / "stop on battery" boxes are clear.
+- [x] H7 (2026-12-05): a once macro held Shift; while it ran letters came out uppercase, and when `tavo daemon stop` ran they went lowercase, so stopping released the key. The first try found that the daemon never sent Ctrl/Shift/Alt/Win (fixed in `Type modifier keys…`). Pressing G9 again while the macro ran did nothing, as intended (`once` ignores presses while running).
+
+### Decisions made during the build (not in the design)
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| G-Shift is written `{ gshift = true }` and a profile button `{ profile = "cycle" \| "previous" \| "<id>" }` | The spec's file form beats the plan's `rename_all`. "cycle" and "previous" are reserved: a profile with either id can't be picked by a button | A serde change |
+| Only `g1`…`g16` are accepted as button names in files (`G4` and `g04` are errors) | Different spellings broke per-button inheritance | None |
+| An unset button whose slot-1 binding runs a firmware macro is written `FF FF FF FF` in saved slots, with a `FirmwareMacroButton` warning | Copying the pointer could run another slot's macro bytes | Those buttons do nothing on-board until bound in the file |
+| A repeating macro pass (`while_held`, `toggle`, a sequence's `hold`) takes at least 10 ms | A loop with no waits pinned a core and flooded the typing queue, which delayed the key-ups that stop sends | Macros with no waits top out at 100 passes/s |
+| A button that G-Shift rebinds leaves the remap table: both its actions run in software, and it no longer counts as native left click | Otherwise G-Shift fired the native action as well (G-Shift+G4 pasted *and* went Back) | Those buttons depend on the daemon running |
+| `default` and the second of two profiles with the same `onboard` slot get no slot, and save refuses them | The error was reported but the slot was still used | A stray `onboard` key in `default` blocks saving `default` until it's removed |
+| `save_slot` refuses when another enabled slot's macro buttons point into a sector being written | G HUB's slot 1 may still use sectors 6–7 | The user may have to save `default` first |
+| The autostart task is created from XML with no time limit and no battery conditions | `schtasks /create` defaults kill the daemon after 72 h and skip it on battery | An XML file to maintain |
+| An elevated process ignores `TAVO_TRAY_PATH` **and** `TAVO_GUI_PATH` and uses only the sibling exe | Both are user-writable, and both would run as admin | The user decided to keep both (2026-12-04). Cost: someone who starts a non-default instance as admin by hand has to put the exe next to `tavod.exe` |
+| `tavo daemon start` prints the not-admin hint. Switching to an out-of-date on-board profile logs a warning | The spec says so; the plan left both out | One line each |
+| Slot select comes after onboard mode, both when switching to an on-board profile and at shutdown. A host-mode "slot 0" read doesn't count as the mouse having moved slots | Hardware check 2026-12-05: the mouse refuses setCurrentProfile in host mode (error 0x02) and reports slot 0 there. The spec's order was slot, then mode | Unverified: switching to a real on-board profile in slots 2–5, since no profile uses one yet |
+| The DPI LED indicator is not built | The spec left it to the builder | None |
+
+### Known limits
+
+- Save and on-board status use the first connected mouse that has on-board profiles (`shortcut:` comment in
+  `tavod/src/onboard/save.rs`).
+- `tavo mode` / `device.set_mode` bypass the profile engine. After `tavo mode onboard` the engine still thinks the
+  mouse is in host mode, so software buttons stay dead until a write fails.
+- Non-Windows builds break: `lifecycle.rs` and the daemon call `is_elevated` without `#[cfg(windows)]`. Porting is
+  a non-goal for now.
+- `connect_or_start` ignores `StartOptions` (the exe path) when the autostart task exists.
+- `lifecycle::concurrent_connect_or_start_yields_one_daemon` timed out (10 s) twice under load and passed on rerun.
+  It looks flaky.
+
+### Deferred minor findings (final review's triage)
+
+**Cheap, worth doing soon:**
+- `profile show`: DPI problems are reported as button `"stage 6"` / `"shift"`, so `describe` points at a config
+  path that doesn't exist (`onboard/compile.rs`).
+- A G-Shift `NoLeftClick` error is always placed at `gshift.g1`, even when the normal set's `g1` caused it.
+- `HeldSet::send` sends a key-up even while another owner still holds that key (e.g. a held Shift button and a
+  macro tapping `shift+a`).
+- A button held while bindings go off and on again (`set_bindings(None)` then `Some`) fires again as a new press.
+- `while_held` ignores a re-press during its last pass.
+
+**Can wait:**
+- `combo_text` writes an unnamed key as `0x..`, which `parse_combo` rejects.
+- The text-skip warning says the button can't be saved, but only some characters are dropped.
+- `compile` panics on a base sector shorter than 208 bytes instead of returning `Err`.
+- `save_slot` accepts the same macro sector twice and doesn't check the target sector against the sector count.
+- `\n` and `\t` in `text` steps go out as Unicode, which many apps ignore. Use `tap = "enter"` instead.
+- Doc and comment drift: `action_text`'s doc example, the "resolver finds the first three" doc on `ProfileProblem`
+  (also in the schema), and the `MAKE` comment in `tavo-config/tests/roundtrip.rs`.
+- Test gaps: no direct tests for `has_native_left`, `release_all`, `StopAllMacros` encoding, a save failing part-way
+  then re-reading flash, or a stuck write during stop.
+
+### Process notes
+
+- The user cut per-task reviews short partway through the run. Tasks 10 and 12 had no per-task review, Task 8's fix
+  wasn't re-reviewed, and Tasks 3 and 4 skipped the failing-test-first step. The final whole-branch review covered
+  all of it.
+- Task 12 was built in parallel in a scratchpad worktree, because the sandbox refuses a second worktree under
+  `.claude/worktrees/` from a session already inside one.
 
 ## Process
 

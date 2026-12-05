@@ -99,7 +99,10 @@ async fn daemon_starts_tray_and_stop_closes_it() {
     let inst = TestInstance::new();
     let paths = inst.paths();
     let _daemon = start_daemon(&inst.0);
-    assert!(wait_tray(&paths, true).await, "the daemon didn't start the tray");
+    assert!(
+        wait_tray(&paths, true).await,
+        "the daemon didn't start the tray"
+    );
 
     let second = tokio::process::Command::new(tray_exe())
         .args(["--instance", inst.0.name()])
@@ -123,8 +126,14 @@ async fn tray_exits_when_daemon_killed() {
     let inst = TestInstance::new();
     let paths = inst.paths();
     let _daemon = start_daemon(&inst.0);
-    assert!(wait_tray(&paths, true).await, "the daemon didn't start the tray");
+    assert!(
+        wait_tray(&paths, true).await,
+        "the daemon didn't start the tray"
+    );
 
     assert_eq!(force_stop(&inst.0).unwrap(), StopOutcome::Stopped);
-    assert!(wait_tray(&paths, false).await, "the tray outlived its daemon");
+    assert!(
+        wait_tray(&paths, false).await,
+        "the tray outlived its daemon"
+    );
 }

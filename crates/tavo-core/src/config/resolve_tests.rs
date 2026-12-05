@@ -146,3 +146,256 @@ fn missing_default_is_reported() {
     let r = resolve(&BTreeMap::new(), &ProfileId::default_id(), None);
     assert_eq!(r.problems, [ProfileProblem::MissingDefault]);
 }
+
+#[test]
+fn buttons_gshift_and_macros_inherit_per_entry() {
+    let key = |s: &str| ButtonAction::Key(parse_combo(s).unwrap());
+    let tap = |s: &str| MacroDef::Once {
+        steps: vec![Step::Tap(parse_combo(s).unwrap())],
+    };
+    let mut ps = base();
+    let mut fps = prof(Some("default"));
+    mouse(&mut fps).buttons.insert("g4".into(), key("ctrl+c"));
+    mouse(&mut fps).gshift.insert("g4".into(), key("ctrl+v"));
+    fps.macros.insert("spray".into(), tap("a"));
+    set(&mut ps, "fps", fps);
+    let mut cs2 = prof(Some("fps"));
+    mouse(&mut cs2)
+        .buttons
+        .insert("g6".into(), ButtonAction::Dpi(DpiAction::Shift));
+    cs2.macros.insert("spray".into(), tap("b"));
+    cs2.onboard = Some(3);
+    set(&mut ps, "cs2", cs2);
+    set(&mut ps, "cs2-ranked", prof(Some("cs2")));
+
+    let r = resolve(&ps, &id("cs2"), None);
+    let m = &r.mice[KEY];
+    assert_eq!(
+        m.buttons["g4"],
+        Sourced {
+            value: key("ctrl+c"),
+            from: id("fps")
+        }
+    );
+    assert_eq!(m.buttons["g6"].from, id("cs2"));
+    assert_eq!(
+        m.gshift["g4"],
+        Sourced {
+            value: key("ctrl+v"),
+            from: id("fps")
+        }
+    );
+    assert_eq!(
+        r.macros["spray"],
+        Sourced {
+            value: tap("b"),
+            from: id("cs2")
+        }
+    );
+    assert_eq!(r.onboard, Some(3));
+    assert_eq!(resolve(&ps, &id("cs2-ranked"), None).onboard, None);
+}
+
+fn left() -> ButtonAction {
+    ButtonAction::Mouse(MouseButton::Left)
+}
+
+fn key_a() -> ButtonAction {
+    ButtonAction::Key(parse_combo("a").unwrap())
+}
+
+fn lost(r: &Resolved) -> Vec<&ProfileProblem> {
+    (r.problems.iter())
+        .filter(|p| matches!(p, ProfileProblem::NoLeftClick { .. }))
+        .collect()
+}
+
+#[test]
+fn unset_g1_counts_as_left_click() {
+    let r = resolve(&base(), &ProfileId::default_id(), None);
+    assert!(r.problems.is_empty());
+}
+
+#[test]
+fn rebinding_g1_needs_another_left() {
+    let mut ps = base();
+    let mut fps = prof(Some("default"));
+    mouse(&mut fps).buttons.insert("g4".into(), key_a());
+    set(&mut ps, "fps", fps);
+    let mut cs2 = prof(Some("fps"));
+    mouse(&mut cs2).buttons.insert("g1".into(), key_a());
+    set(&mut ps, "cs2", cs2.clone());
+
+    let r = resolve(&ps, &id("cs2"), None);
+    assert_eq!(
+        r.problems,
+        [ProfileProblem::NoLeftClick {
+            profile: id("cs2"),
+            mouse: KEY.into(),
+            gshift: false
+        }]
+    );
+    let m = &r.mice[KEY];
+    assert!(!m.buttons.contains_key("g1"));
+    assert_eq!(m.buttons["g4"].from, id("fps"));
+
+    mouse(&mut cs2).buttons.insert("g2".into(), left());
+    set(&mut ps, "cs2", cs2);
+    let r = resolve(&ps, &id("cs2"), None);
+    assert!(r.problems.is_empty());
+    assert_eq!(r.mice[KEY].buttons["g1"].value, key_a());
+}
+
+#[test]
+fn left_click_on_g6_does_not_count() {
+    let mut ps = base();
+    let mut cs2 = prof(Some("default"));
+    mouse(&mut cs2).buttons.insert("g1".into(), key_a());
+    mouse(&mut cs2).buttons.insert("g6".into(), left());
+    set(&mut ps, "cs2", cs2);
+    assert_eq!(lost(&resolve(&ps, &id("cs2"), None)).len(), 1);
+}
+
+#[test]
+fn gshift_set_is_checked_too() {
+    let mut ps = base();
+    let mut cs2 = prof(Some("default"));
+    mouse(&mut cs2).gshift.insert("g1".into(), key_a());
+    mouse(&mut cs2).buttons.insert("g4".into(), key_a());
+    set(&mut ps, "cs2", cs2);
+    let r = resolve(&ps, &id("cs2"), None);
+    // G-Shift binding G1 away takes it out of the remap table, so the normal set loses it too
+    assert_eq!(
+        r.problems,
+        [ProfileProblem::NoLeftClick {
+            profile: id("cs2"),
+            mouse: KEY.into(),
+            gshift: false
+        }]
+    );
+    let m = &r.mice[KEY];
+    assert!(m.gshift.is_empty() && m.buttons.is_empty());
+}
+
+#[test]
+fn gshift_rebinding_the_only_left_loses_it_in_the_normal_set() {
+    let mut ps = base();
+    let mut cs2 = prof(Some("default"));
+    mouse(&mut cs2).buttons.insert("g1".into(), left());
+    mouse(&mut cs2).gshift.insert("g1".into(), key_a());
+    set(&mut ps, "cs2", cs2);
+    let r = resolve(&ps, &id("cs2"), None);
+    assert_eq!(
+        lost(&r),
+        [&ProfileProblem::NoLeftClick {
+            profile: id("cs2"),
+            mouse: KEY.into(),
+            gshift: false
+        }]
+    );
+}
+
+#[test]
+fn failing_default_uses_no_overrides() {
+    let mut ps = base();
+    mouse(ps.get_mut(&ProfileId::default_id()).unwrap())
+        .buttons
+        .insert("g1".into(), key_a());
+    set(&mut ps, "cs2", prof(Some("default")));
+    let r = resolve(&ps, &id("cs2"), None);
+    assert_eq!(lost(&r).len(), 1);
+    assert!(r.mice[KEY].buttons.is_empty());
+}
+
+#[test]
+fn missing_macro_reported() {
+    let mut ps = base();
+    let mut cs2 = prof(Some("default"));
+    mouse(&mut cs2)
+        .buttons
+        .insert("g4".into(), ButtonAction::Macro("spray".into()));
+    mouse(&mut cs2)
+        .gshift
+        .insert("g5".into(), ButtonAction::Stop("spray".into()));
+    set(&mut ps, "cs2", cs2);
+    let r = resolve(&ps, &id("cs2"), None);
+    assert_eq!(
+        r.problems,
+        [
+            ProfileProblem::MissingMacro {
+                profile: id("cs2"),
+                mouse: KEY.into(),
+                button: "g4".into(),
+                gshift: false,
+                name: "spray".into()
+            },
+            ProfileProblem::MissingMacro {
+                profile: id("cs2"),
+                mouse: KEY.into(),
+                button: "g5".into(),
+                gshift: true,
+                name: "spray".into()
+            }
+        ]
+    );
+}
+
+#[test]
+fn gshift_inside_gshift_reported() {
+    let mut ps = base();
+    let mut cs2 = prof(Some("default"));
+    mouse(&mut cs2)
+        .buttons
+        .insert("g6".into(), ButtonAction::GShift);
+    mouse(&mut cs2)
+        .gshift
+        .insert("g6".into(), ButtonAction::GShift);
+    set(&mut ps, "cs2", cs2);
+    assert_eq!(
+        resolve(&ps, &id("cs2"), None).problems,
+        [ProfileProblem::GShiftInGShift {
+            profile: id("cs2"),
+            mouse: KEY.into(),
+            button: "g6".into()
+        }]
+    );
+}
+
+#[test]
+fn duplicate_loser_and_default_have_no_slot() {
+    let mut ps = base();
+    ps.get_mut(&ProfileId::default_id()).unwrap().onboard = Some(4);
+    for (name, slot) in [("aim", 2), ("game", 2)] {
+        let mut p = prof(Some("default"));
+        p.onboard = Some(slot);
+        set(&mut ps, name, p);
+    }
+    assert_eq!(resolve(&ps, &id("aim"), None).onboard, Some(2));
+    assert_eq!(
+        resolve(&ps, &id("game"), None).onboard,
+        None,
+        "aim has slot 2 first"
+    );
+    assert_eq!(resolve(&ps, &ProfileId::default_id(), None).onboard, None);
+}
+
+#[test]
+fn slot_problems_find_duplicates_and_default() {
+    let mut ps = base();
+    ps.get_mut(&ProfileId::default_id()).unwrap().onboard = Some(1);
+    for (name, slot) in [("a", 2), ("b", 2), ("c", 3)] {
+        let mut p = prof(None);
+        p.onboard = Some(slot);
+        set(&mut ps, name, p);
+    }
+    assert_eq!(
+        slot_problems(&ps),
+        [
+            ProfileProblem::OnboardOnDefault,
+            ProfileProblem::DuplicateSlot {
+                profile: id("b"),
+                slot: 2
+            }
+        ]
+    );
+}

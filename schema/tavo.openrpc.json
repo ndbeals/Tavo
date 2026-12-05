@@ -2,7 +2,7 @@
   "openrpc": "1.4.1",
   "info": {
     "title": "G HUB replacement daemon",
-    "version": "0.1.0"
+    "version": "0.2.0"
   },
   "methods": [
     {
@@ -280,7 +280,7 @@
     },
     {
       "name": "device.spy",
-      "summary": "Turns button reporting on or off. Enabling switches to host mode and starts button events; disabling stops them and restores onboard mode.",
+      "summary": "Kept for older clients: button reporting is always on while the daemon has the mouse, so this accepts either value and changes nothing.",
       "params": [
         {
           "name": "id",
@@ -403,7 +403,7 @@
     },
     {
       "name": "profile.get",
-      "summary": "A profile's settings merged over its parents, each with the profile it came from. Refused for an unknown id.",
+      "summary": "A profile's settings merged over its parents, each with the profile it came from, how each button runs, and its on-board slot and state. Refused for an unknown id.",
       "params": [
         {
           "name": "id",
@@ -416,7 +416,26 @@
       "result": {
         "name": "result",
         "schema": {
-          "$ref": "#/components/schemas/Resolved"
+          "$ref": "#/components/schemas/ProfileReply"
+        }
+      }
+    },
+    {
+      "name": "profile.save",
+      "summary": "Saves `default` (slot 1) or a profile with an on-board slot to the mouse's on-board memory. Writes flash; replies with the sectors written, their backups and the warnings. Refused for a host-mode profile, with no mouse that has on-board profiles, or when the profile has an error. A failure once writing started names the backups.",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/ProfileId"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/SaveReply"
         }
       }
     },
@@ -587,13 +606,18 @@
             "format": "uint64",
             "minimum": 0,
             "description": "Seconds since the daemon started."
+          },
+          "elevated": {
+            "type": "boolean",
+            "description": "Whether the daemon runs as administrator (only then can its typing reach admin apps)."
           }
         },
         "required": [
           "version",
           "protocol_version",
           "pid",
-          "uptime_secs"
+          "uptime_secs",
+          "elevated"
         ],
         "description": "Facts about the running daemon."
       },
@@ -1360,6 +1384,17 @@
           "auto_switch": {
             "type": "boolean",
             "description": "Whether its apps switch to it."
+          },
+          "onboard": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OnboardStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its on-board slot (`default` is slot 1) and whether the mouse holds what it would save;\n`None` for a host-mode profile."
           }
         },
         "required": [
@@ -1376,6 +1411,51 @@
         "pattern": "^[a-z0-9_-]+$",
         "minLength": 1,
         "maxLength": 64
+      },
+      "OnboardStatus": {
+        "type": "object",
+        "properties": {
+          "slot": {
+            "type": "integer",
+            "format": "uint8",
+            "minimum": 0,
+            "maximum": 255,
+            "description": "The slot, 1 to 5."
+          },
+          "state": {
+            "description": "Whether the slot holds what `profile.save` would write now.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OnboardState"
+              }
+            ]
+          }
+        },
+        "required": [
+          "slot",
+          "state"
+        ],
+        "description": "A profile's on-board slot and how what the mouse holds there compares with the profile."
+      },
+      "OnboardState": {
+        "oneOf": [
+          {
+            "type": "string",
+            "const": "saved",
+            "description": "The slot holds what saving the profile would write."
+          },
+          {
+            "type": "string",
+            "const": "out_of_date",
+            "description": "The slot holds something else: save the profile to update it."
+          },
+          {
+            "type": "string",
+            "const": "unknown",
+            "description": "No connected mouse with on-board profiles could be read, or the profile can't be compiled."
+          }
+        ],
+        "description": "How a slot on the mouse compares with the profile saved to it."
       },
       "ActiveProfile": {
         "type": "object",
@@ -1432,6 +1512,45 @@
           }
         }
       },
+      "ProfileReply": {
+        "type": "object",
+        "properties": {
+          "resolved": {
+            "description": "The profile's settings merged over its parents, each with the profile it came from.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Resolved"
+              }
+            ]
+          },
+          "routes": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/components/schemas/Route"
+              }
+            },
+            "description": "How each set button runs, by mouse model key, then button name (`g4`; G-Shift ones `gshift.g4`)."
+          },
+          "onboard": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OnboardStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its on-board slot and state; `None` for a host-mode profile."
+          }
+        },
+        "required": [
+          "resolved",
+          "routes"
+        ],
+        "description": "The reply to `profile.get`."
+      },
       "Resolved": {
         "type": "object",
         "properties": {
@@ -1451,6 +1570,22 @@
               "$ref": "#/components/schemas/ResolvedMouse"
             }
           },
+          "macros": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Sourced5"
+            }
+          },
+          "onboard": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint8",
+            "minimum": 0,
+            "maximum": 255,
+            "description": "The profile's own slot, never inherited; none for `default` and for a profile that loses\nits slot to another (see [`onboard_slot`])."
+          },
           "problems": {
             "type": "array",
             "items": {
@@ -1462,6 +1597,7 @@
           "profile",
           "chain",
           "mice",
+          "macros",
           "problems"
         ],
         "description": "A profile's settings merged over its parents, each with the profile it came from."
@@ -1519,12 +1655,20 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/Sourced4"
             }
+          },
+          "gshift": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Sourced4"
+            },
+            "description": "Only what G-Shift sets: overlay it on `buttons`."
           }
         },
         "required": [
           "stages",
           "lighting",
-          "buttons"
+          "buttons",
+          "gshift"
         ]
       },
       "Sourced": {
@@ -1584,7 +1728,9 @@
       "Sourced4": {
         "type": "object",
         "properties": {
-          "value": true,
+          "value": {
+            "$ref": "#/components/schemas/ButtonAction"
+          },
           "from": {
             "$ref": "#/components/schemas/ProfileId"
           }
@@ -1594,6 +1740,369 @@
           "from"
         ],
         "description": "A value and the profile it came from."
+      },
+      "ButtonAction": {
+        "oneOf": [
+          {
+            "type": "string",
+            "enum": [
+              "off"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "mouse": {
+                "$ref": "#/components/schemas/MouseButton"
+              }
+            },
+            "required": [
+              "mouse"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "key": {
+                "$ref": "#/components/schemas/KeyCombo"
+              }
+            },
+            "required": [
+              "key"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "media": {
+                "$ref": "#/components/schemas/Media"
+              }
+            },
+            "required": [
+              "media"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "dpi": {
+                "$ref": "#/components/schemas/DpiAction"
+              }
+            },
+            "required": [
+              "dpi"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "profile": {
+                "$ref": "#/components/schemas/ProfileAction"
+              }
+            },
+            "required": [
+              "profile"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "macro": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "macro"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "stop": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "stop"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "tilt": {
+                "$ref": "#/components/schemas/Tilt"
+              }
+            },
+            "required": [
+              "tilt"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "gshift": {
+                "$ref": "#/components/schemas/True"
+              }
+            },
+            "required": [
+              "gshift"
+            ],
+            "additionalProperties": false
+          }
+        ],
+        "description": "[`ButtonAction`] as it is written: same variants, with `GShift` carrying its `true`."
+      },
+      "MouseButton": {
+        "type": "string",
+        "enum": [
+          "left",
+          "right",
+          "middle",
+          "back",
+          "forward"
+        ]
+      },
+      "KeyCombo": {
+        "type": "string",
+        "description": "Keyboard modifiers plus one key, written as text like `ctrl+shift+esc`.\n`mods`: 1 Ctrl, 2 Shift, 4 Alt, 8 Win. `key`: HID keyboard usage, 0 for modifiers only."
+      },
+      "Media": {
+        "type": "string",
+        "description": "A media key by consumer usage, written as its name."
+      },
+      "DpiAction": {
+        "type": "string",
+        "enum": [
+          "shift",
+          "next",
+          "previous",
+          "cycle",
+          "default"
+        ]
+      },
+      "ProfileAction": {
+        "type": "string",
+        "description": "Written as a string: `cycle` and `previous` are reserved, anything else is a profile id."
+      },
+      "Tilt": {
+        "type": "string",
+        "enum": [
+          "left",
+          "right"
+        ]
+      },
+      "True": {
+        "type": "boolean",
+        "description": "The only value `gshift` takes in a file: `{ gshift = true }`."
+      },
+      "Sourced5": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "$ref": "#/components/schemas/MacroDef"
+          },
+          "from": {
+            "$ref": "#/components/schemas/ProfileId"
+          }
+        },
+        "required": [
+          "value",
+          "from"
+        ],
+        "description": "A value and the profile it came from."
+      },
+      "MacroDef": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "once"
+              },
+              "steps": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Step"
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "steps"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "while_held"
+              },
+              "steps": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Step"
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "steps"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "toggle"
+              },
+              "steps": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Step"
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "steps"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "sequence"
+              },
+              "press": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Step"
+                }
+              },
+              "hold": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Step"
+                }
+              },
+              "release": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Step"
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "press",
+              "hold",
+              "release"
+            ]
+          }
+        ]
+      },
+      "Step": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "tap": {
+                "$ref": "#/components/schemas/KeyCombo"
+              }
+            },
+            "required": [
+              "tap"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "down": {
+                "$ref": "#/components/schemas/KeyCombo"
+              }
+            },
+            "required": [
+              "down"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "up": {
+                "$ref": "#/components/schemas/KeyCombo"
+              }
+            },
+            "required": [
+              "up"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "wait": {
+                "type": "integer",
+                "format": "uint16",
+                "minimum": 0,
+                "maximum": 65535
+              }
+            },
+            "required": [
+              "wait"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "text"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "click": {
+                "$ref": "#/components/schemas/MouseButton"
+              }
+            },
+            "required": [
+              "click"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "media": {
+                "$ref": "#/components/schemas/Media"
+              }
+            },
+            "required": [
+              "media"
+            ],
+            "additionalProperties": false
+          }
+        ]
       },
       "ProfileProblem": {
         "oneOf": [
@@ -1753,9 +2262,244 @@
               "dpi"
             ],
             "description": "`profile` sets a DPI a connected mouse (by model key) can't take."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "missing_macro"
+              },
+              "profile": {
+                "$ref": "#/components/schemas/ProfileId"
+              },
+              "mouse": {
+                "type": "string"
+              },
+              "button": {
+                "type": "string"
+              },
+              "gshift": {
+                "type": "boolean"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "profile",
+              "mouse",
+              "button",
+              "gshift",
+              "name"
+            ],
+            "description": "`button` runs or stops a macro no profile in the chain defines."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "g_shift_in_g_shift"
+              },
+              "profile": {
+                "$ref": "#/components/schemas/ProfileId"
+              },
+              "mouse": {
+                "type": "string"
+              },
+              "button": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "profile",
+              "mouse",
+              "button"
+            ],
+            "description": "`button` in the G-Shift set is itself G-Shift."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "no_left_click"
+              },
+              "profile": {
+                "$ref": "#/components/schemas/ProfileId"
+              },
+              "mouse": {
+                "type": "string"
+              },
+              "gshift": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "type",
+              "profile",
+              "mouse",
+              "gshift"
+            ],
+            "description": "None of G1 to G5 is left click: `profile` bound G1 (or the last left click) away. Its button\nset resolves as its parent's."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "duplicate_slot"
+              },
+              "profile": {
+                "$ref": "#/components/schemas/ProfileId"
+              },
+              "slot": {
+                "type": "integer",
+                "format": "uint8",
+                "minimum": 0,
+                "maximum": 255
+              }
+            },
+            "required": [
+              "type",
+              "profile",
+              "slot"
+            ],
+            "description": "`profile` takes onboard slot `slot` after a profile before it (by id), which wins."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "onboard_on_default"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "description": "`default` has an `onboard` slot; it is the host-mode profile and has none."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "toggle_without_stop"
+              },
+              "profile": {
+                "$ref": "#/components/schemas/ProfileId"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "profile",
+              "name"
+            ],
+            "description": "Macro `name` is a toggle, but no button stops it."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "not_onboard"
+              },
+              "profile": {
+                "$ref": "#/components/schemas/ProfileId"
+              },
+              "mouse": {
+                "type": "string"
+              },
+              "button": {
+                "type": "string"
+              },
+              "why": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "profile",
+              "mouse",
+              "button",
+              "why"
+            ],
+            "description": "`button` can't be bound natively and isn't a software action, so it does nothing onboard."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "firmware_macro_button"
+              },
+              "mouse": {
+                "type": "string"
+              },
+              "button": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "mouse",
+              "button"
+            ],
+            "description": "`button` runs a macro in the mouse's firmware, which the daemon doesn't take over."
           }
         ],
         "description": "Something wrong with the profiles. The resolver finds the first three; the daemon the rest."
+      },
+      "Route": {
+        "type": "string",
+        "enum": [
+          "native",
+          "software",
+          "not_onboard"
+        ],
+        "description": "How a button's binding runs, as `profile show` reports it."
+      },
+      "SaveReply": {
+        "type": "object",
+        "properties": {
+          "sectors": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "uint16",
+              "minimum": 0,
+              "maximum": 65535
+            },
+            "description": "The flash sectors written, in order (0 is the profile directory)."
+          },
+          "backups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "A backup file of each sector's old contents, in the same order."
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What didn't go to the mouse as set, in plain words."
+          }
+        },
+        "required": [
+          "sectors",
+          "backups",
+          "warnings"
+        ],
+        "description": "The reply to `profile.save`."
       },
       "Edit": {
         "oneOf": [
@@ -1987,7 +2731,7 @@
           {
             "type": "string",
             "const": "buttons",
-            "description": "Button presses (needs `device.spy` on)."
+            "description": "Button presses (reported whenever the daemon has the mouse), and macros starting and\nstopping."
           },
           {
             "type": "string",
@@ -2131,6 +2875,38 @@
               "pressed"
             ],
             "description": "The set of pressed buttons changed."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "macro"
+              },
+              "id": {
+                "description": "The device whose button started it.",
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/DeviceId"
+                  }
+                ]
+              },
+              "name": {
+                "type": "string",
+                "description": "The macro's name."
+              },
+              "running": {
+                "type": "boolean",
+                "description": "Whether it runs now."
+              }
+            },
+            "required": [
+              "type",
+              "id",
+              "name",
+              "running"
+            ],
+            "description": "A macro started or stopped."
           },
           {
             "type": "object",

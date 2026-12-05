@@ -4,10 +4,10 @@
 use std::fmt::Debug;
 
 use tavo_config::{
-    ConfigFile, KeyKind, Node, Presence, ProfileFile, ReadCx, SettingsFile, Shape, StrKind,
-    TableShape, Value,
+    ConfigFile, FileType, KeyKind, Node, Presence, ProfileFile, ReadCx, SettingsFile, Shape,
+    StrKind, TableShape, Value, normalize,
 };
-use tavo_core::config::ProfileId;
+use tavo_core::config::{ProfileId, Step};
 use proptest::collection::vec;
 use proptest::prelude::*;
 use proptest::sample::select;
@@ -16,8 +16,7 @@ use proptest::sample::select;
 /// the settings deep in a mouse's table show up often.
 #[derive(Copy, Clone)]
 struct Make {
-    /// How many more levels of lists and maps there can be, for a button's value, which can
-    /// contain itself.
+    /// How many more levels of lists and maps there can be, for a shape that can contain itself.
     levels: u32,
 }
 
@@ -96,6 +95,60 @@ impl Make {
                 });
                 prop_oneof![Just(off), fixed].boxed()
             }
+            // A button or step is a table with one key whose value must read, which its shape
+            // can't say.
+            Shape::Named("ButtonAction", _) => {
+                let mut actions = vec![Value::Str("off".to_owned())];
+                actions.extend(
+                    [
+                        ("mouse", "back"),
+                        ("key", "ctrl+c"),
+                        ("media", "play_pause"),
+                        ("dpi", "cycle"),
+                        ("profile", "previous"),
+                        ("profile", "a1"),
+                        ("macro", "a1"),
+                        ("stop", "a2"),
+                        ("tilt", "right"),
+                    ]
+                    .map(|(key, value)| one(key, Value::Str(value.to_owned()))),
+                );
+                actions.push(one("gshift", Value::Bool(true)));
+                select(actions).boxed()
+            }
+            Shape::Named("Step", _) => {
+                let step = |key: &str, value: &str| one(key, Value::Str(value.to_owned()));
+                let steps = vec![
+                    step("tap", "a"),
+                    step("down", "ctrl+shift+escape"),
+                    step("up", "w"),
+                    one("wait", Value::Int(50)),
+                    step("click", "middle"),
+                    step("media", "mute"),
+                ];
+                let typed = text().prop_map(|text| one("text", Value::Str(text)));
+                prop_oneof![select(steps), typed].boxed()
+            }
+            // `kind` decides which lists there are.
+            Shape::Named("MacroDef", _) => {
+                let steps = || self.value(&Vec::<Step>::shape());
+                let kind = |name: &str| ("kind".to_owned(), Value::Str(name.to_owned()));
+                let simple = (select(vec!["once", "while_held", "toggle"]), steps()).prop_map(
+                    move |(name, steps)| {
+                        Value::Table(vec![kind(name), ("steps".to_owned(), steps)])
+                    },
+                );
+                let sequence =
+                    (steps(), steps(), steps()).prop_map(move |(press, hold, release)| {
+                        Value::Table(vec![
+                            kind("sequence"),
+                            ("press".to_owned(), press),
+                            ("hold".to_owned(), hold),
+                            ("release".to_owned(), release),
+                        ])
+                    });
+                prop_oneof![simple, sequence].boxed()
+            }
             Shape::Named(_, shape) => self.value(&shape()),
         }
     }
@@ -122,7 +175,8 @@ impl Make {
 
     fn map(self, shape: &Shape, keys: KeyKind) -> BoxedStrategy<Value> {
         let keys = match keys {
-            KeyKind::Id | KeyKind::Any => names('a', 3),
+            KeyKind::Id => names('a', 3),
+            KeyKind::Button => vec!["g1".into(), "g4".into(), "g16".into()],
             KeyKind::Stage => vec!["1".into(), "2".into(), "255".into()],
         };
         let inside = self.inside();
@@ -143,6 +197,10 @@ impl Make {
             file.unwrap_or_else(|| panic!("{:#?}\n{value:#?}", cx.into_diagnostics("")))
         })
     }
+}
+
+fn one(key: &str, value: Value) -> Value {
+    Value::Table(vec![(key.to_owned(), value)])
 }
 
 /// Each line of `text`, which can't have multi-line strings, gets a comment above it and one at its
@@ -208,8 +266,7 @@ fn config() -> ProptestConfig {
     config
 }
 
-/// A button's value can be a list or table of scalars, but no deeper, so that it always fits on one
-/// line. A value on several lines that becomes a different kind of value is refused when it has
+/// No shape contains itself now, so the levels don't cut anything short. A value on several lines that becomes a different kind of value is refused when it has
 /// comments inside, because they'd have nowhere to go, and every line here has comments.
 const MAKE: Make = Make { levels: 3 };
 
@@ -225,4 +282,14 @@ proptest! {
     fn settings_files(a in MAKE.file::<SettingsFile>(), b in MAKE.file::<SettingsFile>()) {
         check(&a, &b)?;
     }
+}
+
+/// The fixture, with every kind of button, step and macro, reads and patches back to itself.
+#[test]
+fn the_fixture_round_trips() {
+    let text = normalize(include_str!("fixtures/profile.toml"));
+    let file = ProfileFile::read(&text)
+        .unwrap_or_else(|d| panic!("{d:#?}"))
+        .value;
+    assert_eq!(file.patch(&text).unwrap(), text);
 }

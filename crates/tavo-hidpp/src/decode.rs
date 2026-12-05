@@ -77,29 +77,33 @@ pub fn binding(b: &[u8]) -> Binding {
 }
 
 fn special(code: u8) -> SpecialAction {
-    use SpecialAction::*;
-    const TABLE: [SpecialAction; 18] = [
-        NoOp,
-        TiltLeft,
-        TiltRight,
-        NextDpi,
-        PreviousDpi,
-        CycleDpi,
-        DefaultDpi,
-        DpiShift,
-        NextProfile,
-        PreviousProfile,
-        CycleProfile,
-        GShift,
-        BatteryIndicator,
-        EnableProfile,
-        PerformanceSwitch,
-        Host,
-        ScrollDown,
-        ScrollUp,
-    ];
-    TABLE.get(code as usize).cloned().unwrap_or(Other(code))
+    SPECIAL
+        .get(code as usize)
+        .cloned()
+        .unwrap_or(SpecialAction::Other(code))
 }
+
+/// Special action codes in firmware order.
+pub(crate) const SPECIAL: [SpecialAction; 18] = [
+    SpecialAction::NoOp,
+    SpecialAction::TiltLeft,
+    SpecialAction::TiltRight,
+    SpecialAction::NextDpi,
+    SpecialAction::PreviousDpi,
+    SpecialAction::CycleDpi,
+    SpecialAction::DefaultDpi,
+    SpecialAction::DpiShift,
+    SpecialAction::NextProfile,
+    SpecialAction::PreviousProfile,
+    SpecialAction::CycleProfile,
+    SpecialAction::GShift,
+    SpecialAction::BatteryIndicator,
+    SpecialAction::EnableProfile,
+    SpecialAction::PerformanceSwitch,
+    SpecialAction::Host,
+    SpecialAction::ScrollDown,
+    SpecialAction::ScrollUp,
+];
 
 /// Profile sector layout from docs/protocol.md (same as libratbag's hidpp20_internal_profile).
 /// Stage indexes are 0-based as stored. Unused button slots (first byte 0xFF) are skipped.

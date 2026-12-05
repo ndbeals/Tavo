@@ -5,12 +5,12 @@ use std::collections::HashSet;
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use async_hid::HidBackend;
 use futures_lite::{Stream, StreamExt};
-use jsonrpsee::ConnectionId;
 use jsonrpsee::core::RpcResult;
 use jsonrpsee::types::ErrorObjectOwned;
 use tavo_core::{Battery, ChargeStatus, DeviceId, DeviceInfo, Link, Mode};
@@ -63,8 +63,8 @@ pub trait Opener: Send + Sync {
 pub struct ManagedDevice {
     pub device: Device,
     pub flash: tokio::sync::Mutex<FlashWriter>,
-    /// The IPC connection that turned button reporting on.
-    pub spy_owner: Mutex<Option<ConnectionId>>,
+    /// An on-board profile moved it off slot 1: shutdown selects slot 1 again.
+    pub slot_moved: AtomicBool,
 }
 
 struct Entry {
@@ -87,6 +87,8 @@ struct State {
 struct Inner {
     opener: Arc<dyn Opener>,
     events: broadcast::Sender<Event>,
+    /// A device's radio link went down (false) or came back (true).
+    links: broadcast::Sender<(DeviceId, bool)>,
     state: Mutex<State>,
     rescan: Notify,
     data_dir: PathBuf,
@@ -113,6 +115,7 @@ impl DeviceManager {
         let inner = Arc::new(Inner {
             opener,
             events,
+            links: broadcast::channel(16).0,
             state: Mutex::default(),
             rescan: Notify::new(),
             data_dir: paths.instance_dir.clone(),
@@ -125,6 +128,12 @@ impl DeviceManager {
 
     pub fn subscribe(&self) -> broadcast::Receiver<Event> {
         self.inner.events.subscribe()
+    }
+
+    /// Each time a device behind a receiver loses its link (false: asleep, switched off) or gets it
+    /// back (true: it may have forgotten everything it was sent).
+    pub fn link_changes(&self) -> broadcast::Receiver<(DeviceId, bool)> {
+        self.inner.links.subscribe()
     }
 
     pub fn get(&self, id: &DeviceId) -> Result<Arc<ManagedDevice>, ErrorCode> {
@@ -203,7 +212,8 @@ impl DeviceManager {
         Ok(self.inner.with_percent(id, b))
     }
 
-    /// Stops watching, then turns button reporting off and puts every device in onboard mode.
+    /// Stops watching, then turns button reporting off, puts the factory remap table back, puts every
+    /// device in onboard mode and back on slot 1 (if an on-board profile moved it).
     pub async fn shutdown(&self) {
         self.run.abort();
         let devices: Vec<_> = (self.inner.state.lock().unwrap().devices.drain(..))
@@ -212,7 +222,14 @@ impl DeviceManager {
         for d in devices {
             // features a device lacks are refused without sending anything
             let _ = d.device.spy(false).await;
+            if let Ok(table) = d.device.factory_remap_table().await {
+                let _ = d.device.set_remap_table(&table).await;
+            }
             let _ = d.device.set_mode(Mode::Onboard).await;
+            // the mouse refuses setCurrentProfile in host mode, so slot 1 comes after onboard mode
+            if d.slot_moved.load(Ordering::SeqCst) {
+                let _ = d.device.set_current_profile(1).await;
+            }
         }
     }
 }
@@ -340,14 +357,8 @@ impl Inner {
                 WIRED => Link::Wired,
                 _ => Link::Receiver { pid, index },
             };
+            // the profile engine takes it into host mode, also when a crash left it there
             let info = device.info(id.clone(), link);
-            // left in host mode by a crash or a killed daemon
-            if info.capabilities.onboard_profiles
-                && device.mode().await == Ok(Mode::Host)
-                && let Err(error) = device.set_mode(Mode::Onboard).await
-            {
-                warn!(id = %id.0, %error, "could not put the device back in onboard mode");
-            }
             if let Some(feature) = device.feature_index(MOUSE_BUTTON_SPY) {
                 let notes = conn.notifications();
                 tokio::spawn(forward_buttons(
@@ -358,11 +369,19 @@ impl Inner {
                     self.events.clone(),
                 ));
             }
+            if index != WIRED {
+                tokio::spawn(forward_links(
+                    conn.link_changes(),
+                    index,
+                    id.clone(),
+                    self.links.clone(),
+                ));
+            }
             let file = format!("battery-{LOGITECH:04x}-{pid:04x}-{index}.csv");
             let managed = Arc::new(ManagedDevice {
                 device,
                 flash: tokio::sync::Mutex::new(FlashWriter::new(self.backup_dir.clone())),
-                spy_owner: Mutex::new(None),
+                slot_moved: AtomicBool::new(false),
             });
             opened.push(Entry {
                 info,
@@ -492,6 +511,25 @@ async fn forward_buttons(
     }
 }
 
+/// Passes on the link changes of the device at `index` as `id`'s. Ends when the connection closes.
+async fn forward_links(
+    mut links: broadcast::Receiver<(u8, bool)>,
+    index: u8,
+    id: DeviceId,
+    out: broadcast::Sender<(DeviceId, bool)>,
+) {
+    loop {
+        match links.recv().await {
+            Ok((device, up)) if device == index => {
+                info!(id = %id.0, up, "link changed");
+                let _ = out.send((id.clone(), up));
+            }
+            Ok(_) | Err(RecvError::Lagged(_)) => {}
+            Err(RecvError::Closed) => return,
+        }
+    }
+}
+
 /// Finds nothing: for `--no-hid` and non-default instances.
 pub struct NoDevices;
 
@@ -567,7 +605,7 @@ impl Opener for HidOpener {
 #[cfg(test)]
 pub(crate) mod testing {
     use tavo_hidpp::fake::{Collection, FakeControl};
-    use tavo_hidpp::fixtures::{Exchange, g502_then, reply};
+    use tavo_hidpp::fixtures::{Exchange, g502_then};
     use tavo_hidpp::frame;
 
     use super::*;
@@ -607,15 +645,9 @@ pub(crate) mod testing {
         DeviceId::new(LOGITECH, PID, 1)
     }
 
-    /// Receiver C539 with the G502 fixture in slot 1, slots 2-6 empty, the mouse found in `mode` (1 onboard,
-    /// 2 host, which the manager answers with setOnboardMode 1), then `more`.
-    pub fn g502_opener(mode: u8, more: Vec<Exchange>) -> (Arc<FakeOpener>, FakeControl) {
-        // every slot is asked before any device's mode is checked
+    /// Receiver C539 with the G502 fixture in slot 1, slots 2-6 empty, then `more`.
+    pub fn g502_opener(more: Vec<Exchange>) -> (Arc<FakeOpener>, FakeControl) {
         let mut script: Vec<Exchange> = (2..=6).map(empty_slot).collect();
-        script.push(reply(0x09, 2, &[], &[mode]));
-        if mode == 2 {
-            script.push(reply(0x09, 1, &[1], &[]));
-        }
         script.extend(more);
         let (long, short, write, ctl) = g502_then(script);
         let opener = FakeOpener::default();
@@ -664,6 +696,7 @@ pub(crate) mod testing {
 
 #[cfg(test)]
 mod tests {
+    use tavo_hidpp::fixtures::{profiles_descr, reply};
     use tavo_hidpp::frame;
 
     use super::testing::*;
@@ -671,7 +704,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn ghub_appearing_closes_devices() {
-        let (opener, _ctl) = g502_opener(1, vec![]);
+        let (opener, _ctl) = g502_opener(vec![]);
         let (manager, mut rx, _dir) = start(opener.clone());
         next(&mut rx, added).await;
         assert_eq!(manager.list().devices.len(), 1);
@@ -721,7 +754,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn empty_list_asks_for_rescan() {
-        let (opener, _ctl) = g502_opener(1, vec![]);
+        let (opener, _ctl) = g502_opener(vec![]);
         // the mouse is asleep at start: no receiver to find
         let receiver = opener.receivers.lock().unwrap().pop().unwrap();
         let (manager, mut rx, _dir) = start(opener.clone());
@@ -736,7 +769,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn unplug_removes_device() {
-        let (opener, ctl) = g502_opener(1, vec![]);
+        let (opener, ctl) = g502_opener(vec![]);
         let (manager, mut rx, _dir) = start(opener);
         next(&mut rx, added).await;
 
@@ -751,12 +784,41 @@ mod tests {
         assert!(manager.list().devices.is_empty());
     }
 
+    /// A mouse left on an on-board slot goes back to slot 1 after onboard mode (the mouse refuses
+    /// setCurrentProfile in host mode); one on slot 1 is not asked to select it again.
     #[tokio::test(start_paused = true)]
-    async fn host_mode_reset_on_open() {
-        let (opener, ctl) = g502_opener(2, vec![]);
-        let (_manager, mut rx, _dir) = start(opener);
-        next(&mut rx, added).await;
-        let set_onboard = frame::request(1, 0x09, 1, &[1]).to_vec();
-        assert!(ctl.writes().contains(&set_onboard));
+    async fn shutdown_restores_slot_1_only_when_moved() {
+        for moved in [false, true] {
+            let mut script = vec![
+                reply(0x0A, 2, &[], &[]),
+                profiles_descr(),
+                reply(0x0A, 4, &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], &[]),
+                reply(0x09, 1, &[1], &[]),
+            ];
+            if moved {
+                script.push(reply(0x09, 3, &[0, 1], &[]));
+            }
+            let (opener, ctl) = g502_opener(script);
+            let (manager, mut rx, _dir) = start(opener);
+            next(&mut rx, added).await;
+            let d = manager.get(&id()).unwrap();
+            d.slot_moved.store(moved, Ordering::SeqCst);
+            manager.shutdown().await;
+
+            let slot1 = frame::request(1, 0x09, 3, &[0, 1]).to_vec();
+            // spy off, the factory remap table (11 buttons), onboard mode, then slot 1 if moved
+            let mut want = vec![
+                frame::request(1, 0x0A, 2, &[]).to_vec(),
+                frame::request(1, 0x09, 0, &[]).to_vec(),
+                frame::request(1, 0x0A, 4, &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]).to_vec(),
+                frame::request(1, 0x09, 1, &[1]).to_vec(),
+            ];
+            if moved {
+                want.push(slot1.clone());
+            }
+            let writes = ctl.writes();
+            assert!(writes.ends_with(&want), "moved {moved}: {writes:02x?}");
+            assert_eq!(writes.contains(&slot1), moved);
+        }
     }
 }

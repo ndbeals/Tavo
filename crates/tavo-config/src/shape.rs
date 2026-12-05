@@ -12,7 +12,7 @@ use serde_json::Value as Json;
 use tavo_core::config::is_valid_id;
 
 use crate::Value;
-use crate::types::stage_number;
+use crate::types::{button_key, stage_number};
 
 /// What a value can be in a file.
 #[derive(Clone, Debug)]
@@ -65,8 +65,8 @@ pub enum KeyKind {
     Id,
     /// A DPI stage's number, from 1.
     Stage,
-    /// Any key that isn't empty, such as one in a button's value.
-    Any,
+    /// A button's name, `g1` to `g16`.
+    Button,
 }
 
 /// A table's fields, in Rust field order.
@@ -136,7 +136,7 @@ impl KeyKind {
         let allowed = match self {
             KeyKind::Id => is_valid_id(key),
             KeyKind::Stage => stage_number(key).is_some(),
-            KeyKind::Any => !key.is_empty(),
+            KeyKind::Button => button_key(key).is_some(),
         };
         allowed.then(|| value.clone())
     }
