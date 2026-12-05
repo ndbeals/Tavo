@@ -46,6 +46,7 @@ icons! {
     "pin-off" => "keep_off",
     "redo-2" => "redo",
     "refresh-cw" => "sync",
+    "refresh-cw-off" => "sync_problem",
     "rotate-ccw" => "restart_alt",
     "save" => "save",
     "settings" => "settings",

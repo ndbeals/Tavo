@@ -6,6 +6,7 @@ use gpui_kit::component::select::{Select as KitSelect, SelectState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use crate::assets::MONO_FONT;
 use crate::theme::ActivePalette as _;
 
 /// A select row that may be shown but not picked.
@@ -54,6 +55,8 @@ where
     dot: Option<Hsla>,
     placeholder: Option<SharedString>,
     disabled: bool,
+    mini: bool,
+    sunken: bool,
 }
 
 impl<D> Select<D>
@@ -67,6 +70,8 @@ where
             dot: None,
             placeholder: None,
             disabled: false,
+            mini: false,
+            sunken: false,
         }
     }
 
@@ -85,6 +90,18 @@ where
         self.disabled = disabled;
         self
     }
+
+    /// 22 high with 12 mono text: a choice within a list row ("in focus").
+    pub fn mini(mut self) -> Self {
+        self.mini = true;
+        self
+    }
+
+    /// Filled with `frame`, as screen 16's "Inherits from".
+    pub fn sunken(mut self) -> Self {
+        self.sunken = true;
+        self
+    }
 }
 
 impl<D> RenderOnce for Select<D>
@@ -93,10 +110,22 @@ where
     <D::Item as SearchableListItem>::Value: PartialEq + Clone,
 {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let p = cx.palette();
+        let fill = if self.sunken { p.frame } else { p.background };
+        let height = px(if self.mini { 22. } else { 28. });
         let select = KitSelect::new(&self.state)
             // Midnight Ink; the kit tints its fields.
-            .bg(cx.palette().background)
+            .bg(fill)
             .text_size(px(13.))
+            .when(self.mini, |select| {
+                select
+                    .h(height)
+                    // The kit's padding leaves no room for "while running" at screen 16's width.
+                    .pl(px(8.))
+                    .pr(px(6.))
+                    .font_family(MONO_FONT)
+                    .text_size(px(12.))
+            })
             .disabled(self.disabled)
             .when(self.dot.is_some(), |select| select.pl(px(20.)))
             .when_some(self.placeholder, |select, text| select.placeholder(text));
@@ -104,7 +133,7 @@ where
         div()
             .relative()
             .w_full()
-            .h(px(28.))
+            .h(height)
             .child(select)
             .when_some(self.dot, |this, color| {
                 this.child(

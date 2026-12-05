@@ -37,12 +37,12 @@ pub fn page_state(state: &State, device: Option<&DeviceState>, profile: &Profile
 
 /// A page's header, 55 high with its hairline: the title, the profile line under it and the
 /// actions at the right, 8 apart.
-pub fn page_header(
+pub fn page_header<L: IntoElement>(
     title: &'static str,
-    line: Option<String>,
+    line: Option<L>,
     actions: Vec<AnyElement>,
     cx: &App,
-) -> impl IntoElement + use<> {
+) -> impl IntoElement + use<L> {
     let p = cx.palette();
     let titles = div()
         .min_w_0()

@@ -34,6 +34,7 @@ icon_assets!(
         MousePointerClick,
         Pin,
         PinOff,
+        RefreshCwOff,
         RotateCcw,
         Save,
         Shield,
