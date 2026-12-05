@@ -40,6 +40,13 @@ struct Target {
     mouse: String,
 }
 
+/// A delete or add rewrites stages from what the rows hold.
+#[derive(Clone, Copy)]
+enum Waiting {
+    Delete(u8),
+    Add,
+}
+
 /// One stage's input. Kept once made, so a switch of profile never takes a field being typed in.
 struct Field {
     input: Entity<InputState>,
@@ -52,6 +59,10 @@ pub struct DpiPage {
     session: Entity<Session>,
     /// By stage number.
     fields: BTreeMap<u8, Field>,
+    /// Changes sent and not yet answered: until then the daemon's news is older than the fields.
+    unanswered: u32,
+    /// Asked while a change was out: it runs once the rows are current again.
+    waiting: Option<(Target, Waiting)>,
     _session: Subscription,
 }
 
@@ -66,6 +77,8 @@ impl DpiPage {
         let mut page = DpiPage {
             session,
             fields: BTreeMap::new(),
+            unanswered: 0,
+            waiting: None,
             _session: observer,
         };
         page.sync(window, cx);
@@ -132,8 +145,10 @@ impl DpiPage {
                 }
             });
         }
+        let waiting = self.unanswered > 0;
         for (stage, field) in &mut self.fields {
-            if Self::typing(field, window, cx) {
+            let ahead = waiting && (field.filled.as_ref()).is_some_and(|(of, _)| *of == target);
+            if ahead || Self::typing(field, window, cx) {
                 continue;
             }
             let row = rows.iter().find(|r| r.stage == *stage);
@@ -215,7 +230,19 @@ impl DpiPage {
         }
     }
 
+    /// Keeps `what` for later if a change is still out.
+    fn wait(&mut self, what: Waiting, cx: &App) -> bool {
+        if self.unanswered == 0 {
+            return false;
+        }
+        self.waiting = self.shown(cx).map(|(target, ..)| (target, what));
+        true
+    }
+
     fn delete(&mut self, stage: u8, window: &mut Window, cx: &mut Context<Self>) {
+        if self.wait(Waiting::Delete(stage), cx) {
+            return;
+        }
         let Some((target, mut rows)) = self.rows(cx) else {
             return;
         };
@@ -237,6 +264,9 @@ impl DpiPage {
     }
 
     fn add(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.wait(Waiting::Add, cx) {
+            return;
+        }
         self.commit_all(window, cx);
         let Some((target, rows)) = self.rows(cx) else {
             return;
@@ -283,11 +313,24 @@ impl DpiPage {
         let reply = self.session.update(cx, |session, cx| {
             session.request(Request::Change(change), cx)
         });
-        // A refused change leaves a field showing what was typed, so fill again after the reply.
+        self.unanswered += 1;
+        // A refused change leaves a field showing what was typed, so fill again once all are
+        // answered.
         cx.spawn_in(window, async move |this, cx| {
             let _ = reply.await;
             this.update_in(cx, |this, window, cx| {
+                this.unanswered -= 1;
                 this.sync(window, cx);
+                let next = this.waiting.take_if(|_| this.unanswered == 0);
+                // Not if the page has moved to another profile or mouse.
+                if let Some((of, what)) = next
+                    && this.shown(cx).is_some_and(|(target, ..)| target == of)
+                {
+                    match what {
+                        Waiting::Delete(stage) => this.delete(stage, window, cx),
+                        Waiting::Add => this.add(window, cx),
+                    }
+                }
                 cx.notify();
             })
         })
@@ -799,7 +842,7 @@ mod tests {
 
     #[gpui_kit::test]
     fn clicks_send_what_was_typed_first(cx: &mut TestAppContext) {
-        let (window, mut requests, _daemon) = open(cx);
+        let (window, mut requests, daemon) = open(cx);
         focus_stage(window, 1, cx);
         type_over(window, "900", cx);
         click_row(window, "dpi-default", 4, cx);
@@ -811,6 +854,7 @@ mod tests {
                 set("shooter", vec![MouseSetting::DefaultStage(Some(4))]),
             ]
         );
+        testing::answer_all(&daemon, 2, cx);
         // The default already: nothing to say.
         click_row(window, "dpi-default", 2, cx);
         assert_eq!(sent(&mut requests), []);
@@ -825,6 +869,20 @@ mod tests {
             dpi: None,
         };
         assert_eq!(sent(&mut requests), [set("shooter", vec![gone])]);
+    }
+
+    /// A delete rewrites the stages below from the rows, so it waits for the rows to be current.
+    #[gpui_kit::test]
+    fn a_delete_waits_for_the_change_before_it(cx: &mut TestAppContext) {
+        let (window, mut requests, daemon) = open(cx);
+        focus_stage(window, 5, cx);
+        type_over(window, "900", cx);
+        press(window, "enter", cx);
+        assert_eq!(sent(&mut requests).len(), 1);
+        click_row(window, "dpi-delete", 1, cx);
+        assert_eq!(sent(&mut requests), []);
+        testing::answer_all(&daemon, 1, cx);
+        assert_eq!(sent(&mut requests).len(), 1);
     }
 
     #[gpui_kit::test]

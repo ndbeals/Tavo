@@ -102,6 +102,15 @@ pub fn type_over(window: AnyWindowHandle, text: &str, cx: &mut TestAppContext) {
     cx.run_until_parked();
 }
 
+/// Says the first `n` requests are done: until then a page keeps what it sent.
+pub fn answer_all(daemon: &UnboundedSender<Inbound>, n: u64, cx: &mut TestAppContext) {
+    for id in 1..=n {
+        let result = Ok(crate::protocol::Reply::Done);
+        daemon.send(Inbound::Reply { id, result }).unwrap();
+    }
+    cx.run_until_parked();
+}
+
 pub fn sent(requests: &mut UnboundedReceiver<Envelope>) -> Vec<Request> {
     std::iter::from_fn(|| requests.try_recv().ok())
         .map(|envelope| envelope.request)

@@ -21,7 +21,11 @@ tavo-core.workspace = true
 tavo-ipc.workspace = true
 interprocess.workspace = true
 jiff.workspace = true
-tokio = { workspace = true, features = ["sync"] }
+jsonrpsee = { workspace = true, features = ["client-core"] }
+tokio = { workspace = true, features = ["rt", "sync", "macros", "time"] }
+tracing.workspace = true
+tracing-appender.workspace = true
+tracing-subscriber = { workspace = true, features = ["env-filter", "fmt", "registry"] }
 gpui-kit.workspace = true
 rust-embed.workspace = true
 serde.workspace = true
@@ -33,4 +37,5 @@ embed-resource.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+tokio = { workspace = true, features = ["rt", "macros", "test-util"] }
 gpui-kit = { workspace = true, features = ["test-support"] }

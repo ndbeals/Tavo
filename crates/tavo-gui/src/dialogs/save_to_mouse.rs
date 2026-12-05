@@ -49,6 +49,8 @@ enum Done {
     /// Saved, but not everything went to the mouse as set.
     Warnings(Vec<String>),
     Failed(String),
+    /// Sent and never answered: the mouse may or may not have been written.
+    Unknown(String),
 }
 
 struct Save {
@@ -97,6 +99,7 @@ impl Save {
             Some(Done::Saved) => (format!("Saved {name}"), "Close"),
             Some(Done::Warnings(_)) => (format!("Saved {name}, with warnings"), "Close"),
             Some(Done::Failed(_)) => (format!("Couldn't save {name}"), "Close"),
+            Some(Done::Unknown(_)) => (format!("{name} may not have been saved"), "Close"),
         };
         DialogNow {
             title: title.into(),
@@ -167,6 +170,7 @@ fn left(name: &str, done: Option<&Done>) -> Option<String> {
             warnings.join("; ")
         )),
         Done::Failed(why) => Some(format!("Couldn't save {name}: {why}")),
+        Done::Unknown(why) => Some(format!("{name} may or may not have been saved: {why}")),
     }
 }
 
@@ -200,7 +204,11 @@ async fn write(
     Some(match saved.await {
         Ok(Reply::Saved(reply)) if reply.warnings.is_empty() => Done::Saved,
         Ok(Reply::Saved(reply)) => Done::Warnings(reply.warnings),
-        Ok(_) => Done::Failed("The daemon didn't say whether it saved.".into()),
+        Ok(_) => Done::Unknown("The daemon didn't say whether it saved.".into()),
+        Err(error) if error.code.is_none() => Done::Unknown(format!(
+            "{}. The write may have happened: check the slot before saving again.",
+            error.message
+        )),
         Err(error) => Done::Failed(error.message),
     })
 }
@@ -302,7 +310,7 @@ fn body(save: &Entity<Save>, cx: &mut App) -> AnyElement {
     };
     match &save.done {
         Some(Done::Saved) => return note("The mouse has it.".into()).into_any_element(),
-        Some(Done::Failed(why)) => {
+        Some(Done::Failed(why) | Done::Unknown(why)) => {
             return note(why.clone().into())
                 .text_color(p.red)
                 .into_any_element();

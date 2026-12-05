@@ -365,6 +365,8 @@ impl FakeDaemon {
                 resolved,
             },
             lighting,
+            // The fake resolves without the lock, as the daemon will from D5.
+            lighting_locked_by: None,
             lighting_off,
             running_apps: running.unwrap_or_default(),
             saved_at: self.written.get(id).and_then(|w| w.at),
