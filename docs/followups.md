@@ -41,15 +41,15 @@ testing that a normal-user process can reach the admin daemon's pipe.
 With G HUB closed, and only with the user's OK to run the default instance (it opens the mouse):
 
 - [ ] At sign-in with Start with Windows on, the icon appears.
-- [ ] Task Manager → Details → Elevated column: `tavod.exe` yes, `tavo-tray.exe` and the window it opens no (needs
-      project 3).
+- [x] Task Manager → Details → Elevated column: `tavod.exe` yes, `tavo-tray.exe` and the window it opens no (needs
+      project 3). Done 2026-12-04 (H2), shown indirectly: a non-admin query can't read `tavod.exe`'s command line but can read `tavo-tray.exe`'s.
 - [ ] At sign-in, the elevated scheduled-task daemon's tray start (`explorer.exe <path to tavo-tray.exe>`, retried
       12 times) doesn't start a second Explorer shell while none is up yet. If it can, wait for the shell
       (`Shell_TrayWnd`, or `explorer.exe` in the session) before each try. Check before the elevated tray start
       ships to main.
-- [ ] A normal-user `tavo-tray` and `tavo` CLI can connect to the admin daemon's pipe (the pipe's integrity label).
+- [x] A normal-user `tavo-tray` and `tavo` CLI can connect to the admin daemon's pipe (the pipe's integrity label). Done 2026-12-04 (H2): `daemon status` from a normal prompt showed `admin: yes`, and the tray stopped the admin daemon.
 - [ ] Left-click opens the window; a second left-click brings it to the front (needs project 4).
-- [ ] Quit tavo removes the icon, and the mouse is back on its onboard profile.
+- [x] Quit tavo removes the icon, and the mouse is back on its onboard profile. Done 2026-12-04: quitting from the tray menu stopped the daemon, the tray exited, and tilt worked again in onboard mode.
 - [ ] `tavo daemon stop` removes the icon; so does killing `tavod.exe` in Task Manager.
 - [ ] Restarting Explorer brings the icon back (`tray-icon` 0.28 handles `TaskbarCreated`; not tried).
 - [ ] Right-click → Quit tavo while the menu is open closes cleanly (not tried).
