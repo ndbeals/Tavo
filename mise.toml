@@ -78,6 +78,11 @@ description = "Run the window on the fake daemon (instance dev, so it never take
 env = { TAVO_INSTANCE = "dev" }
 run = "cargo run -p tavo-gui --features fake --"
 
+[tasks."gui:screens"]
+description = "Capture one dev screen of the window beside its approved design: -- <id>"
+env = { TAVO_INSTANCE = "dev" }
+run = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/gui-screens.ps1"
+
 [tasks.schema]
 description = "Regenerate the JSON schema files"
 env = { TAVO_UPDATE_SCHEMA = "1" }
