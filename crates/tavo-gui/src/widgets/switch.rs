@@ -7,6 +7,7 @@ use gpui_kit::component::{ActiveTheme as _, ThemeStyled as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use super::dimmed::self_dim;
 use crate::theme::ActivePalette as _;
 
 type ChangeHandler = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
@@ -70,7 +71,7 @@ impl RenderOnce for Switch {
                 .id(text_id)
                 .text_size(px(13.))
                 .line_height(px(18.))
-                .when(disabled, |text| text.opacity(0.5))
+                .when(self_dim(disabled), |text| text.opacity(0.5))
                 .when_some(handler, |text, handler| {
                     text.on_click(move |_, window, cx| handler(&!on, window, cx))
                 })
@@ -93,12 +94,15 @@ impl RenderOnce for Switch {
         let track = if on { p.accent } else { p.border };
         let knob = match (on, disabled) {
             (true, _) => p.background,
-            (false, false) => p.text,
             // A light knob at full strength would look as if it worked.
-            (false, true) => p.text.opacity(0.5),
+            (false, _) if self_dim(disabled) => p.text.opacity(0.5),
+            (false, _) => p.text,
         };
         // Only the track fades when disabled: element opacity would show it through the knob.
-        let track = if disabled { track.opacity(0.5) } else { track };
+        let track = match self_dim(disabled) {
+            true => track.opacity(0.5),
+            false => track,
+        };
         let focused = focus.is_focused(window);
         let switch = BaseSwitch::new(self.id.clone())
             .checked(on)

@@ -27,7 +27,8 @@ pub struct ScaleDot {
 
 /// A 3 high `panel` line with a 10 dot per stage, `accent` ringed and filled for the default,
 /// its number above it, and the ticks under it in 12 mono. 68 high. A dot is a button with the id
-/// `("dpi-dot", stage)`; the scale only shows values, it doesn't set them.
+/// `("dpi-dot", stage)`; the scale only shows values, it doesn't set them. Without `on_click`
+/// the dots aren't Tab stops.
 #[derive(IntoElement)]
 pub struct DpiScale {
     dots: Vec<ScaleDot>,
@@ -66,6 +67,8 @@ impl RenderOnce for DpiScale {
                 .h(px(30.))
                 .p_0()
                 .accessibility_label(format!("Stage {}", dot.stage))
+                // A dot that does nothing is not a place for Tab.
+                .tab_stop(handler.is_some())
                 .when_some(handler, |button, handler| {
                     button.on_click(move |_, window, cx| handler(dot.stage, window, cx))
                 })

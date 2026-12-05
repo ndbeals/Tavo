@@ -8,7 +8,7 @@ use gpui_kit::component::input::{Input as KitInput, InputState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::input::focus_on_press;
+use super::input::{focus_on_press, pass_on_if_disabled};
 use crate::assets::MONO_FONT;
 use crate::theme::ActivePalette as _;
 
@@ -50,7 +50,8 @@ impl NumberField {
 }
 
 impl RenderOnce for NumberField {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        pass_on_if_disabled(&self.state, self.disabled, window, cx);
         let (muted, fill) = (cx.palette().muted_text, cx.palette().background);
         // Screen 14 stands a right-aligned value well off its unit.
         let apart = px(if self.right { 14. } else { 0. });

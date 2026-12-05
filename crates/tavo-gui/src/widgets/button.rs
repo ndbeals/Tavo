@@ -8,6 +8,7 @@ use gpui_kit::component::{Disableable as _, Selectable};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use super::dimmed::self_dim;
 use super::{Icon, mono_tooltip};
 use crate::assets::MONO_FONT;
 use crate::theme::{ActivePalette as _, Palette};
@@ -395,7 +396,7 @@ impl RenderOnce for Button {
             .disabled(self.disabled)
             .loading(self.loading)
             .selected(self.selected)
-            .when(self.disabled, |b| b.opacity(0.5))
+            .when(self_dim(self.disabled), |b| b.opacity(0.5))
             .when_some(name, |b, name| b.accessibility_label(name))
             .when_some(self.on_click, |b, on_click| {
                 b.on_click(move |event, window, cx| on_click(event, window, cx))

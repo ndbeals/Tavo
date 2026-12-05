@@ -54,7 +54,7 @@ pub(super) fn battery_words(reading: &BatteryReading, now: SystemTime) -> String
 /// The battery as last read; an offline device shows none. Dim while it sleeps.
 // shortcut: a reading without a percentage shows no battery, until a device that reports one
 // needs the voltage alone.
-pub(super) fn battery_line(device: &DeviceState, warn_at: u8) -> Option<BatteryLine> {
+pub(crate) fn battery_line(device: &DeviceState, warn_at: u8) -> Option<BatteryLine> {
     if matches!(device.presence, Presence::Offline { .. }) {
         return None;
     }

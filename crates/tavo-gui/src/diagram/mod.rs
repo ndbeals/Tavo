@@ -42,6 +42,8 @@ pub struct Diagram {
     pub lighting: Vec<(String, [u8; 3])>,
     /// Draws the top view alone, filling the box.
     pub top_only: bool,
+    /// Only shows: nothing in it takes a click or the keyboard.
+    pub disabled: bool,
 }
 
 impl Diagram {
@@ -256,6 +258,7 @@ impl Diagram {
             Some(row.child(self.callout(callout, left, k, on_select.clone(), p)))
         });
         let origin = bounds.origin;
+        let disabled = self.disabled;
         div()
             .id("diagram")
             .test_support()
@@ -264,11 +267,13 @@ impl Diagram {
             .h(bounds.size.height)
             .children(captions)
             .children(callouts)
-            .on_click(move |event, window, cx| {
-                let at = event.position() - origin;
-                if let Some(button) = layout::hit(fit.to_frame((at.x.into(), at.y.into()))) {
-                    on_select(button, window, cx);
-                }
+            .when(!disabled, |diagram| {
+                diagram.on_click(move |event, window, cx| {
+                    let at = event.position() - origin;
+                    if let Some(button) = layout::hit(fit.to_frame((at.x.into(), at.y.into()))) {
+                        on_select(button, window, cx);
+                    }
+                })
             })
             .into_any_element()
     }
@@ -328,10 +333,10 @@ impl Diagram {
         });
         let accent = p.accent;
         let (selected_bg, hover_bg) = (p.selected, p.panel);
+        let disabled = self.disabled;
         let button = div()
             .id(("callout", usize::from(number)))
             .test_support()
-            .tab_index(0)
             .role(Role::Button)
             .aria_label(name)
             .h(size(layout::CALLOUT_HEIGHT))
@@ -347,14 +352,18 @@ impl Diagram {
             .text_size(size(13.))
             .line_height(size(18.))
             .text_color(color)
-            .cursor_pointer()
-            .map(|button| match selected {
-                true => button.bg(selected_bg),
-                false => button.hover(move |style| style.bg(hover_bg)),
-            })
-            .on_click(move |_, window, cx| {
-                cx.stop_propagation();
-                on_select(number, window, cx);
+            .when(selected, |button| button.bg(selected_bg))
+            .when(!disabled, |button| {
+                button
+                    .tab_index(0)
+                    .cursor_pointer()
+                    .when(!selected, |button| {
+                        button.hover(move |style| style.bg(hover_bg))
+                    })
+                    .on_click(move |_, window, cx| {
+                        cx.stop_propagation();
+                        on_select(number, window, cx);
+                    })
             });
         if left {
             // The G-keys line up in a 28 column, the dot at its start.

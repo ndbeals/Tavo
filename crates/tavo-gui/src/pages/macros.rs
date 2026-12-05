@@ -3,7 +3,7 @@
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::header::{page_header, page_state};
+use super::header::{page_header, page_state, read_only_banner, read_only_body};
 use super::macros_vm::{
     Kind, MacroRow, Part, edit_text, find_def, macro_list, media_keys, mouse_name, move_losses,
     move_targets, new_name, new_steps, parts, runs_on_mouse, step_label, step_value, steps_mut,
@@ -925,13 +925,13 @@ impl MacrosPage {
             .disabled(read_only)
             .on_click(cx.listener(|page, _, window, cx| page.delete(window, cx)));
 
-        let editor = div()
+        let banner = read_only_banner(self.session.read(cx).state(), &card.key.0)
+            .map(|banner| div().flex_none().mb(px(16.)).child(banner));
+        let body = div()
             .flex_1()
-            .min_w_0()
-            .h_full()
+            .min_h_0()
             .flex()
             .flex_col()
-            .p(px(16.))
             .child(
                 div()
                     .flex_none()
@@ -979,6 +979,15 @@ impl MacrosPage {
                     )
                     .child(delete),
             );
+        let editor = div()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .flex_col()
+            .p(px(16.))
+            .children(banner)
+            .child(read_only_body(body, read_only));
         Some(editor.into_any_element())
     }
 }

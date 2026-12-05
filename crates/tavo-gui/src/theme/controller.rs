@@ -121,8 +121,8 @@ fn apply(cx: &mut App) {
     let name = controller.selected.as_str();
     let (palette, config) = match controller.files.iter().find(|t| t.name == name) {
         Some(theme) => {
-            // shortcut: skipped keys aren't shown anywhere; list them with the file errors
-            // when the problems popover exists.
+            // shortcut: skipped keys and theme files that fail aren't shown anywhere (the
+            // problems popover lists the daemon's config only); show them once the spec says where.
             let (mut palette, _problems) = resolve(&builtin(), &theme.colors);
             palette.mode = theme.mode;
             // The kit's config fills the slots the palette doesn't have. A file that is broken

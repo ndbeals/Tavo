@@ -5,11 +5,13 @@ use std::path::{Path, PathBuf};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use super::settings::open_folder;
 use crate::model::ProfileId;
 use crate::protocol::{DeviceState, GhubState, Presence};
 use crate::session::State;
+use crate::shell::problems::{Problem, profile_error};
 use crate::theme::ActivePalette as _;
-use crate::widgets::Button;
+use crate::widgets::{Banner, Button, Dimmed};
 
 /// What a page may do with the profile it shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,6 +44,76 @@ pub fn page_state(state: &State, device: Option<&DeviceState>, profile: &Profile
         can_save: !read_only && live,
         live,
     }
+}
+
+/// 25c: why `profile` takes no edits here, with the way to its file. `None` while it does.
+pub fn read_only_banner(state: &State, profile: &ProfileId) -> Option<impl IntoElement + use<>> {
+    let config = state.config.as_ref()?;
+    let file = format!("{profile}.toml");
+    if !refuses_edits(state, &["profiles", &file]) {
+        return None;
+    }
+    // Without an error to show, the file is only named.
+    let what = match profile_error(config, profile) {
+        Some(Problem {
+            line: Some(line),
+            message,
+            ..
+        }) => format!(" line {line} · {message}"),
+        _ => String::new(),
+    };
+    let path = PathBuf::from(&config.config_dir)
+        .join("profiles")
+        .join(&file);
+    let open = Button::new("banner-open", "Open file")
+        .on_click(move |_, _, cx| open_folder(path.clone(), cx));
+    let banner = Banner::new("This profile's file has a problem, so it's read-only here.")
+        .location(format!(
+            "profiles/{file}{what} · the last good version stays in use"
+        ))
+        .action(open);
+    Some(
+        div()
+            .id("read-only-banner")
+            .test_support()
+            .flex_none()
+            .child(banner),
+    )
+}
+
+/// 23b: a sleeping mouse's pages still take edits.
+pub fn asleep_hint(
+    device: Option<&DeviceState>,
+    may: PageState,
+    cx: &App,
+) -> Option<impl IntoElement + use<>> {
+    let asleep = device.is_some_and(|d| d.presence == Presence::Asleep);
+    (asleep && !may.read_only).then(|| {
+        div()
+            .id("asleep-hint")
+            .test_support()
+            .flex_none()
+            .px(px(16.))
+            .py(px(8.))
+            .text_size(px(12.))
+            .line_height(px(16.))
+            .text_color(cx.palette().muted_text)
+            .child("Pages stay editable while the mouse sleeps.")
+    })
+}
+
+/// A page's body, or the part of it, that shows a profile: while that is read-only, at half
+/// strength and out of the mouse's reach (the wheel still scrolls). Call it after the last child.
+/// The controls in it are the page's to disable, for the keyboard.
+pub fn read_only_body<E>(body: E, read_only: bool) -> AnyElement
+where
+    E: Styled + ParentElement + IntoElement,
+{
+    if !read_only {
+        return body.into_any_element();
+    }
+    let cover = div().absolute().inset_0().block_mouse_except_scroll();
+    Dimmed::new(body.relative().opacity(0.5).child(cover)).into_any_element()
 }
 
 /// A page's header, 55 high with its hairline: the title, the profile line under it and the

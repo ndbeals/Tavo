@@ -47,6 +47,7 @@ pub fn open_on(
         crate::assets::load_fonts(cx);
         crate::theme::init(cx);
         crate::widgets::init(cx);
+        crate::shell::bind_keys(cx);
         let session = cx.new(|cx| Session::new(Connection { outbound, inbound }, cx));
         let options = WindowOptions {
             window_bounds: size.map(|size| {

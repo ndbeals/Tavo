@@ -69,6 +69,11 @@ impl BatteryLine {
         self
     }
 
+    #[cfg(test)]
+    pub fn is_dim(&self) -> bool {
+        self.dim
+    }
+
     pub fn tooltip(mut self, tooltip: impl Into<SharedString>) -> Self {
         self.tooltip = Some(tooltip.into());
         self
@@ -111,6 +116,7 @@ pub struct DeviceBlock {
     state: SharedString,
     hint: Option<SharedString>,
     problems: usize,
+    on_problems: Option<ClickHandler>,
     status: Option<(IconName, Tone)>,
     on_click: Option<ClickHandler>,
     trigger: bool,
@@ -129,6 +135,7 @@ impl DeviceBlock {
             state: state_line.into(),
             hint: None,
             problems: 0,
+            on_problems: None,
             status: None,
             on_click: None,
             trigger: false,
@@ -150,6 +157,15 @@ impl DeviceBlock {
     /// No tag for 0.
     pub fn problems(mut self, count: usize) -> Self {
         self.problems = count;
+        self
+    }
+
+    /// Makes the tag a button of its own: a click on it is not one on the block.
+    pub fn on_problems(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_problems = Some(Box::new(handler));
         self
     }
 
@@ -227,6 +243,10 @@ impl RenderOnce for DeviceBlock {
         let icon = self
             .status
             .map(|(icon, tone)| Icon::new(icon).size(px(15.)).color(tone.color(&p)));
+        // A dropdown draws the tag itself, outside its trigger.
+        let tag = (!self.trigger)
+            .then(|| problems_tag(self.problems, self.on_problems, px(10.), cx))
+            .flatten();
         let content = div()
             .w_full()
             .flex()
@@ -277,37 +297,65 @@ impl RenderOnce for DeviceBlock {
                         .child(hint),
                 )
             })
+            // The room the problems tag goes over.
             .when(self.problems > 0, |this| {
-                let text = match self.problems {
-                    1 => "1 problem".into(),
-                    count => format!("{count} problems"),
-                };
-                this.child(
-                    div()
-                        .mt(px(6.))
-                        .child(Tag::new(TagKind::Danger, text).icon(IconName::CircleAlert)),
-                )
+                this.child(div().mt(px(6.)).h(px(20.)))
             });
         let outer = div()
             .group(GROUP)
+            .relative()
             .w_full()
             .border_b_1()
             .border_color(p.border);
         if !clickable {
-            return outer.child(content);
+            return outer.child(content).children(tag);
         }
         let colors = [transparent_black(), p.text, p.selected, p.selected];
-        outer.child(
-            bare("device-block", colors, transparent_black(), cx)
-                .w_full()
-                .h_auto()
-                .px_0()
-                .rounded_none()
-                .accessibility_label(self.name)
-                .when_some(self.on_click, |block, handler| block.on_click(handler))
-                .child(content),
-        )
+        outer
+            .child(
+                bare("device-block", colors, transparent_black(), cx)
+                    .w_full()
+                    .h_auto()
+                    .px_0()
+                    .rounded_none()
+                    .accessibility_label(self.name)
+                    .when_some(self.on_click, |block, handler| block.on_click(handler))
+                    .child(content),
+            )
+            .children(tag)
     }
+}
+
+/// "N problems", `bottom` above the bottom of what it is put in. A button beside the block's own,
+/// never inside it or a dropdown's trigger: those would take its click, and Enter on it.
+fn problems_tag(
+    count: usize,
+    on_click: Option<ClickHandler>,
+    bottom: Pixels,
+    cx: &App,
+) -> Option<Div> {
+    let text: SharedString = match count {
+        0 => return None,
+        1 => "1 problem".into(),
+        count => format!("{count} problems").into(),
+    };
+    let none = transparent_black();
+    let button = bare("problems-tag", [none; 4], none, cx)
+        .h(px(20.))
+        .p_0()
+        .rounded_full()
+        .accessibility_label(text.clone())
+        .tab_stop(on_click.is_some())
+        .when_some(on_click, |button, handler| button.on_click(handler))
+        .child(Tag::new(TagKind::Danger, text).icon(IconName::CircleAlert));
+    Some(
+        div()
+            .absolute()
+            .left(px(12.))
+            .bottom(bottom)
+            .occlude()
+            .child(button),
+    )
 }
 
 type OpenHandler = Box<dyn Fn(&bool, &mut Window, &mut App)>;
@@ -417,9 +465,11 @@ fn row(
 }
 
 impl RenderOnce for DeviceDropdown {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let mut block = self.block;
         block.trigger = true;
+        // 10 above the block's hairline.
+        let tag = problems_tag(block.problems, block.on_problems.take(), px(11.), cx);
         let items = self.items;
         let on_select = self.on_select;
         let on_open_change = self.on_open_change;
@@ -427,7 +477,7 @@ impl RenderOnce for DeviceDropdown {
         // 23a: over the block's bottom padding. It also sits 8 in from the sidebar's edge, since
         // the kit keeps a popover that far inside the window.
         popover.offset = Some(px(-4.));
-        popover
+        let popover = popover
             .trigger(block)
             .when_some(self.open, |popover, open| popover.open(open))
             .when_some(on_open_change, |popover, handler| {
@@ -452,6 +502,13 @@ impl RenderOnce for DeviceDropdown {
                     .flex()
                     .flex_col()
                     .children(rows)
-            })
+            });
+        div()
+            .relative()
+            .w_full()
+            .flex()
+            .flex_col()
+            .child(popover)
+            .children(tag)
     }
 }

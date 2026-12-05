@@ -6,6 +6,7 @@ use gpui_kit::component::select::{Select as KitSelect, SelectState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use super::dimmed::{self_dim, undim};
 use crate::assets::MONO_FONT;
 use crate::theme::ActivePalette as _;
 
@@ -127,6 +128,8 @@ where
                     .text_size(px(12.))
             })
             .disabled(self.disabled)
+            // Its value stays muted: the kit gives no hold on that.
+            .when(undim(self.disabled), |select| select.opacity(1.))
             .when(self.dot.is_some(), |select| select.pl(px(20.)))
             .when_some(self.placeholder, |select, text| select.placeholder(text));
         // The kit has no slot before the value, so the dot is drawn over the padding.
@@ -144,7 +147,7 @@ where
                         .size(px(6.))
                         .rounded_full()
                         .bg(color)
-                        .when(self.disabled, |dot| dot.opacity(0.5)),
+                        .when(self_dim(self.disabled), |dot| dot.opacity(0.5)),
                 )
             })
     }

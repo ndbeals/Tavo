@@ -7,7 +7,9 @@ use super::buttons_vm::{
     Kind, binding, binding_label, button_title, callouts, choices, reset_label, reset_settings,
     set_here, snap_dpi,
 };
-use super::header::{page_header, page_state, save_button};
+use super::header::{
+    asleep_hint, page_header, page_state, read_only_banner, read_only_body, save_button,
+};
 use crate::diagram::Diagram;
 use crate::model::{
     ButtonAction, ProfileId, combo_text, inheritance, model_key, name_of, parse_combo,
@@ -524,8 +526,12 @@ impl Render for ButtonsPage {
         let drawing = self.shown(cx).map(|(target, _, detail)| Diagram {
             callouts: callouts(detail, &target.mouse, target.gshift),
             selected: Some(target.button),
+            disabled: may.read_only,
             ..Default::default()
         });
+        let banner = read_only_banner(state, profile)
+            .map(|banner| div().flex_none().px(px(16.)).pt(px(16.)).child(banner));
+        let hint = asleep_hint(device, may, cx);
 
         let layers = ["Base".into(), "G-Shift".into()];
         let layer = Segmented::new("layer", &layers, usize::from(self.gshift)).on_change({
@@ -558,15 +564,21 @@ impl Render for ButtonsPage {
         });
         let header = page_header("Buttons", line, actions, cx);
         let panel = self.panel(stacked, cx);
-        div().size_full().flex().flex_col().child(header).child(
-            div()
-                .flex_1()
-                .min_h_0()
-                .flex()
-                .when(stacked, |body| body.flex_col())
-                .children(drawing)
-                .children(panel),
-        )
+        let body = div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .when(stacked, |body| body.flex_col())
+            .children(drawing)
+            .children(panel);
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(header)
+            .children(hint)
+            .children(banner)
+            .child(read_only_body(body, may.read_only))
     }
 }
 

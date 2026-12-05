@@ -47,7 +47,8 @@ impl TextInput {
 }
 
 impl RenderOnce for TextInput {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        pass_on_if_disabled(&self.state, self.disabled, window, cx);
         let p = cx.palette();
         let muted = p.muted_text;
         let fill = if self.sunken { p.frame } else { p.background };
@@ -62,6 +63,29 @@ impl RenderOnce for TextInput {
             });
         focus_on_press(&self.state, input)
     }
+}
+
+/// The kit leaves a disabled input in the Tab order (its value tracks focus whatever it is), so
+/// focus that lands there passes on, the way it was going.
+pub(super) fn pass_on_if_disabled(
+    state: &Entity<InputState>,
+    disabled: bool,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let handle = state.focus_handle(cx);
+    if !disabled || !handle.is_focused(window) {
+        return;
+    }
+    window.defer(cx, move |window, cx| {
+        // Once, however many frames saw it there.
+        if handle.is_focused(window) {
+            match window.modifiers().shift {
+                true => window.focus_prev(cx),
+                false => window.focus_next(cx),
+            }
+        }
+    });
 }
 
 /// Wraps a kit input so that a press anywhere on it types. On the padding or an affix the kit

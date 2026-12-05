@@ -7,6 +7,7 @@ use gpui_kit::*;
 
 use super::{Blocked, Shell, Switcher, switcher};
 use crate::model::{View, inheritance};
+use crate::pages::header::refuses_edits;
 use crate::protocol::{Presence, Profiles};
 use crate::theme::ActivePalette as _;
 use crate::widgets::{
@@ -46,7 +47,7 @@ impl Shell {
             (Some(blocked), _) if blocked.by_ghub() => {
                 DeviceBlock::new(name, None, "Blocked by G HUB").status(IconName::Ban, Tone::Warn)
             }
-            (_, None) => return DeviceBlock::new(name, None, "No device").into_any_element(),
+            (_, None) => DeviceBlock::new(name, None, "No device"),
             (_, Some(device)) => {
                 let battery = switcher::battery_line(device, warn_at).map(|line| {
                     let reading = device.battery.as_ref().expect("a line has a reading");
@@ -60,7 +61,12 @@ impl Shell {
                     })
             }
         };
-        if switcher == Switcher::Rail || device.is_none() {
+        let has_device = device.is_some();
+        let open = cx.listener(|this, _: &ClickEvent, window, cx| this.open_problems(window, cx));
+        let block = block
+            .problems(self.problem_list(cx).len())
+            .on_problems(open);
+        if switcher == Switcher::Rail || !has_device {
             return block.into_any_element();
         }
         let shell = cx.weak_entity();
@@ -84,9 +90,11 @@ impl Shell {
         let profiles = self.session.read(cx).state().profiles.as_ref();
         let known = profiles.is_some();
         let line = profiles.map(|profiles| profile_line(profiles, pinned));
+        let refused = refuses_edits(self.session.read(cx).state(), &["settings.toml"]);
         let pin = Button::icon_only("pin", IconName::Pin)
             .toggled(pinned)
-            .disabled(!known || off)
+            // The pin is a setting.
+            .disabled(!known || off || refused)
             .tooltip(match pinned {
                 true => "Pinned: tavo won't switch away. Click to unpin.",
                 false => "Pin: stay on this profile",

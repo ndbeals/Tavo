@@ -35,7 +35,6 @@ pub enum Overlay {
     None,
     DeviceDropdown,
     BatteryTooltip,
-    #[allow(dead_code)] // until Task 19
     Problems,
     #[allow(dead_code)] // until Task 20
     Dialog(&'static str),

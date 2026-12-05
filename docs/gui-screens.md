@@ -23,13 +23,13 @@ compared against the design by Claude only; the user has not seen them.
 | `elevated` | no PNG (R9) | run as administrator | 7, 18 | [ ] |
 | `connecting`, `stopped`, `incompatible` | no PNG (R9) | | 18 | [ ] |
 | `20-ghub` | 20-ghub-running | | 18 | [ ] |
-| `21-problems` | 21-problems | popover open | 19 | [ ] |
+| `21-problems` | 21-problems | popover open | 19 | [ ] checked by Claude, review waived |
 | `22-scan` | 22-scan-games | five games | 21 | [ ] |
-| `23a-dropdown`, `23c-tooltip`, `23d-problems-tag` | 23-sidebar-states | one device with two more in the list | 6 | [ ] 23a and 23c approved 2026-12-04; 23d with Task 19 |
-| `23b-asleep` | 23-sidebar-states | | 19 | [ ] |
+| `23a-dropdown`, `23c-tooltip`, `23d-problems-tag` | 23-sidebar-states | one device with two more in the list | 6 | [ ] 23a and 23c approved 2026-12-04; 23d checked by Claude, review waived |
+| `23b-asleep` | 23-sidebar-states | | 19 | [ ] checked by Claude, review waived |
 | `24-daemon`, `24-nodevice`, `24-nopages`, `24-quitfail`, `24-restarted` | 24-empty-states | | 18 | [ ] |
 | `25a-outofdate`, `25b-notonmouse` | 25-profiles-states | | 15 | [x] |
-| `25c-readonly` | 25-profiles-states | | 19 | [ ] |
+| `25c-readonly` | 25-profiles-states | | 19 | [ ] checked by Claude, review waived |
 | `25d-notice` | 25-profiles-states | | 22 | [ ] |
 | `26-new`, `26-addapp`, `26-delete`, `26-save`, `26-restore`, `26-quitghub` | 26-dialogs | | 20 | [ ] |
 | `27-switched`, `27-kinds` | 27-notices | | 22 | [ ] |

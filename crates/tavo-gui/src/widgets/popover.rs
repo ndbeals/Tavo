@@ -23,6 +23,19 @@ pub(super) fn shadow(cx: &App) -> Vec<BoxShadow> {
     }]
 }
 
+/// A popover's box: `background`, `strong_border`, radius 8, soft shadow. For the ones the kit
+/// can't place.
+pub fn popover_surface(cx: &App) -> Div {
+    let p = cx.palette();
+    div()
+        .bg(p.background)
+        .text_color(p.text)
+        .border_1()
+        .border_color(p.strong_border)
+        .rounded(px(8.))
+        .shadow(shadow(cx))
+}
+
 /// A popover (kit `Popover`): `background`, `strong_border`, radius 8, soft shadow. No padding: the
 /// content sets its own. The trigger is a [`super::Button`] or another `Selectable` element; with
 /// `open` set, `on_open_change` has to pass the new value back.
@@ -99,15 +112,7 @@ impl RenderOnce for Popover {
             .when_some(self.content, |popover, content| {
                 popover.content(move |_, window, cx| {
                     let state = cx.entity();
-                    let p = cx.palette();
-                    div()
-                        .bg(p.background)
-                        .text_color(p.text)
-                        .border_1()
-                        .border_color(p.strong_border)
-                        .rounded(px(8.))
-                        .shadow(shadow(cx))
-                        .child(content(&state, window, cx))
+                    popover_surface(cx).child(content(&state, window, cx))
                 })
             });
         match self.trigger {

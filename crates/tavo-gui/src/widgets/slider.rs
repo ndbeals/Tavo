@@ -5,6 +5,7 @@ use gpui_kit::component::slider::{Slider as KitSlider, SliderState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use super::dimmed::self_dim;
 use crate::assets::MONO_FONT;
 use crate::theme::ActivePalette as _;
 
@@ -42,7 +43,7 @@ impl RenderOnce for Slider {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let color = cx.palette().text;
         div()
-            .when(self.disabled, |row| row.opacity(0.5))
+            .when(self_dim(self.disabled), |row| row.opacity(0.5))
             .w_full()
             .flex()
             .items_center()

@@ -4,10 +4,11 @@
 use std::time::SystemTime;
 
 use jiff::tz::TimeZone;
+use tavo_ipc::{ConfigDiagnostic, ConfigFileStatus, ConfigSeverity};
 
 use super::{FakeDaemon, seed};
 use crate::model::{HistoryStatus, Opening, Overlay, ProfileId, Route, View};
-use crate::protocol::{DeviceKind, DeviceSwitcher, GhubState, LinkStatus};
+use crate::protocol::{DeviceKind, DeviceSwitcher, GhubState, LinkStatus, Presence};
 
 pub struct Screen {
     pub id: &'static str,
@@ -179,6 +180,47 @@ const SCREENS: &[Screen] = &[
         setup: |daemon| ghub(daemon, GhubState::Restarted),
     },
     Screen {
+        id: "21-problems",
+        size: WINDOW,
+        // 21 lists Shooter's file and still draws its page open for edits.
+        setup: |daemon| {
+            daemon.break_shooter(false);
+            daemon.break_settings(false);
+            Opening {
+                overlay: Overlay::Problems,
+                ..rail(daemon)
+            }
+        },
+    },
+    Screen {
+        id: "23b-asleep",
+        size: WINDOW,
+        setup: |daemon| {
+            let opening = one_mouse(daemon);
+            for mouse in &mut daemon.devices {
+                mouse.presence = Presence::Asleep;
+            }
+            opening
+        },
+    },
+    Screen {
+        id: "23d-problems-tag",
+        size: WINDOW,
+        setup: |daemon| {
+            daemon.break_shooter(false);
+            daemon.break_settings(false);
+            one_mouse(daemon)
+        },
+    },
+    Screen {
+        id: "25c-readonly",
+        size: WINDOW,
+        setup: |daemon| {
+            daemon.break_shooter(true);
+            profiles_with_rail()
+        },
+    },
+    Screen {
         id: "25a-outofdate",
         size: WINDOW,
         // Shooter inherits Default's macros: one fewer, and the slot is behind with no row of
@@ -244,6 +286,35 @@ const SCREENS: &[Screen] = &[
         },
     },
 ];
+
+/// The two problems screen 21 lists, as test and screen setups put them in. `refused`: the file
+/// takes no edits, as 25c draws Shooter's.
+impl FakeDaemon {
+    pub fn break_shooter(&mut self, refused: bool) {
+        let message = r#"unknown key "dpi_stage""#;
+        self.break_file(r"profiles\shooter.toml", 14, message, refused);
+    }
+
+    pub fn break_settings(&mut self, refused: bool) {
+        let message = r#"pinned profile "racer" doesn't exist"#;
+        self.break_file("settings.toml", 3, message, refused);
+    }
+
+    fn break_file(&mut self, file: &str, line: u32, message: &str, refused: bool) {
+        self.config.files.push(ConfigFileStatus {
+            path: format!(r"{}\{file}", self.config.config_dir),
+            diagnostics: vec![ConfigDiagnostic {
+                severity: ConfigSeverity::Error,
+                line,
+                column: 1,
+                path: String::new(),
+                message: message.into(),
+            }],
+            edits_refused: refused,
+            unsaved_changes: false,
+        });
+    }
+}
 
 pub fn find(id: &str) -> Option<&'static Screen> {
     SCREENS.iter().find(|screen| screen.id == id)
