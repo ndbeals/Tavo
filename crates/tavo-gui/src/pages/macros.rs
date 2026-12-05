@@ -11,7 +11,7 @@ use super::macros_vm::{
 };
 use crate::assets::MONO_FONT;
 use crate::model::{MacroDef, MouseButton, ProfileId, Step, name_of, profile_labels};
-use crate::protocol::{Change, Profiles, Request};
+use crate::protocol::{Edit, Profiles, Request};
 use crate::session::Session;
 use crate::theme::ActivePalette as _;
 use crate::widgets::{
@@ -257,7 +257,7 @@ impl MacrosPage {
             key: (home.clone(), to.clone()),
             ..card
         });
-        let change = Change::RenameMacro {
+        let change = Edit::RenameMacro {
             profile: home,
             from,
             to,
@@ -304,7 +304,7 @@ impl MacrosPage {
         // The editor takes it now, so the next edit builds on it.
         card.def = def.clone();
         let (profile, name) = card.key.clone();
-        let change = Change::SetMacro {
+        let change = Edit::SetMacro {
             profile,
             name,
             def: Some(def),
@@ -422,7 +422,7 @@ impl MacrosPage {
         let home = ProfileId::default_id();
         self.pending = Some(before.clone());
         self.selected = Some((home.clone(), name.clone()));
-        let change = Change::SetMacro {
+        let change = Edit::SetMacro {
             profile: home,
             name,
             def: Some(MacroDef::Once { steps: Vec::new() }),
@@ -438,7 +438,7 @@ impl MacrosPage {
             return;
         };
         let items = used_text(&row.used_by, profiles);
-        let change = Change::SetMacro {
+        let change = Edit::SetMacro {
             profile: row.home,
             name: row.name.clone(),
             def: None,
@@ -519,7 +519,7 @@ impl MacrosPage {
         if let Some(card) = &mut self.card {
             card.key.0 = to.clone();
         }
-        let change = Change::MoveMacro {
+        let change = Edit::MoveMacro {
             name: row.name,
             from: row.home,
             to,
@@ -530,14 +530,14 @@ impl MacrosPage {
     /// `moved_from` is the selection to go back to if a change that moves it is refused.
     fn send(
         &mut self,
-        change: Change,
+        change: Edit,
         moved_from: Option<Option<Key>>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let reply = self.session.update(cx, |session, cx| {
-            session.request(Request::Change(change), cx)
-        });
+        let reply = self
+            .session
+            .update(cx, |session, cx| session.request(Request::Edit(change), cx));
         self.unanswered += 1;
         // A refused change leaves the editor showing what was tried, so fill again once all are
         // answered.
@@ -1048,7 +1048,7 @@ mod tests {
     use crate::fake::FakeDaemon;
     use crate::model::{MacroDef, MouseButton, Opening, ProfileId, Step, View, parse_combo};
     use crate::pages::testing::{self, click, leave_field, press, sent, type_over};
-    use crate::protocol::{Change, Envelope, Inbound, Request};
+    use crate::protocol::{Edit, Envelope, Inbound, Request};
 
     type Requests = UnboundedReceiver<Envelope>;
     type Daemon = UnboundedSender<Inbound>;
@@ -1080,7 +1080,7 @@ mod tests {
     }
 
     fn set_macro(name: &str, def: Option<MacroDef>) -> Request {
-        Request::Change(Change::SetMacro {
+        Request::Edit(Edit::SetMacro {
             profile: id("default"),
             name: name.into(),
             def,
@@ -1265,7 +1265,7 @@ mod tests {
         type_over(window, "  Burst ", cx);
         assert_eq!(sent(&mut requests), []);
         leave_field(window, cx);
-        let rename = Request::Change(Change::RenameMacro {
+        let rename = Request::Edit(Edit::RenameMacro {
             profile: id("default"),
             from: "Reload burst".into(),
             to: "Burst".into(),
@@ -1283,7 +1283,7 @@ mod tests {
     }
 
     fn rename(from: &str, to: &str) -> Request {
-        Request::Change(Change::RenameMacro {
+        Request::Edit(Edit::RenameMacro {
             profile: id("default"),
             from: from.into(),
             to: to.into(),
@@ -1334,12 +1334,12 @@ mod tests {
         press(window, "enter", cx);
         assert_eq!(sent(&mut requests), [rename("Reload burst", "Burst")]);
         click(window, "dialog-confirm", cx);
-        let moved = Change::MoveMacro {
+        let moved = Edit::MoveMacro {
             name: "Burst".into(),
             from: id("default"),
             to: id("racing"),
         };
-        assert_eq!(sent(&mut requests), [Request::Change(moved)]);
+        assert_eq!(sent(&mut requests), [Request::Edit(moved)]);
     }
 
     #[gpui_kit::test]
@@ -1357,7 +1357,7 @@ mod tests {
         };
         assert_eq!(tap("Text"), []);
         assert_eq!(tap("Repeat while held"), []);
-        let Request::Change(Change::SetMacro { def, .. }) = reload(|_| {}) else {
+        let Request::Edit(Edit::SetMacro { def, .. }) = reload(|_| {}) else {
             unreachable!();
         };
         let Some(MacroDef::WhileHeld { steps }) = def else {
@@ -1383,11 +1383,11 @@ mod tests {
         assert!(shows(window, "dialog-confirm", cx));
         assert!(listed(window, "G9 in Shooter", cx));
         click(window, "dialog-confirm", cx);
-        let moved = Change::MoveMacro {
+        let moved = Edit::MoveMacro {
             name: "Reload burst".into(),
             from: id("default"),
             to: id("racing"),
         };
-        assert_eq!(sent(&mut requests), [Request::Change(moved)]);
+        assert_eq!(sent(&mut requests), [Request::Edit(moved)]);
     }
 }

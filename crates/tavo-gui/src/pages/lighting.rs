@@ -17,7 +17,7 @@ use crate::assets::MONO_FONT;
 use crate::diagram::Diagram;
 use crate::model::{ProfileId, inheritance, model_key, name_of, zone_key};
 use crate::protocol::{
-    Change, DeviceKind, DeviceState, Effect, MouseSetting, ProfileDetail, Profiles, Request,
+    DeviceKind, DeviceState, Edit, Effect, MouseSetting, ProfileDetail, Profiles, Request,
     ZoneLighting,
 };
 use crate::session::Session;
@@ -353,7 +353,7 @@ impl LightingPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let change = Change::SetMouse {
+        let change = Edit::SetMouse {
             profile: target.profile,
             mouse: target.mouse,
             settings: vec![setting],
@@ -361,10 +361,10 @@ impl LightingPage {
         self.send(change, window, cx);
     }
 
-    fn send(&mut self, change: Change, window: &mut Window, cx: &mut Context<Self>) {
-        let reply = self.session.update(cx, |session, cx| {
-            session.request(Request::Change(change), cx)
-        });
+    fn send(&mut self, change: Edit, window: &mut Window, cx: &mut Context<Self>) {
+        let reply = self
+            .session
+            .update(cx, |session, cx| session.request(Request::Edit(change), cx));
         self.unanswered += 1;
         // A refused change leaves a card showing what was tried, so fill again once all are
         // answered.
@@ -384,7 +384,7 @@ impl LightingPage {
 
     fn unlock(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.commit_all(window, cx);
-        self.send(Change::SetLightingLock { profile: None }, window, cx);
+        self.send(Edit::SetLightingLock { profile: None }, window, cx);
     }
 
     /// Turns lighting back on in the shown profile.
@@ -802,8 +802,7 @@ mod tests {
     use crate::model::{Opening, ProfileId, View, model_key};
     use crate::pages::testing::{self, click, press, sent, type_over};
     use crate::protocol::{
-        Change, Effect, Envelope, Inbound, MouseSetting, Request, RequestError, Update,
-        ZoneLighting,
+        Edit, Effect, Envelope, Inbound, MouseSetting, Request, RequestError, Update, ZoneLighting,
     };
 
     fn open(
@@ -835,8 +834,8 @@ mod tests {
         ProfileId::new(id).unwrap()
     }
 
-    fn change(settings: Vec<MouseSetting>) -> Change {
-        Change::SetMouse {
+    fn change(settings: Vec<MouseSetting>) -> Edit {
+        Edit::SetMouse {
             profile: id("shooter"),
             mouse: model_key("G502 LIGHTSPEED"),
             settings,
@@ -844,7 +843,7 @@ mod tests {
     }
 
     fn set(setting: MouseSetting) -> Request {
-        Request::Change(change(vec![setting]))
+        Request::Edit(change(vec![setting]))
     }
 
     fn zone(zone: &str, effect: Effect, rgb: [u8; 3], period_ms: u16, brightness: u8) -> Request {
@@ -1038,18 +1037,18 @@ mod tests {
     fn locked_elsewhere_shows_the_banner(cx: &mut TestAppContext) {
         let (window, mut requests, daemon) = open(cx);
         assert!(!shows(window, "lighting-unlock", cx));
-        let lock = Change::SetLightingLock {
+        let lock = Edit::SetLightingLock {
             profile: Some(id("racing")),
         };
-        report(Request::Change(lock), &daemon, cx);
+        report(Request::Edit(lock), &daemon, cx);
         assert!(shows(window, "lighting-unlock", cx));
         // The cards still edit this profile.
         click_segment(window, "effect-logo", "Fixed", cx);
         let fixed = zone("logo", Effect::Fixed, [0xFF, 0x6B, 0x6B], 4000, 80);
         assert_eq!(sent(&mut requests), [fixed]);
         click(window, "lighting-unlock", cx);
-        let unlock = Change::SetLightingLock { profile: None };
-        assert_eq!(sent(&mut requests), [Request::Change(unlock)]);
+        let unlock = Edit::SetLightingLock { profile: None };
+        assert_eq!(sent(&mut requests), [Request::Edit(unlock)]);
     }
 
     /// A second change while the first is out builds on the first, whatever news comes between.
@@ -1097,7 +1096,7 @@ mod tests {
         assert!(shows(window, "lighting-cards", cx));
         assert!(!shows(window, "lighting-enable", cx));
         let off = change(vec![MouseSetting::LightingOff(Some(true))]);
-        report(Request::Change(off), &daemon, cx);
+        report(Request::Edit(off), &daemon, cx);
         assert!(shows(window, "lighting-cards-dimmed", cx));
         click(window, "lighting-enable", cx);
         let on = set(MouseSetting::LightingOff(Some(false)));

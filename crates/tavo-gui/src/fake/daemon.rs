@@ -24,8 +24,6 @@ pub struct Extra {
     // shortcut: by zone only, as `ProfileDetail` has no mouse key; one mouse until D5.
     pub lighting: BTreeMap<String, ZoneLighting>,
     pub lighting_off: Option<bool>,
-    /// The "while running" links.
-    pub running_apps: Vec<String>,
 }
 
 /// The config as one undo step keeps it.
@@ -357,7 +355,7 @@ impl FakeDaemon {
             });
             (mouse.clone(), buttons.map(forced).collect())
         });
-        let running = self.overlay.get(id).map(|e| e.running_apps.clone());
+        let running_apps = (self.profiles.get(id)).map(|p| p.running_apps.clone());
         ProfileDetail {
             reply: ProfileReply {
                 routes: routes.collect(),
@@ -368,7 +366,7 @@ impl FakeDaemon {
             // The fake resolves without the lock, as the daemon will from D5.
             lighting_locked_by: None,
             lighting_off,
-            running_apps: running.unwrap_or_default(),
+            running_apps: running_apps.unwrap_or_default(),
             saved_at: self.written.get(id).and_then(|w| w.at),
         }
     }
@@ -409,6 +407,7 @@ impl FakeDaemon {
             name: p.name.clone(),
             parent: p.parent.clone(),
             apps: p.apps.clone(),
+            running_apps: p.running_apps.clone(),
             auto_switch: p.auto_switch,
             onboard: self.onboard(id),
         });
@@ -473,7 +472,7 @@ mod tests {
 
     use super::*;
     use crate::model::ago;
-    use crate::protocol::{Change, MouseSetting, Presence};
+    use crate::protocol::{MouseSetting, Presence};
 
     fn id(s: &str) -> ProfileId {
         ProfileId::new(s).unwrap()
@@ -566,7 +565,7 @@ mod tests {
     #[test]
     fn an_edit_moves_the_dpi_only_without_a_slot() {
         let stage_2 = |profile, dpi| {
-            Request::Change(Change::SetMouse {
+            Request::Edit(Edit::SetMouse {
                 profile: id(profile),
                 mouse: model_key(seed::MOUSE),
                 settings: vec![MouseSetting::DpiStage {
@@ -583,7 +582,7 @@ mod tests {
         daemon.handle(Request::UseProfile(id("strategy")));
         assert_eq!(dpi(&daemon.handle(stage_2("strategy", 1100))), Some(1100));
         assert_eq!(dpi(&daemon.handle(Request::Undo)), Some(800));
-        let rate = Request::Change(Change::SetMouse {
+        let rate = Request::Edit(Edit::SetMouse {
             profile: id("strategy"),
             mouse: model_key(seed::MOUSE),
             settings: vec![MouseSetting::ReportRate(Some(125))],

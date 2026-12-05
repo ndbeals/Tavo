@@ -265,13 +265,6 @@ async fn serve(
         // Fails only once the window is gone.
         let _ = heard.send(dir);
     }
-    // shortcut: IPC doesn't say whether there is a step until D1, so both are offered and the
-    // daemon answers "nothing" when there is none.
-    let history = HistoryStatus {
-        can_undo: true,
-        can_redo: true,
-    };
-    update(out, Update::History(history));
     send(out, Inbound::Link(LinkStatus::Connected));
     tracing::info!("connected");
     loop {
@@ -402,7 +395,10 @@ impl Mirror {
         let mouse = self.devices.iter().find(|d| d.kind == DeviceKind::Mouse);
         let mouse = mouse.map(|d| model_key(&d.info.name));
         match profiles(daemon, mouse.as_deref()).await {
-            Ok(profiles) => update(out, Update::Profiles(Box::new(profiles))),
+            Ok((profiles, history)) => {
+                update(out, Update::Profiles(Box::new(profiles)));
+                update(out, Update::History(history));
+            }
             Err(error) => tracing::warn!(error = %error.message, "could not read the profiles"),
         }
     }
@@ -460,6 +456,8 @@ impl Mirror {
                 update(out, Update::Config(status));
                 self.refresh_profiles(daemon, out).await;
             }
+            Event::ConfigChanged => self.refresh_profiles(daemon, out).await,
+            Event::History { status } => update(out, Update::History(status)),
         }
     }
 
@@ -510,8 +508,11 @@ fn ghub(running: bool) -> GhubState {
     }
 }
 
-/// `profiles.list` and every profile in full.
-async fn profiles(daemon: &impl Daemon, mouse: Option<&str>) -> Result<Profiles, RequestError> {
+/// `profiles.list`, every profile in full, and the history the list came with.
+async fn profiles(
+    daemon: &impl Daemon,
+    mouse: Option<&str>,
+) -> Result<(Profiles, HistoryStatus), RequestError> {
     let reply = daemon.profiles().await?;
     // A lock on a profile that is gone holds nothing.
     let lock = (reply.settings.lighting_lock.as_ref())
@@ -520,14 +521,16 @@ async fn profiles(daemon: &impl Daemon, mouse: Option<&str>) -> Result<Profiles,
     for summary in &reply.profiles {
         match daemon.profile(summary.id.clone()).await {
             Ok(profile) => {
-                details.insert(summary.id.clone(), detail(profile, lock, mouse));
+                let mut detail = detail(profile, lock, mouse);
+                detail.running_apps.clone_from(&summary.running_apps);
+                details.insert(summary.id.clone(), detail);
             }
             // Deleted since it was listed.
             Err(error) if error.code == Some(ErrorCode::Refused.code()) => {}
             Err(error) => return Err(error),
         }
     }
-    Ok(Profiles {
+    let profiles = Profiles {
         list: reply.profiles,
         active: reply.active,
         // D4.
@@ -538,11 +541,12 @@ async fn profiles(daemon: &impl Daemon, mouse: Option<&str>) -> Result<Profiles,
             ..Settings::default()
         },
         details,
-    })
+    };
+    Ok((profiles, reply.history))
 }
 
-/// One profile as the pages read it. `running_apps`, `lighting_off` and `saved_at` wait for D1,
-/// D5 and D12.
+/// One profile as the pages read it, but for `running_apps`, which the list has. `lighting_off` and
+/// `saved_at` wait for D5 and D12.
 fn detail(reply: ProfileReply, lock: Option<&ProfileId>, mouse: Option<&str>) -> ProfileDetail {
     let mut mice: Vec<_> = reply.resolved.mice.iter().collect();
     // The connected mouse's last, so its zones win over another model's of the same name.

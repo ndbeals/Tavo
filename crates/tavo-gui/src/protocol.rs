@@ -5,9 +5,9 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::SystemTime;
 
-use tavo_core::config::{
-    ActiveProfile, AppSettings, ButtonAction, Edit, MacroDef, ProfileId, Sourced,
-};
+use tavo_core::config::{ActiveProfile, AppSettings, ProfileId, Sourced};
+// What the daemon has taken over; the pages find them here as before.
+pub use tavo_core::config::{Edit, Effect, LinkWhen, MouseSetting, NewProfile, ZoneLighting};
 use tavo_core::{Battery, DeviceId, DeviceInfo};
 use tavo_ipc::{ConfigStatus, HistoryStatus, ProfileReply, ProfileSummary, SaveReply};
 
@@ -92,119 +92,10 @@ pub enum Request {
     },
 }
 
-/// A change to the config, each one undo step. These become core `Edit` variants in D1.
+/// The change to the settings files that IPC can't carry yet: it becomes a core `Edit` in D2.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Change {
-    /// A `None` inside a setting inherits it again.
-    SetMouse {
-        profile: ProfileId,
-        mouse: String,
-        settings: Vec<MouseSetting>,
-    },
-    SetMacro {
-        profile: ProfileId,
-        name: String,
-        def: Option<MacroDef>,
-    },
-    RenameMacro {
-        profile: ProfileId,
-        from: String,
-        to: String,
-    },
-    RenameProfile {
-        profile: ProfileId,
-        name: String,
-    },
-    SetParent {
-        profile: ProfileId,
-        parent: ProfileId,
-    },
-    DeleteProfile {
-        profile: ProfileId,
-    },
-    SetAutoSwitch {
-        profile: ProfileId,
-        enabled: bool,
-    },
-    /// Like `Edit::Pin`; `None` unlocks.
-    SetLightingLock {
-        profile: Option<ProfileId>,
-    },
-    SetOnboardSlot {
-        profile: ProfileId,
-        slot: Option<u8>,
-    },
-    LinkApp {
-        profile: ProfileId,
-        app: String,
-        when: LinkWhen,
-    },
-    SetLinkWhen {
-        profile: ProfileId,
-        app: String,
-        when: LinkWhen,
-    },
-    MoveMacro {
-        name: String,
-        from: ProfileId,
-        to: ProfileId,
-    },
-    CreateProfiles {
-        profiles: Vec<NewProfile>,
-    },
     SetSettings(Box<Settings>),
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub enum MouseSetting {
-    LightingOff(Option<bool>),
-    DpiStage {
-        stage: u8,
-        dpi: Option<u16>,
-    },
-    DefaultStage(Option<u8>),
-    Shift(Option<u16>),
-    ReportRate(Option<u16>),
-    Lighting {
-        zone: String,
-        lighting: Option<ZoneLighting>,
-    },
-    Button {
-        button: u8,
-        gshift: bool,
-        action: Option<ButtonAction>,
-    },
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct NewProfile {
-    pub id: ProfileId,
-    pub name: String,
-    pub parent: ProfileId,
-    pub apps: Vec<String>,
-}
-
-/// When an app link switches to its profile.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LinkWhen {
-    Focus,
-    Running,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ZoneLighting {
-    pub effect: Effect,
-    pub rgb: [u8; 3],
-    pub period_ms: u16,
-    pub brightness: u8,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Effect {
-    Off,
-    Fixed,
-    Cycle,
-    Breathing,
 }
 
 #[derive(Debug, Clone, PartialEq)]

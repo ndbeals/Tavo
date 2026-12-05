@@ -19,7 +19,9 @@ use super::save_to_mouse::slot_choices;
 use crate::fake::FakeDaemon;
 use crate::model::{Edit, Opening, ProfileId, View};
 use crate::pages::testing::{self, press, type_over};
-use crate::protocol::{Change, Envelope, GhubState, Inbound, Reply, Request, RequestError, Update};
+use crate::protocol::{
+    Change, Envelope, GhubState, Inbound, LinkWhen, Reply, Request, RequestError, Update,
+};
 
 const SHOOTER_EXE: &str = r"D:\Games\ExampleShooter\ExampleShooter.exe";
 const BROWSER_EXE: &str = r"C:\Program Files\ExampleBrowser\ExampleBrowser.exe";
@@ -29,7 +31,7 @@ fn id(id: &str) -> ProfileId {
 }
 
 fn slot_change(slot: u8) -> Request {
-    Request::Change(Change::SetOnboardSlot {
+    Request::Edit(Edit::SetOnboardSlot {
         profile: id("shooter"),
         slot: Some(slot),
     })
@@ -601,15 +603,15 @@ fn a_typed_value_goes_before_the_save(cx: &mut TestAppContext) {
     type_over(w.handle, "900", cx);
     assert_eq!(w.sent(), []);
     w.click("save-to-mouse", cx);
-    assert!(matches!(w.sent()[..], [Request::Change(_)]));
+    assert!(matches!(w.sent()[..], [Request::Edit(_)]));
 }
 
 #[gpui_kit::test]
 fn already_linked_apps_cannot_be_added(cx: &mut TestAppContext) {
     // One app in focus (the seed's), one while running.
     let mut daemon = FakeDaemon::seeded();
-    let extra = daemon.overlay.entry(id("shooter")).or_default();
-    extra
+    let shooter = daemon.profiles.get_mut(&id("shooter")).unwrap();
+    shooter
         .running_apps
         .push(r"C:\Program Files\ExampleChat\EXAMPLECHAT.exe".into());
     let mut w = open_on(daemon, View::Profiles, cx);
@@ -640,6 +642,7 @@ fn already_linked_apps_cannot_be_added(cx: &mut TestAppContext) {
     let link = Request::Edit(Edit::LinkApp {
         profile: id("shooter"),
         app: BROWSER_EXE.into(),
+        when: LinkWhen::Focus,
     });
     assert_eq!(w.sent(), [link]);
 
@@ -696,6 +699,7 @@ fn a_browsed_pick_is_checked_then_added(cx: &mut TestAppContext) {
     let link = Request::Edit(Edit::LinkApp {
         profile: id("shooter"),
         app: folder,
+        when: LinkWhen::Focus,
     });
     assert_eq!(w.sent(), [link]);
 }
@@ -708,7 +712,7 @@ fn delete_asks_and_leaves_a_broken_profile_alone(cx: &mut TestAppContext) {
     w.press("enter", cx);
     assert_eq!(w.sent(), [], "Enter needs the button");
     w.click("dialog-confirm", cx);
-    let delete = Request::Change(Change::DeleteProfile {
+    let delete = Request::Edit(Edit::DeleteProfile {
         profile: id("games"),
     });
     assert_eq!(w.sent(), [delete]);
@@ -796,7 +800,7 @@ fn scanned(daemon: FakeDaemon, cx: &mut TestAppContext) -> Window {
 /// The one change a confirm sends: the new profiles' ids, parents and apps.
 fn created(window: &mut Window) -> Vec<(ProfileId, ProfileId, Vec<String>)> {
     let sent = window.sent();
-    let [Request::Change(Change::CreateProfiles { profiles })] = &sent[..] else {
+    let [Request::Edit(Edit::CreateProfiles { profiles })] = &sent[..] else {
         panic!("one change: {sent:?}");
     };
     (profiles.iter())

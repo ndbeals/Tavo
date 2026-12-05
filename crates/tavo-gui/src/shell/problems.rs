@@ -536,6 +536,6 @@ mod tests {
         assert_eq!(find(window, "save-to-mouse", cx).1, Some(true));
         // The settings are files: they still take edits.
         click(window, "button-reset", cx);
-        assert!(matches!(sent(&mut requests)[..], [Request::Change(_)]));
+        assert!(matches!(sent(&mut requests)[..], [Request::Edit(_)]));
     }
 }

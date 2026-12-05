@@ -3,7 +3,7 @@
 use tavo_core::config::{MacroDef, MouseSettings, Profile, ProfileId};
 
 use super::{ConfigFile, read_version, version_entry, version_field};
-use crate::types::read_id_map;
+use crate::types::{read_id_map, read_macros};
 use crate::{
     Field, FileType, KeyKind, Node, NodeKind, Presence, ReadCx, Shape, TableShape, Value,
     read_table,
@@ -21,6 +21,8 @@ const AUTO_SWITCH_DOC: &str = "Whether the app switches to this profile when one
                                is running. Defaults to true.";
 const APPS_DOC: &str = "The names of the programs that switch to this profile when they run, \
                         such as `game.exe`.";
+const RUNNING_APPS_DOC: &str = "Programs that switch to this profile for as long as they run, \
+                                written as in `apps`.";
 const ONBOARD_DOC: &str = "The on-board profile slot, 2 to 5, that `tavo profile save` writes \
                            it to. Left out, it's a host-mode profile only. Not inherited.";
 const MACROS_DOC: &str = "Macros by name, which any mouse's buttons can run.";
@@ -65,6 +67,12 @@ impl FileType for ProfileFile {
                         presence: Presence::Default(Value::List(Vec::new())),
                     },
                     Field {
+                        name: "running_apps",
+                        doc: RUNNING_APPS_DOC.to_owned(),
+                        shape: Vec::<String>::shape(),
+                        presence: Presence::Default(Value::List(Vec::new())),
+                    },
+                    Field {
                         name: "mice",
                         doc: MICE_DOC.to_owned(),
                         shape: Shape::Map {
@@ -77,7 +85,7 @@ impl FileType for ProfileFile {
                         name: "macros",
                         doc: MACROS_DOC.to_owned(),
                         shape: Shape::Map {
-                            keys: KeyKind::Id,
+                            keys: KeyKind::Name,
                             value: Box::new(MacroDef::shape()),
                         },
                         presence: Presence::Default(Value::Table(Vec::new())),
@@ -101,6 +109,10 @@ impl FileType for ProfileFile {
             entries.push(("onboard".to_owned(), slot.to_value()));
         }
         entries.push(("apps".to_owned(), profile.apps.to_value()));
+        if !profile.running_apps.is_empty() {
+            let running = profile.running_apps.to_value();
+            entries.push(("running_apps".to_owned(), running));
+        }
         let mice: Vec<_> = profile
             .mice
             .iter()
@@ -124,18 +136,18 @@ impl FileType for ProfileFile {
             let auto_switch = table.optional("auto_switch", cx, bool::from_node);
             let onboard = table.optional("onboard", cx, read_onboard);
             let apps = table.optional("apps", cx, Vec::<String>::from_node);
+            let running_apps = table.optional("running_apps", cx, Vec::<String>::from_node);
             let mice = table.optional("mice", cx, |node, cx| {
                 read_id_map(node, cx, MouseSettings::from_node)
             });
-            let macros = table.optional("macros", cx, |node, cx| {
-                read_id_map(node, cx, MacroDef::from_node)
-            });
+            let macros = table.optional("macros", cx, read_macros);
             Some(ProfileFile(Profile {
                 name: name?,
                 parent: parent?,
                 auto_switch: auto_switch?.unwrap_or(true),
                 onboard: onboard?,
                 apps: apps?.unwrap_or_default(),
+                running_apps: running_apps?.unwrap_or_default(),
                 mice: mice?.unwrap_or_default(),
                 macros: macros?.unwrap_or_default(),
             }))

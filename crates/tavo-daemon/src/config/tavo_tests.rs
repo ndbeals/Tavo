@@ -121,6 +121,7 @@ async fn link_patches_and_undo_restores_exactly() {
     let link = Edit::LinkApp {
         profile: id("cs2"),
         app: "cs2.exe".into(),
+        when: Default::default(),
     };
     apply_edit(&store, link).await.unwrap();
     store.published().await;

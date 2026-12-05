@@ -4,7 +4,7 @@ use gpui_kit::*;
 
 use crate::model::{ProfileId, name_of};
 use crate::pages::header::refuses_edits;
-use crate::protocol::{Change, Request};
+use crate::protocol::{Edit, Request};
 use crate::session::{Session, State};
 use crate::widgets::{ConfirmSpec, confirm, dialog_is_open};
 
@@ -69,9 +69,9 @@ pub fn open(session: &Entity<Session>, id: ProfileId, window: &mut Window, cx: &
         // The session is gone only with the window.
         let _ = session.update(cx, |session, cx| {
             if deletable(session.state(), &id) {
-                let change = Change::DeleteProfile { profile: id };
+                let change = Edit::DeleteProfile { profile: id };
                 // Sent at once; a refused one is a notice.
-                drop(session.request(Request::Change(change), cx));
+                drop(session.request(Request::Edit(change), cx));
             }
         });
     })

@@ -15,7 +15,7 @@ use crate::dialogs::add_app::{self, AddTo};
 use crate::dialogs::confirm as confirms;
 use crate::model::{ProfileId, profile_labels};
 use crate::protocol::{
-    Backup, Change, DeviceSwitcher, DpiOnSwitch, IconStyle, Reply, Request, Settings,
+    Backup, Change, DeviceSwitcher, DpiOnSwitch, Edit, IconStyle, Reply, Request, Settings,
 };
 use crate::session::Session;
 use crate::theme::{ActivePalette as _, Palette};
@@ -337,7 +337,7 @@ impl SettingsPage {
         let mut next = before.clone();
         edit(&mut next);
         if next != before {
-            let change = Change::SetSettings(Box::new(next.clone()));
+            let change = Request::Change(Change::SetSettings(Box::new(next.clone())));
             self.send_change(change, next, window, cx);
         }
     }
@@ -348,7 +348,7 @@ impl SettingsPage {
         };
         if next.app.lighting_lock != profile {
             next.app.lighting_lock = profile.clone();
-            let change = Change::SetLightingLock { profile };
+            let change = Request::Edit(Edit::SetLightingLock { profile });
             self.send_change(change, next, window, cx);
         }
     }
@@ -356,14 +356,14 @@ impl SettingsPage {
     /// `next` is what the settings are once `change` is made.
     fn send_change(
         &mut self,
-        change: Change,
+        change: Request,
         next: Settings,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.pending = Some(next);
         self.unanswered += 1;
-        let reply = self.send(Request::Change(change), cx);
+        let reply = self.send(change, cx);
         // A refused change leaves the controls showing what was tried, so fill again once all are
         // answered.
         cx.spawn_in(window, async move |this, cx| {
@@ -1028,7 +1028,7 @@ mod tests {
     use crate::model::{Opening, ProfileId, View};
     use crate::pages::testing::{self, leave_field, press, type_over};
     use crate::protocol::{
-        Change, DeviceSwitcher, DpiOnSwitch, Envelope, IconStyle, Inbound, Reply, Request,
+        Change, DeviceSwitcher, DpiOnSwitch, Edit, Envelope, IconStyle, Inbound, Reply, Request,
         RequestError, Settings, Update,
     };
     use crate::theme::ActivePalette as _;
@@ -1319,7 +1319,7 @@ mod tests {
     #[gpui_kit::test]
     fn lighting_lock_row_sets_the_setting(cx: &mut TestAppContext) {
         let mut page = open(cx);
-        let lock = |profile| Request::Change(Change::SetLightingLock { profile });
+        let lock = |profile| Request::Edit(Edit::SetLightingLock { profile });
         // "Off", then the profiles by id: browser first.
         page.pick("lighting-lock", 1, cx);
         assert_eq!(page.answer(cx), [lock(Some(id("browser")))]);

@@ -18,9 +18,12 @@ pub struct Profile {
     /// The on-board profile slot (2 to 5) it's saved to; `None` is host mode only. Not inherited.
     #[serde(default)]
     pub onboard: Option<u8>,
-    /// Executable names that switch to this profile.
+    /// Executable names that switch to this profile when they have focus.
     #[serde(default)]
     pub apps: Vec<String>,
+    /// Executable names that switch to this profile while they run.
+    #[serde(default)]
+    pub running_apps: Vec<String>,
     /// Settings per mouse, keyed by [`model_key`].
     #[serde(default)]
     pub mice: BTreeMap<String, MouseSettings>,
@@ -103,6 +106,7 @@ pub fn default_profile() -> Profile {
         auto_switch: true,
         onboard: None,
         apps: vec![],
+        running_apps: vec![],
         mice: BTreeMap::new(),
         macros: BTreeMap::new(),
     }

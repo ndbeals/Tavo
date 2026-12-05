@@ -14,7 +14,7 @@ use crate::diagram::Diagram;
 use crate::model::{
     ButtonAction, ProfileId, combo_text, inheritance, model_key, name_of, parse_combo,
 };
-use crate::protocol::{Change, DeviceKind, MouseSetting, ProfileDetail, Profiles, Request};
+use crate::protocol::{DeviceKind, Edit, MouseSetting, ProfileDetail, Profiles, Request};
 use crate::session::Session;
 use crate::theme::ActivePalette as _;
 use crate::widgets::{
@@ -340,14 +340,14 @@ impl ButtonsPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let change = Change::SetMouse {
+        let change = Edit::SetMouse {
             profile: target.profile,
             mouse: target.mouse,
             settings,
         };
-        let reply = self.session.update(cx, |session, cx| {
-            session.request(Request::Change(change), cx)
-        });
+        let reply = self
+            .session
+            .update(cx, |session, cx| session.request(Request::Edit(change), cx));
         // A select shows a pick before the daemon has taken it, so fill again after the reply.
         cx.spawn_in(window, async move |this, cx| {
             let _ = reply.await;
@@ -590,10 +590,10 @@ mod tests {
     use crate::fake::FakeDaemon;
     use crate::model::{ButtonAction, Opening, ProfileId, model_key, parse_combo};
     use crate::pages::testing::{self, click, leave_field, press, sent, type_over};
-    use crate::protocol::{Change, Inbound, MouseSetting, Presence, Request, Update};
+    use crate::protocol::{Edit, Inbound, MouseSetting, Presence, Request, Update};
 
     fn set_shooter(settings: Vec<MouseSetting>) -> Request {
-        Request::Change(Change::SetMouse {
+        Request::Edit(Edit::SetMouse {
             profile: ProfileId::new("shooter").unwrap(),
             mouse: model_key("G502 LIGHTSPEED"),
             settings,

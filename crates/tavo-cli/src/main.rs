@@ -7,7 +7,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use jsonrpsee::core::ClientError;
-use tavo_core::config::{Edit, ProfileId};
+use tavo_core::config::{Edit, LinkWhen, ProfileId};
 use tavo_core::{DeviceId, Lighting, Mode};
 use tavo_ipc::lifecycle::{
     StartOptions, StopOutcome, connect_or_start, ensure_compatible, stop_daemon,
@@ -185,9 +185,14 @@ async fn profile(client: &Client, cmd: ProfileCommand) -> Result<()> {
         }
         ProfileCommand::Link(a) => {
             let app = app_link(&a.path)?;
+            let when = match a.running {
+                true => LinkWhen::Running,
+                false => LinkWhen::Focus,
+            };
             let edit = Edit::LinkApp {
                 profile: profile_id(&a.id)?,
                 app: app.clone(),
+                when,
             };
             rpc(client.config_edit(edit).await)?;
             println!("linked {app} to {}", a.id);

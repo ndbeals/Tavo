@@ -161,6 +161,7 @@ fn a_mouse_round_trips_through_a_new_file() {
         auto_switch: false,
         onboard: Some(2),
         apps: vec!["game.exe".to_owned()],
+        running_apps: vec!["chat.exe".to_owned()],
         mice: BTreeMap::from([("g502-lightspeed".to_owned(), mouse)]),
         macros: BTreeMap::from([(
             "spray".to_owned(),
