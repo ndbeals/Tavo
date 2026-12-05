@@ -17,6 +17,9 @@ path = "src/main.rs"
 fake = []
 
 [dependencies]
+tavo-core.workspace = true
+tavo-ipc.workspace = true
+tokio = { workspace = true, features = ["sync"] }
 gpui-kit.workspace = true
 rust-embed.workspace = true
 serde.workspace = true

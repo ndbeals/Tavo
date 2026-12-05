@@ -3,8 +3,19 @@
 
 mod args;
 mod assets;
+// Parts of the next four have no reader until the shell (Task 6) and the pages; remove the
+// `allow`s as they do.
+#[cfg(any(test, feature = "fake"))]
+#[allow(dead_code)]
+mod fake;
 #[cfg(test)]
 mod guards;
+#[allow(dead_code)]
+mod model;
+#[allow(dead_code)]
+mod protocol;
+#[allow(dead_code)]
+mod session;
 #[cfg(any(test, feature = "fake"))]
 mod smoke;
 mod theme;
@@ -54,8 +65,15 @@ fn main() -> ExitCode {
             quit_on_close(window, cx);
             return;
         }
-        let (window, _) = open_window(options, cx, |_, cx| cx.new(|_| Placeholder))
-            .expect("failed to open the window");
+        #[cfg(feature = "fake")]
+        let connection = fake::connect(args.screen.as_deref(), cx);
+        #[cfg(not(feature = "fake"))]
+        let connection = session::Connection::none();
+        let session = cx.new(|cx| session::Session::new(connection, cx));
+        let (window, _) = open_window(options, cx, |_, cx| {
+            cx.new(|_| Placeholder { _session: session })
+        })
+        .expect("failed to open the window");
         quit_on_close(window, cx);
     });
     ExitCode::SUCCESS
@@ -73,7 +91,10 @@ fn quit_on_close(window: AnyWindowHandle, cx: &mut App) {
 }
 
 /// The window until the shell exists: title bar and an empty page.
-struct Placeholder;
+struct Placeholder {
+    /// Kept alive for the window's life.
+    _session: Entity<session::Session>,
+}
 
 impl Render for Placeholder {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {

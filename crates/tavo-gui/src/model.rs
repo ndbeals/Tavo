@@ -1,0 +1,77 @@
+//! The types pages work with, and pure helpers over them.
+
+// Re-exports nothing imports yet: the shell (Task 6) and the pages do. Remove this once they have.
+#![allow(unused_imports)]
+
+use std::time::SystemTime;
+
+pub use tavo_core::config::*;
+pub use tavo_core::*;
+pub use tavo_ipc::{
+    ConfigDiagnostic, ConfigFileStatus, ConfigSeverity, ConfigStatus, HistoryStatus, OnboardState,
+    OnboardStatus, ProfileSummary,
+};
+
+pub use crate::protocol::*;
+
+/// The page area's view.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum View {
+    Buttons,
+    Dpi,
+    Lighting,
+    Macros,
+    Profiles,
+    Settings,
+    Tester,
+}
+
+/// Something drawn open over the view.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Overlay {
+    None,
+    DeviceDropdown,
+    BatteryTooltip,
+    Problems,
+    Dialog(&'static str),
+    Notices(&'static str),
+}
+
+/// What the window shows when it opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Opening {
+    pub view: View,
+    pub overlay: Overlay,
+}
+
+/// How long ago `then` was, for the battery tooltip and the slot line. A time after `now` (the
+/// clock was set back) is "just now".
+pub fn ago(then: SystemTime, now: SystemTime) -> String {
+    let minutes = now.duration_since(then).map_or(0, |d| d.as_secs()) / 60;
+    match minutes {
+        0 => "just now".into(),
+        1..60 => format!("{minutes} min ago"),
+        60..1440 => format!("{} h ago", minutes / 60),
+        1440..2880 => "1 day ago".into(),
+        _ => format!("{} days ago", minutes / 1440),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, SystemTime};
+
+    use super::*;
+
+    #[test]
+    fn ago_words() {
+        let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
+        let before = |secs| ago(now - Duration::from_secs(secs), now);
+        assert_eq!(before(30), "just now");
+        assert_eq!(before(3 * 60), "3 min ago");
+        assert_eq!(before(2 * 3600), "2 h ago");
+        assert_eq!(before(86_400), "1 day ago");
+        assert_eq!(before(3 * 86_400), "3 days ago");
+        assert_eq!(ago(now + Duration::from_secs(600), now), "just now");
+    }
+}
