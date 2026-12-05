@@ -6,19 +6,19 @@ use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use async_hid::HidBackend;
 use futures_lite::{Stream, StreamExt};
 use jsonrpsee::core::RpcResult;
 use jsonrpsee::types::ErrorObjectOwned;
-use tavo_core::{Battery, ChargeStatus, DeviceId, DeviceInfo, Link, Mode};
+use tavo_core::{Battery, ChargeStatus, DeviceId, DeviceInfo, DeviceKind, Link, Mode, Presence};
 use tavo_hidpp::battery_curve::Curve;
 use tavo_hidpp::feature_ids::MOUSE_BUTTON_SPY;
 use tavo_hidpp::frame::Notification;
 use tavo_hidpp::{Connection, Device, FlashWriter, HidppError, transport};
-use tavo_ipc::{DevicesReply, ErrorCode, Event, Paths, Topic};
+use tavo_ipc::{DeviceEntry, DevicesReply, ErrorCode, Event, Paths, Topic};
 use tokio::sync::broadcast::{self, error::RecvError};
 use tokio::sync::{Notify, watch};
 use tokio::task::AbortHandle;
@@ -73,15 +73,49 @@ struct Entry {
     pid: u16,
     managed: Arc<ManagedDevice>,
     log: BatteryLog,
-    battery: Option<Battery>,
+    /// The last reading, and when it was taken.
+    battery: Option<(Battery, SystemTime)>,
+    /// Since when its radio link has been down.
+    asleep_since: Option<SystemTime>,
+}
+
+impl Entry {
+    fn listed(&self) -> DeviceEntry {
+        DeviceEntry {
+            info: self.info.clone(),
+            kind: DeviceKind::Mouse,
+            presence: match self.asleep_since {
+                Some(_) => Presence::Asleep,
+                None => Presence::Connected,
+            },
+        }
+    }
 }
 
 #[derive(Default)]
 struct State {
     ghub_running: bool,
+    /// The mice that are open.
     devices: Vec<Entry>,
+    /// Listed but not open, each with its receiver's product ID: devices that aren't mice, which
+    /// are never written to, and mice that have gone.
+    others: Vec<(u16, DeviceEntry)>,
     /// Receivers whose connection failed; the next rescan closes them.
     failed: HashSet<u16>,
+}
+
+impl State {
+    /// Keeps the mice just let go of in the list, as offline.
+    fn gone(&mut self, mice: &[Entry]) {
+        for e in mice {
+            self.others.retain(|(_, o)| o.info.id != e.info.id);
+            let mut listed = e.listed();
+            listed.presence = Presence::Offline {
+                last_seen: e.asleep_since.unwrap_or_else(SystemTime::now),
+            };
+            self.others.push((e.pid, listed));
+        }
+    }
 }
 
 struct Inner {
@@ -186,7 +220,9 @@ impl DeviceManager {
         }
         DevicesReply {
             ghub_running: state.ghub_running,
-            devices: state.devices.iter().map(|e| e.info.clone()).collect(),
+            devices: (state.devices.iter().map(Entry::listed))
+                .chain(state.others.iter().map(|(_, e)| e.clone()))
+                .collect(),
         }
     }
 
@@ -205,9 +241,11 @@ impl DeviceManager {
         }
         if topics.contains(&Topic::Battery) {
             events.extend(state.devices.iter().filter_map(|e| {
+                let (battery, read_at) = e.battery.clone()?;
                 Some(Event::Battery {
                     id: e.info.id.clone(),
-                    battery: e.battery.clone()?,
+                    battery,
+                    read_at,
                 })
             }));
         }
@@ -237,8 +275,28 @@ impl DeviceManager {
     pub fn last_batteries(&self) -> Vec<(DeviceInfo, Option<Battery>)> {
         let state = self.inner.state.lock().unwrap();
         (state.devices.iter())
-            .map(|e| (e.info.clone(), e.battery.clone()))
+            .map(|e| (e.info.clone(), e.battery.clone().map(|b| b.0)))
             .collect()
+    }
+
+    /// Sets `id`'s DPI and says so; replies with the DPI now in effect.
+    pub async fn set_dpi(&self, id: &DeviceId, dpi: u16) -> RpcResult<u16> {
+        let dpi = self
+            .call(id, |d| async move { d.device.set_dpi(dpi).await })
+            .await?;
+        self.inner.emit(Event::Dpi {
+            id: id.clone(),
+            dpi,
+        });
+        Ok(dpi)
+    }
+
+    /// Says that `what` couldn't be set on `id`.
+    pub fn write_failed(&self, id: &DeviceId, what: &str) {
+        self.inner.emit(Event::WriteFailed {
+            id: id.clone(),
+            what: what.to_owned(),
+        });
     }
 
     /// Stops watching, then turns button reporting off, puts the factory remap table back, puts every
@@ -301,6 +359,45 @@ impl Inner {
         let _ = self.events.send(event);
     }
 
+    /// A link went down or came back: the device's presence, and the engine for a mouse.
+    fn link(&self, id: &DeviceId, up: bool) {
+        let (mouse, changed) = {
+            let mut state = self.state.lock().unwrap();
+            if let Some(e) = state.devices.iter_mut().find(|e| e.info.id == *id) {
+                let was = e.listed().presence;
+                e.asleep_since = match up {
+                    true => None,
+                    false => e.asleep_since.or_else(|| Some(SystemTime::now())),
+                };
+                let now = e.listed().presence;
+                (true, (was != now).then_some(now))
+            } else {
+                let now = match up {
+                    true => Presence::Connected,
+                    false => Presence::Asleep,
+                };
+                let found = state.others.iter_mut().find(|(_, e)| {
+                    e.info.id == *id && e.kind != DeviceKind::Mouse && e.presence != now
+                });
+                (
+                    false,
+                    found
+                        .map(|(_, e)| std::mem::replace(&mut e.presence, now))
+                        .map(|_| now),
+                )
+            }
+        };
+        if let Some(presence) = changed {
+            self.emit(Event::Presence {
+                id: id.clone(),
+                presence,
+            });
+        }
+        if mouse {
+            let _ = self.links.send((id.clone(), up));
+        }
+    }
+
     /// Lets go of every device when G HUB starts, without a word to them; asks for a rescan when it stops.
     fn check_ghub(&self) {
         let running = ghub::agent_running(&self.opener.processes());
@@ -311,7 +408,9 @@ impl Inner {
             }
             state.ghub_running = running;
             if running {
-                std::mem::take(&mut state.devices)
+                let removed = std::mem::take(&mut state.devices);
+                state.gone(&removed);
+                removed
             } else {
                 Vec::new()
             }
@@ -331,21 +430,35 @@ impl Inner {
     }
 
     /// Closes receivers that are gone or failed, and probes the ones not open yet.
-    async fn rescan(&self) {
+    async fn rescan(self: &Arc<Self>) {
         if self.state.lock().unwrap().ghub_running {
             return;
         }
         let found = self.opener.open_receivers().await;
-        let (removed, open) = {
+        let (removed, unplugged, open) = {
             let mut state = self.state.lock().unwrap();
             let failed = std::mem::take(&mut state.failed);
             let (removed, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut state.devices)
                 .into_iter()
                 .partition(|e| failed.contains(&e.pid) || !found.iter().any(|f| f.0 == e.pid));
             state.devices = kept;
+            state.gone(&removed);
+            let mut unplugged = Vec::new();
+            for (pid, e) in &mut state.others {
+                let here = found.iter().any(|f| f.0 == *pid);
+                if !here && !matches!(e.presence, Presence::Offline { .. }) {
+                    e.presence = Presence::Offline {
+                        last_seen: SystemTime::now(),
+                    };
+                    unplugged.push((e.info.id.clone(), e.presence));
+                }
+            }
             let open: HashSet<u16> = state.devices.iter().map(|e| e.pid).collect();
-            (removed, open)
+            (removed, unplugged, open)
         };
+        for (id, presence) in unplugged {
+            self.emit(Event::Presence { id, presence });
+        }
         for e in removed {
             info!(id = %e.info.id.0, "device removed");
             self.emit(Event::DeviceRemoved { id: e.info.id });
@@ -363,7 +476,7 @@ impl Inner {
     /// shortcut: a receiver with nothing awake on it is closed again, so a mouse that wakes later shows up
     /// at the next HID change or when a client finds no devices (`get`/`list` ask for a rescan); listen
     /// for the receiver's device-arrival reports if that bites.
-    async fn probe(&self, pid: u16, conn: Arc<Connection>) {
+    async fn probe(self: &Arc<Self>, pid: u16, conn: Arc<Connection>) {
         // a receiver doesn't answer HID++ 2.0 at the wired index, so a failure there means "try the slots"
         let wired = match known_receiver(pid) {
             true => None,
@@ -382,11 +495,8 @@ impl Inner {
             }
         }
         let mut opened = Vec::new();
+        let mut listed = Vec::new();
         for (index, device) in found {
-            if !device.is_pointer() {
-                debug!(pid, index, "not a mouse; left alone");
-                continue;
-            }
             let id = DeviceId::new(LOGITECH, pid, index);
             let link = match index {
                 WIRED => Link::Wired,
@@ -394,6 +504,31 @@ impl Inner {
             };
             // the profile engine takes it into host mode, also when a crash left it there
             let info = device.info(id.clone(), link);
+            let kind = device.device_kind();
+            // one that doesn't say what it is, or has no name, isn't worth listing
+            let Some(kind) = kind.filter(|k| *k == DeviceKind::Mouse || !info.name.is_empty())
+            else {
+                debug!(pid, index, "not a mouse; left alone");
+                continue;
+            };
+            if index != WIRED {
+                tokio::spawn(forward_links(
+                    conn.link_changes(),
+                    index,
+                    id.clone(),
+                    Arc::downgrade(self),
+                ));
+            }
+            if kind != DeviceKind::Mouse {
+                // only its name and kind were read; the handle is dropped, so nothing can write
+                debug!(pid, index, "not a mouse; listed and left alone");
+                listed.push(DeviceEntry {
+                    info,
+                    kind,
+                    presence: Presence::Connected,
+                });
+                continue;
+            }
             if let Some(feature) = device.feature_index(MOUSE_BUTTON_SPY) {
                 let notes = conn.notifications();
                 tokio::spawn(forward_buttons(
@@ -402,14 +537,6 @@ impl Inner {
                     feature,
                     id.clone(),
                     self.events.clone(),
-                ));
-            }
-            if index != WIRED {
-                tokio::spawn(forward_links(
-                    conn.link_changes(),
-                    index,
-                    id.clone(),
-                    self.links.clone(),
                 ));
             }
             let file = format!("battery-{LOGITECH:04x}-{pid:04x}-{index}.csv");
@@ -424,6 +551,7 @@ impl Inner {
                 managed,
                 log: BatteryLog::open(self.data_dir.join(file)),
                 battery: None,
+                asleep_since: None,
             });
         }
         // announced once every slot has been asked, so a client's first call doesn't queue behind the probe
@@ -434,7 +562,34 @@ impl Inner {
                 // G HUB started during the probe: let go without a word, as `check_ghub` does
                 return;
             }
+            for e in &opened {
+                state.others.retain(|(_, o)| o.info.id != e.info.id);
+            }
             state.devices.extend(opened);
+            listed.retain(|new| {
+                let held = state
+                    .others
+                    .iter()
+                    .position(|(_, o)| o.info.id == new.info.id);
+                match held {
+                    Some(i) if state.others[i].1 == *new => false,
+                    Some(i) => {
+                        state.others[i] = (pid, new.clone());
+                        true
+                    }
+                    None => {
+                        state.others.push((pid, new.clone()));
+                        true
+                    }
+                }
+            });
+        }
+        for e in listed {
+            info!(id = %e.info.id.0, name = %e.info.name, kind = ?e.kind, "device listed");
+            self.emit(Event::Presence {
+                id: e.info.id,
+                presence: e.presence,
+            });
         }
         for device in added {
             info!(id = %device.id.0, name = %device.name, "device added");
@@ -500,16 +655,21 @@ impl Inner {
                     continue;
                 }
             };
-            let now = SystemTime::now()
+            let read_at = SystemTime::now();
+            let secs = read_at
                 .duration_since(UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs());
             if let Some(e) =
                 (self.state.lock().unwrap().devices.iter_mut()).find(|e| e.info.id == id)
             {
-                e.log.record(now, &b);
-                e.battery = Some(b.clone());
+                e.log.record(secs, &b);
+                e.battery = Some((b.clone(), read_at));
             }
-            self.emit(Event::Battery { id, battery: b });
+            self.emit(Event::Battery {
+                id,
+                battery: b,
+                read_at,
+            });
         }
     }
 }
@@ -551,13 +711,16 @@ async fn forward_links(
     mut links: broadcast::Receiver<(u8, bool)>,
     index: u8,
     id: DeviceId,
-    out: broadcast::Sender<(DeviceId, bool)>,
+    manager: Weak<Inner>,
 ) {
     loop {
         match links.recv().await {
             Ok((device, up)) if device == index => {
                 info!(id = %id.0, up, "link changed");
-                let _ = out.send((id.clone(), up));
+                let Some(manager) = manager.upgrade() else {
+                    return;
+                };
+                manager.link(&id, up);
             }
             Ok(_) | Err(RecvError::Lagged(_)) => {}
             Err(RecvError::Closed) => return,
@@ -731,6 +894,7 @@ pub(crate) mod testing {
 
 #[cfg(test)]
 mod tests {
+    use tavo_hidpp::fake::Collection;
     use tavo_hidpp::fixtures::{profiles_descr, reply};
     use tavo_hidpp::frame;
 
@@ -756,12 +920,13 @@ mod tests {
         assert_eq!(ghub, Event::GhubRunning { running: true });
         assert!(changed.elapsed() <= GHUB_CHECK, "{:?}", changed.elapsed());
         let list = manager.list();
-        assert!(list.ghub_running && list.devices.is_empty());
+        assert!(list.ghub_running);
+        assert!(matches!(list.devices[0].presence, Presence::Offline { .. }));
     }
 
     #[tokio::test(start_paused = true)]
-    async fn keyboard_is_left_alone() {
-        // a keyboard in host mode on the receiver: never mode-switched, never listed
+    async fn keyboard_is_listed_and_left_alone() {
+        // a keyboard in host mode on the receiver
         let (long, short, write, ctl) = tavo_hidpp::fixtures::g502_as(
             tavo_hidpp::fixtures::KEYBOARD,
             (2..=6).map(empty_slot).collect(),
@@ -769,22 +934,57 @@ mod tests {
         let opener = FakeOpener::default();
         let conn = Arc::new(Connection::spawn(long, short, write));
         opener.receivers.lock().unwrap().push((PID, conn));
-        let (manager, _rx, _dir) = start(Arc::new(opener));
-        let last_slot = frame::request(6, 0, 1, &[0, 0, 0x5A]).to_vec();
-        let probed = async {
-            while !ctl.writes().contains(&last_slot) {
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
+        let (manager, mut rx, _dir) = start(Arc::new(opener));
+        let listed = next(&mut rx, |e| matches!(e, Event::Presence { .. })).await;
+        let connected = Event::Presence {
+            id: id(),
+            presence: Presence::Connected,
         };
-        tokio::time::timeout(Duration::from_secs(30), probed)
-            .await
-            .expect("slots probed");
-        tokio::time::sleep(Duration::from_millis(10)).await;
-        assert!(manager.list().devices.is_empty());
+        assert_eq!(listed, connected);
+        let devices = manager.list().devices;
+        assert_eq!(devices.len(), 1);
+        assert_eq!(devices[0].kind, DeviceKind::Keyboard);
+        assert_eq!(devices[0].info.name, "G502 LIGHTSPEED");
         assert!(
-            ctl.writes().iter().all(|w| w[2] != 0x09),
-            "touched onboard profiles"
+            manager
+                .snapshot(&[Topic::Devices])
+                .iter()
+                .all(|e| !added(e))
         );
+
+        // only the root, feature set and name features were asked anything: 0, 1 and 3 here
+        let asked = ctl.writes();
+        assert!(
+            (asked.iter()).all(|w| w[1] != 1 || [0x00, 0x01, 0x03].contains(&w[2])),
+            "{asked:02x?}"
+        );
+        // and nothing can reach it afterwards
+        let error = manager.set_dpi(&id(), 800).await.unwrap_err();
+        assert_eq!(error.code(), ErrorCode::DeviceNotFound.code());
+        manager.shutdown().await;
+        assert!(
+            ctl.writes().iter().all(|w| w[1] != 1 || asked.contains(w)),
+            "written to"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn sleeping_mouse_stays_listed_as_asleep() {
+        let (opener, ctl) = g502_opener(vec![]);
+        let (manager, mut rx, _dir) = start(opener);
+        next(&mut rx, added).await;
+        // the receiver's report that the link went down
+        ctl.push(
+            Collection::Short,
+            vec![0x10, 0x01, 0x41, 0x10, 0x42, 0x8A, 0x40],
+        );
+        let asleep = next(&mut rx, |e| matches!(e, Event::Presence { .. })).await;
+        let want = Event::Presence {
+            id: id(),
+            presence: Presence::Asleep,
+        };
+        assert_eq!(asleep, want);
+        assert_eq!(manager.list().devices[0].presence, Presence::Asleep);
     }
 
     #[tokio::test(start_paused = true)]
@@ -816,7 +1016,8 @@ mod tests {
         assert_eq!(error.code(), ErrorCode::DeviceOffline.code());
         let removed = next(&mut rx, |e| matches!(e, Event::DeviceRemoved { .. })).await;
         assert_eq!(removed, Event::DeviceRemoved { id: id() });
-        assert!(manager.list().devices.is_empty());
+        let listed = manager.list().devices;
+        assert!(matches!(listed[0].presence, Presence::Offline { .. }));
     }
 
     /// A mouse left on an on-board slot goes back to slot 1 after onboard mode (the mouse refuses

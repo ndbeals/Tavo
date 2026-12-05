@@ -1,6 +1,5 @@
 //! Pure output formatting and input parsing for the CLI.
 
-use tavo_core::Lighting;
 use tavo_core::config::{
     ActiveProfile, ActiveReason, ProfileId, ProfileProblem, Route, action_text,
 };
@@ -8,9 +7,10 @@ use tavo_core::{
     Battery, Binding, Capabilities, ChargeStatus, DeviceId, DeviceInfo, LightingEffect, Link,
     OnboardProfile, ProfileSlot, ZoneLocation,
 };
+use tavo_core::{DeviceKind, Lighting, Presence};
 use tavo_ipc::{
-    ConfigSeverity, ConfigStatus, DaemonInfo, DevicesReply, ErrorCode, OnboardState, ProfileReply,
-    ProfileSummary, ProfilesReply, SaveReply,
+    ConfigSeverity, ConfigStatus, DaemonInfo, DeviceEntry, DevicesReply, ErrorCode, OnboardState,
+    ProfileReply, ProfileSummary, ProfilesReply, SaveReply,
 };
 use std::collections::BTreeSet;
 
@@ -140,14 +140,34 @@ pub fn render_devices(r: &DevicesReply) -> String {
             "G HUB is running: quit it (tray icon and lghub_agent.exe) before changing settings\n",
         );
     }
-    if r.devices.is_empty() && !r.ghub_running {
+    if !r.devices.iter().any(is_mouse) && !r.ghub_running {
         out.push_str(NO_DEVICES);
         out.push('\n');
     }
     for d in &r.devices {
-        out.push_str(&render_device(d));
+        let state = match d.presence {
+            Presence::Connected => "",
+            Presence::Asleep => "  asleep",
+            Presence::Offline { .. } => "  offline",
+        };
+        match d.kind {
+            DeviceKind::Mouse => {
+                let text = render_device(&d.info);
+                let (head, rest) = text.split_once('\n').unwrap_or((&text, ""));
+                out.push_str(&format!("{head}{state}\n{rest}"));
+            }
+            kind => out.push_str(&format!(
+                "{}  {}  ({kind:?}, left alone){state}\n",
+                d.info.id.0, d.info.name
+            )),
+        }
     }
     out
+}
+
+/// A mouse that can still be asked things.
+pub fn is_mouse(d: &DeviceEntry) -> bool {
+    d.kind == DeviceKind::Mouse && !matches!(d.presence, Presence::Offline { .. })
 }
 
 fn render_device(d: &DeviceInfo) -> String {
@@ -169,16 +189,20 @@ pub fn pick_device(r: &DevicesReply, wanted: Option<&str>) -> Result<DeviceId, S
     }
     if let Some(w) = wanted {
         return (r.devices.iter())
-            .find(|d| d.id.0 == w)
-            .map(|d| d.id.clone())
+            .find(|d| d.info.id.0 == w)
+            .map(|d| d.info.id.clone())
             .ok_or_else(|| format!("no device {w}; see `tavo devices`"));
     }
-    match r.devices.as_slice() {
-        [d] => Ok(d.id.clone()),
+    let mice: Vec<&DeviceId> = (r.devices.iter())
+        .filter(|d| is_mouse(d))
+        .map(|d| &d.info.id)
+        .collect();
+    match mice.as_slice() {
+        [id] => Ok((*id).clone()),
         [] => Err(NO_DEVICES.to_owned()),
         [first, second, ..] => Err(format!(
             "more than one device ({}, {}, ...): pick one with --device ID",
-            first.id.0, second.id.0
+            first.0, second.0
         )),
     }
 }
@@ -665,10 +689,18 @@ mod tests {
         };
         let text = render_devices(&DevicesReply {
             ghub_running: false,
-            devices: vec![d],
+            devices: vec![mouse(d)],
         });
         assert!(text.starts_with("046d:c539/1  G502"), "{text}");
         assert!(text.contains("report rates: 125, 1000 Hz"));
+    }
+
+    fn mouse(info: DeviceInfo) -> DeviceEntry {
+        DeviceEntry {
+            info,
+            kind: DeviceKind::Mouse,
+            presence: Presence::Connected,
+        }
     }
 
     fn reply(ghub_running: bool, ids: &[&str]) -> DevicesReply {
@@ -676,19 +708,21 @@ mod tests {
             ghub_running,
             devices: ids
                 .iter()
-                .map(|id| DeviceInfo {
-                    id: DeviceId(id.to_string()),
-                    name: "G502".into(),
-                    link: Link::Wired,
-                    protocol: (4, 2),
-                    capabilities: Capabilities {
-                        dpi: None,
-                        report_rates_hz: vec![],
-                        lighting: vec![],
-                        onboard_profiles: true,
-                        buttons: None,
-                        battery: true,
-                    },
+                .map(|id| {
+                    mouse(DeviceInfo {
+                        id: DeviceId(id.to_string()),
+                        name: "G502".into(),
+                        link: Link::Wired,
+                        protocol: (4, 2),
+                        capabilities: Capabilities {
+                            dpi: None,
+                            report_rates_hz: vec![],
+                            lighting: vec![],
+                            onboard_profiles: true,
+                            buttons: None,
+                            battery: true,
+                        },
+                    })
                 })
                 .collect(),
         }

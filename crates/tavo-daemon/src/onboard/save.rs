@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use jsonrpsee::core::RpcResult;
+use tavo_core::Presence;
 use tavo_core::config::{
     ProfileId, ProfileProblem, model_key, onboard_slot, resolve, slot_problems,
 };
@@ -82,7 +83,10 @@ pub async fn save(
         )));
     };
     // shortcut: the first connected mouse with on-board profiles; key by device if anyone has two
+    // only a mouse has capabilities listed
     let mouse = (devices.list().devices.into_iter())
+        .filter(|d| !matches!(d.presence, Presence::Offline { .. }))
+        .map(|d| d.info)
         .find(|d| d.capabilities.onboard_profiles)
         .ok_or_else(|| refused("no connected mouse has on-board profiles".to_owned()))?;
     let key = model_key(&mouse.name);

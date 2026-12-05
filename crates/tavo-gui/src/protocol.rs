@@ -12,6 +12,7 @@ pub use tavo_core::config::{
     NewProfile, Settings, ZoneLighting,
 };
 use tavo_core::{Battery, DeviceId, DeviceInfo};
+pub use tavo_core::{DeviceKind, Presence};
 pub use tavo_ipc::Backup;
 use tavo_ipc::{ConfigStatus, HistoryStatus, ProfileReply, ProfileSummary, SaveReply};
 
@@ -151,21 +152,6 @@ pub struct DeviceState {
     pub battery: Option<BatteryReading>,
     /// The DPI in effect now.
     pub dpi: Option<u16>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DeviceKind {
-    Mouse,
-    Keyboard,
-    Headset,
-    Other,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Presence {
-    Connected,
-    Asleep,
-    Offline { last_seen: SystemTime },
 }
 
 #[derive(Debug, Clone, PartialEq)]

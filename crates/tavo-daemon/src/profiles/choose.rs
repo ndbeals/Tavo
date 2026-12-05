@@ -97,6 +97,11 @@ impl Switcher {
         self.manual = Some(id);
     }
 
+    /// The app the last choice went by.
+    pub fn app(&self) -> Option<&str> {
+        self.focused.as_deref()
+    }
+
     pub fn choose(
         &mut self,
         settings: &Settings,

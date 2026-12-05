@@ -11,15 +11,15 @@ use std::time::{Duration, SystemTime};
 
 use jsonrpsee::core::ClientError;
 use jsonrpsee::core::client::Subscription;
-use tavo_core::config::{Edit, ProfileId, Sourced, model_key};
-use tavo_core::{DeviceId, DeviceInfo, Lighting};
+use tavo_core::config::{ActiveReason, Edit, ProfileId, Sourced, model_key};
+use tavo_core::{DeviceId, Lighting};
 use tavo_ipc::autostart::{autostart_task_exists, set_autostart};
 use tavo_ipc::lifecycle::{
     CompatError, StartOptions, connect_or_start, daemon_exe, ensure_compatible,
 };
 use tavo_ipc::{
-    Client, ConfigStatus, ConnectError, DevicesReply, ErrorCode, Event, HistoryStatus, Instance,
-    TavoApiClient as _, Paths, ProfileReply, ProfilesReply, SaveReply, Topic,
+    Client, ConfigStatus, ConnectError, DeviceEntry, DevicesReply, ErrorCode, Event, HistoryStatus,
+    Instance, TavoApiClient as _, Paths, ProfileReply, ProfilesReply, SaveReply, Topic,
 };
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::time::Instant;
@@ -336,30 +336,31 @@ fn set_start_with_windows(autostart: Autostart, on: bool, id: u64, out: Unbounde
     });
 }
 
-fn is_mouse(info: &DeviceInfo) -> bool {
-    // shortcut: IPC has no device kind until D4; a mouse is what has a DPI.
-    info.capabilities.dpi.is_some()
-}
-
 /// What has been heard of the devices, which events change a part of.
 #[derive(Default)]
 struct Mirror {
     devices: Vec<DeviceState>,
     config_dir: Option<String>,
+    /// The app behind the active profile, which only the event says.
+    active_app: Option<String>,
 }
 
 impl Mirror {
-    fn upsert(&mut self, info: DeviceInfo) {
-        let kind = match is_mouse(&info) {
-            true => DeviceKind::Mouse,
-            false => DeviceKind::Other,
-        };
+    /// Takes in a listed device, keeping what events said of it.
+    fn upsert(&mut self, entry: DeviceEntry) {
+        let DeviceEntry {
+            info,
+            kind,
+            presence,
+        } = entry;
         match self.devices.iter_mut().find(|d| d.info.id == info.id) {
-            Some(device) => (device.info, device.kind) = (info, kind),
+            Some(device) => {
+                (device.info, device.kind, device.presence) = (info, kind, presence);
+            }
             None => self.devices.push(DeviceState {
                 info,
                 kind,
-                presence: Presence::Connected,
+                presence,
                 battery: None,
                 dpi: None,
             }),
@@ -368,7 +369,8 @@ impl Mirror {
 
     async fn refresh_dpi(&mut self, daemon: &impl Daemon) {
         for device in &mut self.devices {
-            if device.kind == DeviceKind::Mouse {
+            // a sleeping mouse would only hold up the loop
+            if device.kind == DeviceKind::Mouse && device.presence == Presence::Connected {
                 device.dpi = daemon.dpi(device.info.id.clone()).await.ok();
             }
         }
@@ -385,9 +387,9 @@ impl Mirror {
     ) -> Result<(), RequestError> {
         let reply = daemon.devices().await?;
         self.devices
-            .retain(|d| reply.devices.iter().any(|new| new.id == d.info.id));
-        for info in reply.devices {
-            self.upsert(info);
+            .retain(|d| reply.devices.iter().any(|new| new.info.id == d.info.id));
+        for entry in reply.devices {
+            self.upsert(entry);
         }
         self.refresh_dpi(daemon).await;
         self.report_devices(out);
@@ -399,7 +401,10 @@ impl Mirror {
         let mouse = self.devices.iter().find(|d| d.kind == DeviceKind::Mouse);
         let mouse = mouse.map(|d| model_key(&d.info.name));
         match profiles(daemon, mouse.as_deref()).await {
-            Ok((profiles, history)) => {
+            Ok((mut profiles, history)) => {
+                if profiles.active.reason == ActiveReason::App {
+                    profiles.active_app.clone_from(&self.active_app);
+                }
                 update(out, Update::Profiles(Box::new(profiles)));
                 update(out, Update::History(history));
             }
@@ -427,22 +432,30 @@ impl Mirror {
 
     async fn event(&mut self, daemon: &impl Daemon, event: Event, out: &UnboundedSender<Inbound>) {
         match event {
-            Event::DeviceAdded { device } => {
-                self.upsert(device);
-                self.refresh_dpi(daemon).await;
-                self.report_devices(out);
+            // the list says what it is and whether it can be reached
+            Event::DeviceAdded { .. } | Event::DeviceRemoved { .. } | Event::Presence { .. } => {
+                if let Err(error) = self.refresh_devices(daemon, out).await {
+                    tracing::warn!(error = %error.message, "could not list the devices");
+                }
             }
-            Event::DeviceRemoved { id } => {
-                self.devices.retain(|d| d.info.id != id);
-                self.report_devices(out);
+            Event::Dpi { id, dpi } => {
+                if let Some(device) = self.devices.iter_mut().find(|d| d.info.id == id) {
+                    device.dpi = Some(dpi);
+                    self.report_devices(out);
+                }
+            }
+            Event::WriteFailed { what, .. } => {
+                let text = format!("Couldn't apply {what}: the mouse didn't take it");
+                update(out, Update::WriteFailed(text));
             }
             Event::GhubRunning { running } => update(out, Update::Ghub(ghub(running))),
-            Event::Battery { id, battery } => {
+            Event::Battery {
+                id,
+                battery,
+                read_at,
+            } => {
                 if let Some(device) = self.devices.iter_mut().find(|d| d.info.id == id) {
-                    device.battery = Some(BatteryReading {
-                        battery,
-                        read_at: SystemTime::now(),
-                    });
+                    device.battery = Some(BatteryReading { battery, read_at });
                     self.report_devices(out);
                 }
             }
@@ -451,7 +464,8 @@ impl Mirror {
                 update(out, Update::Buttons { id, pressed, at });
             }
             Event::Macro { .. } => {}
-            Event::ActiveProfile { .. } => {
+            Event::ActiveProfile { app, .. } => {
+                self.active_app = app;
                 self.refresh_profiles(daemon, out).await;
                 self.refresh_dpi(daemon).await;
                 self.report_devices(out);
@@ -544,7 +558,6 @@ async fn profiles(
     let profiles = Profiles {
         list: reply.profiles,
         active: reply.active,
-        // D4.
         active_app: None,
         settings: reply.settings,
         details,

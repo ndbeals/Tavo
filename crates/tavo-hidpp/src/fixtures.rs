@@ -114,6 +114,10 @@ pub fn g502_script(kind: u8, more: Vec<Exchange>) -> Vec<Exchange> {
     s.push(reply(0x03, 0, &[], &[NAME.len() as u8]));
     s.push(reply(0x03, 1, &[0], NAME.as_bytes()));
     s.push(reply(0x03, 2, &[], &[kind]));
+    // `Device::open` reads no capabilities of anything but a pointing device
+    if !(3..=5).contains(&kind) {
+        return s;
+    }
     // getSensorDpiList was never captured: a made-up list (100, step 50, up to 25600) in libratbag's format
     s.push(reply(0x0C, 1, &[0], &hex("000064e0326400")));
     s.push(reply(0x0B, 0, &[], &[0x8B]));
