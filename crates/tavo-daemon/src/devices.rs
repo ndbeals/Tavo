@@ -222,6 +222,25 @@ impl DeviceManager {
         Ok(self.inner.with_percent(id, b))
     }
 
+    /// Forgets `id`'s battery readings, and with them its learned curve.
+    pub fn reset_battery_history(&self, id: &DeviceId) -> RpcResult<()> {
+        let mut state = self.inner.state.lock().unwrap();
+        let entry = state.devices.iter_mut().find(|e| e.info.id == *id);
+        let entry =
+            entry.ok_or_else(|| ErrorCode::DeviceNotFound.error(format!("no device {}", id.0)))?;
+        entry.log.reset().map_err(|e| {
+            ErrorCode::Internal.error(format!("the battery history couldn't be removed: {e}"))
+        })
+    }
+
+    /// The last battery reading of each device.
+    pub fn last_batteries(&self) -> Vec<(DeviceInfo, Option<Battery>)> {
+        let state = self.inner.state.lock().unwrap();
+        (state.devices.iter())
+            .map(|e| (e.info.clone(), e.battery.clone()))
+            .collect()
+    }
+
     /// Stops watching, then turns button reporting off, puts the factory remap table back, puts every
     /// device in onboard mode and back on slot 1 (if an on-board profile moved it).
     pub async fn shutdown(&self) {

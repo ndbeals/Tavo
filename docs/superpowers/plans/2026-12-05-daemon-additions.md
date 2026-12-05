@@ -40,3 +40,18 @@ Decisions:
 
 Unverified:
 - No test for the live battery poll, backup limits or log level changes; nothing run by hand. "Keep stage" is untried on a mouse.
+
+## D3: Backups, battery history, diagnostics
+
+Built:
+- `config.backups`, `config.restore`, `device.reset_battery_history`, `daemon.diagnostics`; `Backup` moved to `tavo-ipc`. Protocol stays 0.3.0.
+- The window's connector maps all four.
+
+Decisions:
+- A daemon backup is the copy of one file, so a `Backup` is the settings or one profile. The window therefore says "settings" or "1 profile", not which profile.
+- Kept copies (unsaved, before upgrade) are listed along with the rolling ones.
+- Resetting the battery history deletes the device's CSV. G HUB's curve, when installed, is used before the learned one, so the percentage may not change.
+- Diagnostics are built from counts, switches, device product names and battery readings only: no log lines, and no text from any config file.
+
+Unverified:
+- Nothing run by hand.

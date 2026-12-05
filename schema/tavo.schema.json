@@ -2953,6 +2953,59 @@
       ],
       "description": "How serious a [`ConfigDiagnostic`] is."
     },
+    "Backup": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "What `config.restore` takes."
+        },
+        "taken": {
+          "description": "When it was made.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/SystemTime"
+            }
+          ]
+        },
+        "settings": {
+          "type": "boolean",
+          "description": "Whether it holds the settings."
+        },
+        "profiles": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "description": "How many profiles it holds."
+        }
+      },
+      "required": [
+        "name",
+        "taken",
+        "settings",
+        "profiles"
+      ],
+      "description": "One config backup: the copy of one file."
+    },
+    "SystemTime": {
+      "type": "object",
+      "required": [
+        "secs_since_epoch",
+        "nanos_since_epoch"
+      ],
+      "properties": {
+        "secs_since_epoch": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "nanos_since_epoch": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      }
+    },
     "Topic": {
       "oneOf": [
         {

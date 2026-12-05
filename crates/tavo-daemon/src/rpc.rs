@@ -12,7 +12,7 @@ use tavo_core::config::{ActiveProfile, Edit, ProfileId, resolve};
 use tavo_core::{Battery, DeviceId, Lighting, Mode};
 use tavo_hidpp::HidppError;
 use tavo_ipc::{
-    ConfigStatus, DaemonInfo, DevicesReply, ErrorCode, Event, TavoApiServer, OnboardReply,
+    Backup, ConfigStatus, DaemonInfo, DevicesReply, ErrorCode, Event, TavoApiServer, OnboardReply,
     OnboardState, OnboardStatus, PROTOCOL_VERSION, ProfileReply, ProfileSummary, ProfilesReply,
     SaveReply, Topic, openrpc_document,
 };
@@ -22,6 +22,7 @@ use tokio_util::sync::CancellationToken;
 use crate::config::{Config, ConfigStore, EditError, StoreError};
 use crate::config_edit::apply_edit;
 use crate::devices::DeviceManager;
+use crate::diagnostics;
 use crate::onboard::{onboard_slots, save};
 use crate::profiles::{ProfileEngine, config_problems};
 
@@ -218,6 +219,41 @@ impl TavoApiServer for DaemonRpc {
         self.engine
             .pick(id)
             .map_err(|e| ErrorCode::Refused.error(e))
+    }
+
+    async fn config_backups(&self) -> RpcResult<Vec<Backup>> {
+        let backups = self.store.backups().await.map_err(store_error)?;
+        Ok((backups.into_iter())
+            .map(|b| Backup {
+                settings: b.profile.is_none(),
+                profiles: u32::from(b.profile.is_some()),
+                name: b.name,
+                taken: b.at,
+            })
+            .collect())
+    }
+
+    async fn config_restore(&self, name: String) -> RpcResult<Option<String>> {
+        let result = self.store.restore_backup(name).await;
+        self.store.published().await;
+        result.map_err(store_error)
+    }
+
+    async fn device_reset_battery_history(&self, id: DeviceId) -> RpcResult<()> {
+        self.devices.reset_battery_history(&id)
+    }
+
+    async fn daemon_diagnostics(&self) -> RpcResult<String> {
+        let config = self.store.config().borrow().clone();
+        let status = config_problems(&self.store, &self.engine).await;
+        Ok(diagnostics::report(&diagnostics::Report {
+            uptime_secs: self.started.elapsed().as_secs(),
+            elevated: tavo_ipc::is_elevated(),
+            ghub_running: self.devices.list().ghub_running,
+            devices: &self.devices.last_batteries(),
+            config: &config,
+            status: &status,
+        }))
     }
 
     // Each waits until its change is published, so a client that reads right after sees it.
@@ -570,6 +606,64 @@ mod tests {
         let reply = &response["result"];
         assert_eq!(reply["settings"]["app"]["auto_switch"], false, "{response}");
         assert_eq!(reply["history"]["can_undo"], true, "{response}");
+        rig.store.shutdown().await;
+    }
+
+    async fn apps(rig: &ProfilesRig) -> Value {
+        let response = request(&rig.module, "profiles.list", json!([])).await;
+        response["result"]["profiles"][0]["apps"].clone()
+    }
+
+    #[tokio::test]
+    async fn restore_is_undoable() {
+        let rig = profiles_rig().await;
+        request(&rig.module, "config.edit", link_game()).await;
+        // the edit backed up default's file as it was
+        let backups = request(&rig.module, "config.backups", json!([])).await;
+        let backup = &backups["result"][0];
+        assert_eq!(backup["profiles"], 1, "{backups}");
+        let restored = request(&rig.module, "config.restore", json!([backup["name"]])).await;
+        assert!(restored["result"].is_string(), "{restored}");
+        assert_eq!(apps(&rig).await, json!([]));
+        request(&rig.module, "config.undo", json!([])).await;
+        assert_eq!(apps(&rig).await, json!(["game.exe"]));
+        rig.store.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn unknown_backup_is_refused() {
+        let rig = profiles_rig().await;
+        for name in ["settings-20261130-142501.toml", "..\\settings.toml"] {
+            let response = request(&rig.module, "config.restore", json!([name])).await;
+            assert_eq!(response["error"]["code"], -32005, "{name}: {response}");
+        }
+        rig.store.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn diagnostics_contains_no_user_paths_or_names() {
+        let rig = profiles_rig().await;
+        let secret = r"C:\Users\somebody\Games\secretgame.exe";
+        let edits = [
+            json!({"type": "create_profile", "id": "zzprivate", "name": "Zz Private"}),
+            json!({"type": "link_app", "profile": "zzprivate", "app": secret}),
+            json!({"type": "pin", "profile": "zzprivate"}),
+            json!({"type": "set_settings", "settings": {
+                "daemon": {"never_switch_apps": [secret]},
+                "gui": {"theme": "Zz Private"},
+            }}),
+        ];
+        for edit in edits {
+            let response = request(&rig.module, "config.edit", json!([edit])).await;
+            assert_eq!(response["result"], Value::Null, "{response}");
+        }
+        let response = request(&rig.module, "daemon.diagnostics", json!([])).await;
+        let report = response["result"].as_str().unwrap().to_lowercase();
+        assert!(report.contains("profiles: 2"), "{report}");
+        let dir = rig._dir.path().display().to_string().to_lowercase();
+        for private in [r"\users\", "somebody", "secretgame", "private", &dir] {
+            assert!(!report.contains(private), "{private} in {report}");
+        }
         rig.store.shutdown().await;
     }
 
