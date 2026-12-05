@@ -140,7 +140,6 @@ pub(super) fn profiles() -> BTreeMap<ProfileId, Profile> {
                 default_stage: Some(2),
                 shift: None,
             },
-            report_rate: Some(500),
             buttons: buttons(vec![
                 (1, Mouse(MouseButton::Left)),
                 (2, Mouse(MouseButton::Right)),
