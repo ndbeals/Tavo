@@ -34,43 +34,81 @@
 //!
 //! Colours come from `cx.palette()`. Theme `font.size` is 14 (the theme controller sets it), which
 //! makes the kit's controls 28 high; the wrappers set their own 13 text. Custom instead of the kit's:
-//! the segmented control, the title bar, the sidebar rows, the rail, the device block and dropdown
-//! (each says why).
+//! the segmented control, the title bar, the sidebar rows, the rail, the device block and dropdown,
+//! the card, setting row, swatch, banner and dialog card, and the number field (the kit's plain
+//! input instead of its number input). Each says why. Call [`init`] once, before opening a dialog.
 
 // The pages are still to use some of these; remove the `allow` as they do.
 #![allow(dead_code, unused_imports)]
 
+mod banner;
 mod button;
+mod card;
+mod checkbox;
 mod device;
+mod dialog;
+mod empty;
 mod icon;
 mod input;
+mod list;
+mod menu;
+mod notice;
+mod number;
 mod popover;
+mod radio;
 mod rail;
 mod segmented;
 mod select;
+mod setting_row;
 mod sidebar;
+mod slider;
+mod spinner;
+mod swatch;
 mod switch;
 mod tag;
 #[cfg(test)]
 mod tests;
 mod title_bar;
 mod tooltip;
+mod tree;
 
-pub use button::Button;
+pub use banner::Banner;
+pub use button::{Button, ButtonKind};
+pub use card::Card;
+pub use checkbox::Checkbox;
 pub use device::{BatteryLine, DeviceBlock, DeviceDropdown, Tone};
+pub use dialog::{ConfirmSpec, DialogBody, DialogSpec, confirm, open_dialog};
+pub use empty::EmptyState;
 pub use gpui_kit::assets::IconName;
 // The kit state the wrappers take, so pages need nothing from `gpui_kit::component`.
 pub use gpui_kit::component::IndexPath;
 pub use gpui_kit::component::input::{InputEvent, InputState};
 pub use gpui_kit::component::select::{SelectEvent, SelectState};
+pub use gpui_kit::component::slider::{SliderEvent, SliderState, SliderValue};
+pub use gpui_kit::component::tree::{TreeEntry, TreeItem, TreeState};
 pub use icon::{Icon, set_material_icons};
 pub use input::TextInput;
+pub use list::ListRow;
+pub use menu::{Menu, MenuAction};
+pub use notice::{NoticeKind, notice};
+pub use number::NumberField;
 pub use popover::Popover;
+pub use radio::Radio;
 pub use rail::{Rail, RailItem};
 pub use segmented::Segmented;
 pub use select::Select;
+pub use setting_row::SettingRow;
 pub use sidebar::{NavItem, Sidebar};
+pub use slider::Slider;
+pub use spinner::Spinner;
+pub use swatch::Swatch;
 pub use switch::Switch;
 pub use tag::{Tag, TagKind};
 pub use title_bar::TitleBar;
 pub use tooltip::mono_tooltip;
+pub use tree::{ProfileRow, ProfileTree};
+
+/// The key bindings the widgets need. Call once, after `gpui_kit::init`.
+pub fn init(cx: &mut gpui_kit::App) {
+    dialog::bind_keys(cx);
+}

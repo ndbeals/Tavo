@@ -115,6 +115,7 @@ impl Palette {
         c.sidebar_accent_foreground = self.accent;
         c.tab_active_foreground = self.accent;
         c.slider_bar = self.accent;
+        c.slider_thumb = self.accent;
         c.primary_hover = self.accent_hover;
         c.primary_active = self.accent_pressed;
         c.primary_foreground = self.on_accent;

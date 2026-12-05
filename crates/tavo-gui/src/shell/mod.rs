@@ -74,6 +74,9 @@ pub struct Shell {
     /// `None` makes the next sync set the picker again.
     shown: Option<Picker>,
     focus: FocusHandle,
+    /// The `widgets` dev screen's page, when the window opened on it.
+    #[cfg(any(test, feature = "fake"))]
+    gallery: Option<Entity<crate::fake::Gallery>>,
     _subscriptions: [Subscription; 3],
 }
 
@@ -102,6 +105,9 @@ impl Shell {
             // above the shortcuts.
             cx.on_focus_lost(window, |this, window, cx| window.focus(&this.focus, cx)),
         ];
+        #[cfg(any(test, feature = "fake"))]
+        let gallery = (opening.view == View::Widgets)
+            .then(|| cx.new(|cx| crate::fake::Gallery::new(window, cx)));
         let mut shell = Shell {
             session,
             view: opening.view,
@@ -110,6 +116,8 @@ impl Shell {
             picker,
             shown: None,
             focus,
+            #[cfg(any(test, feature = "fake"))]
+            gallery,
             _subscriptions: subscriptions,
         };
         shell.sync_picker(window, cx);
@@ -226,6 +234,14 @@ impl Shell {
 
     /// The page area, until the pages exist: the view's name.
     fn page(&self, cx: &App) -> impl IntoElement {
+        #[cfg(any(test, feature = "fake"))]
+        if self.view == View::Widgets {
+            return div()
+                .flex_1()
+                .min_w_0()
+                .children(self.gallery.clone())
+                .into_any_element();
+        }
         let p = cx.palette();
         let title = match self.view {
             View::Buttons => "Buttons",
@@ -235,6 +251,8 @@ impl Shell {
             View::Profiles => "Profiles",
             View::Settings => "Settings",
             View::Tester => "Button tester",
+            #[cfg(any(test, feature = "fake"))]
+            View::Widgets => "Widgets",
         };
         div()
             .id(SharedString::from(format!("page-{title}")))
@@ -253,6 +271,7 @@ impl Shell {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(title),
             )
+            .into_any_element()
     }
 }
 

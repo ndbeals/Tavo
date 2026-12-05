@@ -2,7 +2,7 @@
 //! The task that builds a screen adds its entry.
 
 use super::{FakeDaemon, seed};
-use crate::model::{HistoryStatus, Opening, Overlay};
+use crate::model::{HistoryStatus, Opening, Overlay, View};
 use crate::protocol::DeviceSwitcher;
 
 pub struct Screen {
@@ -36,6 +36,15 @@ const SCREENS: &[Screen] = &[
         id: "23c-tooltip",
         size: WINDOW,
         setup: |daemon| dropdown(daemon, Overlay::BatteryTooltip),
+    },
+    Screen {
+        id: "widgets",
+        // Tall enough for the whole page.
+        size: (1280., 1280.),
+        setup: |daemon| Opening {
+            view: View::Widgets,
+            ..rail(daemon)
+        },
     },
 ];
 

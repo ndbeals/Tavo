@@ -16,7 +16,8 @@ use super::{Icon, Popover, RailItem, Tag, TagKind, mono_tooltip};
 use crate::assets::MONO_FONT;
 use crate::theme::{ActivePalette as _, Palette};
 
-/// How the battery is doing; the caller applies the warning thresholds.
+/// How something is doing, as a colour: a battery (the caller applies the warning thresholds) or
+/// an empty state's icon.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tone {
     /// `green`.
@@ -25,14 +26,17 @@ pub enum Tone {
     Warn,
     /// `red`, with the alert icon.
     Bad,
+    /// `muted_text`: nothing is wrong ("No device found").
+    Neutral,
 }
 
 impl Tone {
-    fn color(self, p: &Palette) -> Hsla {
+    pub(super) fn color(self, p: &Palette) -> Hsla {
         match self {
             Tone::Ok => p.green,
             Tone::Warn => p.yellow,
             Tone::Bad => p.red,
+            Tone::Neutral => p.muted_text,
         }
     }
 }

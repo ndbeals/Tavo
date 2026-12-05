@@ -25,6 +25,9 @@ pub enum View {
     Settings,
     #[allow(dead_code)] // until the button tester, Task 17
     Tester,
+    /// The dev screen of every widget.
+    #[cfg(any(test, feature = "fake"))]
+    Widgets,
 }
 
 /// Something drawn open over the view.

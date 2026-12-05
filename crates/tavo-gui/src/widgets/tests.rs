@@ -6,12 +6,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_kit::component::resolve_icon_path;
-use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::test::{TestEventExt as _, TestWindowExt as _};
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext as _, AssetSource as _, Bounds, Context, ElementId, Entity,
-    InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Render, SharedString,
-    Styled as _, TestAppContext, TestSupportExt as _, Window, WindowBounds, WindowOptions, div,
-    point, px, size,
+    AnyWindowHandle, App, AppContext as _, AssetSource as _, Background, Bounds, Context,
+    ElementId, Entity, InputEvent as _, InteractiveElement as _, IntoElement, Keystroke,
+    MouseDownEvent, MouseUpEvent, ParentElement as _, Pixels, Render, SharedString, Styled as _,
+    TestAppContext, TestSupportExt as _, Window, WindowBounds, WindowOptions, div, point, px, size,
 };
 
 use super::icon::ICONS;
@@ -391,6 +391,273 @@ fn lucide_keeps_the_path(cx: &mut TestAppContext) {
             assert_eq!(resolve_icon_path((*lucide).into(), cx).as_ref(), *lucide);
         }
     });
+}
+
+// The page widgets.
+
+/// One of each page widget a test measures.
+struct Page {
+    input: Entity<InputState>,
+    log: Log,
+}
+
+impl Render for Page {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let ran = record(&self.log);
+        let action: MenuAction = Rc::new(move |_, _| ran("delay".into()));
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap_2()
+            .child(
+                probe("p-number")
+                    .test_support()
+                    .w(px(160.))
+                    .child(NumberField::new(&self.input).unit("DPI")),
+            )
+            .child(
+                probe("p-rows")
+                    .test_support()
+                    .w(px(200.))
+                    .child(ListRow::new("picked").selected(true).child("Picked"))
+                    .child(ListRow::new("other").child("Other")),
+            )
+            .child(Menu::button(
+                "menu",
+                "+ Add step",
+                vec![("Delay".into(), action)],
+            ))
+    }
+}
+
+fn open_page(cx: &mut TestAppContext) -> (AnyWindowHandle, Log) {
+    let log = Log::default();
+    let handle = cx.update(|cx| {
+        start(cx);
+        super::init(cx);
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds {
+                origin: Default::default(),
+                size: size(px(1280.), px(760.)),
+            })),
+            ..Default::default()
+        };
+        let log = log.clone();
+        gpui_kit::open_window(options, cx, move |window, cx| {
+            let input = cx.new(|cx| InputState::new(window, cx));
+            cx.new(|_| Page { input, log })
+        })
+        .expect("open window")
+        .0
+    });
+    cx.run_until_parked();
+    (handle, log)
+}
+
+/// Opens a confirm dialog; the log gets what its task resolves to.
+fn ask(window: AnyWindowHandle, cx: &mut TestAppContext) -> Log {
+    let log = Log::default();
+    let answer = record(&log);
+    cx.update_window(window, |_, window, cx| {
+        let task = confirm(
+            window,
+            cx,
+            ConfirmSpec {
+                title: "Delete Games?".into(),
+                body: "You can undo this.".into(),
+                items: vec!["Shooter".into()],
+                confirm_label: "Delete".into(),
+                destructive: true,
+            },
+        );
+        cx.spawn(async move |_| answer(task.await.to_string()))
+            .detach();
+    })
+    .unwrap();
+    cx.run_until_parked();
+    log
+}
+
+fn keys(window: AnyWindowHandle, keys: &[&str], cx: &mut TestAppContext) {
+    for key in keys {
+        cx.update_window(window, |_, window, cx| {
+            window.key_down(key, false, cx);
+            window.key_up(key, cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+    }
+}
+
+/// Lets a closing dialog or an entering notice finish.
+fn settle(cx: &mut TestAppContext) {
+    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.run_until_parked();
+}
+
+#[gpui_kit::test]
+fn number_field_is_28_high(cx: &mut TestAppContext) {
+    let (window, _) = open_page(cx);
+    assert_eq!(wh(window, "p-number", cx).1, px(28.));
+}
+
+#[gpui_kit::test]
+fn list_row_selected_has_left_edge(cx: &mut TestAppContext) {
+    let (window, _) = open_page(cx);
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let scale = window.scale_factor();
+        let accent: Background = cx.palette().accent.into();
+        let edges: Vec<_> = window
+            .painted_quads()
+            .into_iter()
+            .filter(|quad| {
+                quad.background == accent && quad.bounds.size.width == px(2.).scale(scale)
+            })
+            .collect();
+        let row = window.find("picked").bounds().scale(scale);
+        assert_eq!(edges.len(), 1, "only the selected row has one");
+        assert_eq!(edges[0].bounds.origin, row.origin);
+        assert_eq!(edges[0].bounds.size.height, row.size.height);
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn menu_item_runs_its_action(cx: &mut TestAppContext) {
+    let (window, log) = open_page(cx);
+    click(window, "menu", cx);
+    click(window, "menu-item-Delay", cx);
+    assert_eq!(*log.borrow(), ["delay"]);
+}
+
+#[gpui_kit::test]
+fn confirm_resolves_false_on_escape(cx: &mut TestAppContext) {
+    let (window, _) = open_page(cx);
+    let answers = ask(window, cx);
+    assert!(shown(window, "dialog-confirm", cx));
+    keys(window, &["escape"], cx);
+    assert_eq!(*answers.borrow(), ["false"]);
+    settle(cx);
+    assert!(!shown(window, "dialog-confirm", cx));
+}
+
+/// A held Enter or a double click confirms once, and closes nothing but its own dialog.
+#[gpui_kit::test]
+fn confirm_resolves_true_on_confirm_once(cx: &mut TestAppContext) {
+    let (window, _) = open_page(cx);
+    cx.update_window(window, |_, window, cx| {
+        // Nothing waits for its answer.
+        drop(open_dialog(
+            window,
+            cx,
+            DialogSpec {
+                title: "Beneath".into(),
+                body: Rc::new(|_, _| {
+                    probe("beneath")
+                        .test_support()
+                        .child("x")
+                        .into_any_element()
+                }),
+                left: Vec::new(),
+                confirm: None,
+                width: px(460.),
+            },
+        ));
+    })
+    .unwrap();
+    cx.run_until_parked();
+    let answers = ask(window, cx);
+    // Twice before the next frame, so the kit has not yet seen the dialog close.
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let enter = Keystroke::parse("enter").unwrap();
+        window.dispatch_keystroke(enter.clone(), cx);
+        window.dispatch_keystroke(enter, cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    settle(cx);
+    assert_eq!(*answers.borrow(), ["true"]);
+    assert!(shown(window, "beneath", cx), "the dialog beneath stays");
+    assert!(!shown(window, "dialog-confirm", cx));
+
+    // The same with the button: two whole clicks on the frame that was on screen for the first.
+    let answers = ask(window, cx);
+    settle(cx);
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let position = window.find("dialog-confirm").bounds().center();
+        window.pointer_move(position, None, cx);
+        for _ in 0..2 {
+            let down = MouseDownEvent {
+                position,
+                click_count: 1,
+                ..Default::default()
+            };
+            window.dispatch_event(down.to_platform_input(), cx);
+            let up = MouseUpEvent {
+                position,
+                click_count: 1,
+                ..Default::default()
+            };
+            window.dispatch_event(up.to_platform_input(), cx);
+        }
+    })
+    .unwrap();
+    cx.run_until_parked();
+    settle(cx);
+    assert_eq!(*answers.borrow(), ["true"]);
+    assert!(shown(window, "beneath", cx));
+}
+
+/// The dialog binds Enter to confirm; a focused Cancel must still mean cancel.
+#[gpui_kit::test]
+fn enter_on_focused_cancel_does_not_confirm(cx: &mut TestAppContext) {
+    let (window, _) = open_page(cx);
+    let answers = ask(window, cx);
+    keys(window, &["tab", "enter"], cx);
+    assert_eq!(*answers.borrow(), ["false"]);
+}
+
+#[gpui_kit::test]
+fn dialog_card_is_as_wide_as_asked(cx: &mut TestAppContext) {
+    let (window, _) = open_page(cx);
+    ask(window, cx);
+    settle(cx);
+    assert_eq!(wh(window, "dialog-card", cx).0, px(460.));
+}
+
+#[gpui_kit::test]
+fn notice_is_380_wide_bottom_right_with_its_close_always_drawn(cx: &mut TestAppContext) {
+    let (window, _) = open_page(cx);
+    cx.update_window(window, |_, window, cx| {
+        notice(
+            window,
+            cx,
+            NoticeKind::Info,
+            IconName::ArrowLeftRight,
+            "Switched to Shooter",
+            Some("ExampleShooter.exe in focus".into()),
+        );
+    })
+    .unwrap();
+    cx.run_until_parked();
+    settle(cx);
+    let card = bounds(window, "notice", cx);
+    // The kit draws a 1 border around our content.
+    assert_eq!(card.size.width, px(378.));
+    assert_eq!(card.right(), px(1280. - 16. - 1.));
+    assert_eq!(card.bottom(), px(760. - 16. - 1.));
+    // Ours is what shows at rest; the kit's own button covers it on hover.
+    let ours = bounds(window, "notice-close", cx);
+    cx.update_window(window, |_, window, cx| window.hover("notice", cx))
+        .unwrap();
+    cx.run_until_parked();
+    let kits = bounds(window, "close", cx);
+    assert_eq!(ours.center(), kits.center());
 }
 
 #[test]

@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use gpui_kit::component::{Theme, ThemeConfig, ThemeRegistry, ThemeSet};
-use gpui_kit::{App, Global, px};
+use gpui_kit::{Anchor, App, Global, px};
 
 use super::files::{self, BUILTIN, FileError, FileTheme};
 use super::palette::Palette;
@@ -145,6 +145,9 @@ fn apply(cx: &mut App) {
         theme.font_size = px(14.);
         theme.font_family = UI_FONT.into();
         theme.mono_font_family = MONO_FONT.into();
+        // Notices: bottom right, the kit's margins of 16.
+        theme.notification.placement = Anchor::BottomRight;
+        theme.notification.width = px(380.);
     });
     cx.set_global(palette);
 }
@@ -203,6 +206,7 @@ mod tests {
             assert_eq!(kit.primary, palette.accent);
             assert_eq!(kit.button_primary_hover, palette.accent_hover);
             assert_eq!(kit.tokens.primary.color, palette.accent);
+            assert_eq!(kit.tokens.slider_thumb.color, palette.accent);
             palette
         })
     }
