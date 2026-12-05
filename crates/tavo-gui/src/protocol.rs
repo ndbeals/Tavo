@@ -12,6 +12,7 @@ pub use tavo_core::config::{
     NewProfile, Settings, ZoneLighting,
 };
 use tavo_core::{Battery, DeviceId, DeviceInfo};
+pub use tavo_ipc::Backup;
 use tavo_ipc::{ConfigStatus, HistoryStatus, ProfileReply, ProfileSummary, SaveReply};
 
 /// A request on its way out; its reply carries the same id.
@@ -210,13 +211,4 @@ pub struct ProfileDetail {
     pub running_apps: Vec<String>,
     /// When its on-board slot was last saved.
     pub saved_at: Option<SystemTime>,
-}
-
-/// One config backup.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Backup {
-    pub name: String,
-    pub taken: SystemTime,
-    pub settings: bool,
-    pub profiles: u32,
 }

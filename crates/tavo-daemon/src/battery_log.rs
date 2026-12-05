@@ -39,6 +39,15 @@ impl BatteryLog {
         BatteryLog { path, samples }
     }
 
+    /// Forgets every reading, and with them the learned curve.
+    pub fn reset(&mut self) -> std::io::Result<()> {
+        match std::fs::remove_file(&self.path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+            _ => self.samples.clear(),
+        }
+        Ok(())
+    }
+
     /// Adds a reading taken at `at` (unix seconds). A failed write is logged, not fatal.
     pub fn record(&mut self, at: u64, b: &Battery) {
         self.samples.push((at, b.millivolts, b.status.clone()));
@@ -120,6 +129,28 @@ mod tests {
             (1600, 3500, Discharging),
         ];
         assert!(learned_curve(&samples).is_some());
+    }
+
+    #[test]
+    fn reset_empties_the_learned_curve() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("battery-046d-c539-1.csv");
+        let mut log = BatteryLog::open(path.clone());
+        for (at, millivolts, status) in [(0, 4186, Full), (1800, 3500, Discharging)] {
+            let reading = Battery {
+                millivolts,
+                status,
+                critical: false,
+                percent: None,
+            };
+            log.record(at, &reading);
+        }
+        assert!(learned_curve(&log.samples).is_some());
+        log.reset().unwrap();
+        assert_eq!(learned_curve(&log.samples), None);
+        assert!(BatteryLog::open(path).samples.is_empty());
+        // nothing left to remove
+        log.reset().unwrap();
     }
 
     #[test]

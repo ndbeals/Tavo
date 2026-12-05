@@ -2,6 +2,7 @@
 
 use jsonrpsee::types::ErrorObjectOwned;
 use std::collections::BTreeMap;
+use std::time::SystemTime;
 
 use tavo_core::config::{ActiveProfile, ProfileId, Resolved, Route, Settings};
 use tavo_core::{Battery, DeviceId, DeviceInfo, OnboardProfile, ProfileSlot};
@@ -107,6 +108,19 @@ pub struct SaveReply {
     pub backups: Vec<String>,
     /// What didn't go to the mouse as set, in plain words.
     pub warnings: Vec<String>,
+}
+
+/// One config backup: the copy of one file.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Backup {
+    /// What `config.restore` takes.
+    pub name: String,
+    /// When it was made.
+    pub taken: SystemTime,
+    /// Whether it holds the settings.
+    pub settings: bool,
+    /// How many profiles it holds.
+    pub profiles: u32,
 }
 
 /// The reply to `profiles.list`.

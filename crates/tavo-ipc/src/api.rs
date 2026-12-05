@@ -1,8 +1,8 @@
 //! The JSON-RPC API trait; jsonrpsee generates the server and client halves.
 
 use crate::types::{
-    ConfigStatus, DaemonInfo, DevicesReply, Event, OnboardReply, ProfileReply, ProfilesReply,
-    SaveReply, Topic,
+    Backup, ConfigStatus, DaemonInfo, DevicesReply, Event, OnboardReply, ProfileReply,
+    ProfilesReply, SaveReply, Topic,
 };
 use jsonrpsee::core::{RpcResult, SubscriptionResult};
 use jsonrpsee::proc_macros::rpc;
@@ -117,6 +117,23 @@ pub trait TavoApi {
     /// Everything wrong with the config files and the profiles in them, by file and position.
     #[method(name = "config.problems")]
     async fn config_problems(&self) -> RpcResult<ConfigStatus>;
+
+    /// The config backups, newest first.
+    #[method(name = "config.backups")]
+    async fn config_backups(&self) -> RpcResult<Vec<Backup>>;
+
+    /// Puts a backup in place of its file, as one undo step; replies with the step's description,
+    /// or null when the file already held it.
+    #[method(name = "config.restore")]
+    async fn config_restore(&self, name: String) -> RpcResult<Option<String>>;
+
+    /// Forgets the battery readings a device's discharge curve is learned from.
+    #[method(name = "device.reset_battery_history")]
+    async fn device_reset_battery_history(&self, id: DeviceId) -> RpcResult<()>;
+
+    /// A report for a bug report: no paths and none of the user's names.
+    #[method(name = "daemon.diagnostics")]
+    async fn daemon_diagnostics(&self) -> RpcResult<String>;
 
     /// This API's OpenRPC document.
     #[method(name = "rpc.discover")]

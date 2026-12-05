@@ -26,8 +26,9 @@ use tokio::time::Instant;
 
 use super::Connection;
 use crate::protocol::{
-    BatteryReading, DeviceKind, DeviceState, Effect, Envelope, GhubState, Inbound, LinkStatus,
-    Presence, ProfileDetail, Profiles, Reply, Request, RequestError, Update, ZoneLighting,
+    Backup, BatteryReading, DeviceKind, DeviceState, Effect, Envelope, GhubState, Inbound,
+    LinkStatus, Presence, ProfileDetail, Profiles, Reply, Request, RequestError, Update,
+    ZoneLighting,
 };
 
 /// How long after an attempt the next one is made.
@@ -76,6 +77,10 @@ trait Daemon {
     /// Writes flash.
     async fn save(&self, id: ProfileId) -> Result<SaveReply, RequestError>;
     async fn shutdown(&self) -> Result<(), RequestError>;
+    async fn backups(&self) -> Result<Vec<Backup>, RequestError>;
+    async fn restore(&self, name: String) -> Result<(), RequestError>;
+    async fn reset_battery_history(&self, id: DeviceId) -> Result<(), RequestError>;
+    async fn diagnostics(&self) -> Result<String, RequestError>;
 }
 
 /// Connects to `instance`'s daemon, starting it if it isn't running, and follows it from a
@@ -473,6 +478,13 @@ impl Mirror {
             Request::Undo => daemon.undo().await.map(Reply::Stepped),
             Request::Redo => daemon.redo().await.map(Reply::Stepped),
             Request::SaveToMouse(id) => daemon.save(id).await.map(Reply::Saved),
+            Request::RestoreBackup(name) => daemon.restore(name).await.map(done),
+            // These three change nothing the window mirrors.
+            Request::Backups => return daemon.backups().await.map(Reply::Backups),
+            Request::Diagnostics => return daemon.diagnostics().await.map(Reply::Report),
+            Request::ResetBatteryHistory(id) => {
+                return daemon.reset_battery_history(id).await.map(done);
+            }
             Request::ShutdownDaemon => {
                 return match daemon.shutdown().await {
                     // Gone before it could answer, which is what was asked.
@@ -726,6 +738,22 @@ impl Daemon for Rpc {
 
     async fn shutdown(&self) -> Result<(), RequestError> {
         call(self.client.daemon_shutdown().await)
+    }
+
+    async fn backups(&self) -> Result<Vec<Backup>, RequestError> {
+        call(self.client.config_backups().await)
+    }
+
+    async fn restore(&self, name: String) -> Result<(), RequestError> {
+        call(self.client.config_restore(name).await).map(drop)
+    }
+
+    async fn reset_battery_history(&self, id: DeviceId) -> Result<(), RequestError> {
+        call(self.client.device_reset_battery_history(id).await)
+    }
+
+    async fn diagnostics(&self) -> Result<String, RequestError> {
+        call(self.client.daemon_diagnostics().await)
     }
 }
 

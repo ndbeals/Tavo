@@ -1,7 +1,7 @@
 //! Test-only helpers shared by the crate's tests.
 
 use crate::{
-    ConfigStatus, DaemonInfo, DevicesReply, ErrorCode, Event, Instance, TavoApiServer,
+    Backup, ConfigStatus, DaemonInfo, DevicesReply, ErrorCode, Event, Instance, TavoApiServer,
     OnboardReply, ProfileReply, ProfilesReply, SaveReply, Topic, openrpc_document, transport,
 };
 use interprocess::local_socket::tokio::{Stream, prelude::*};
@@ -165,6 +165,22 @@ impl TavoApiServer for StubServer {
     }
 
     async fn config_problems(&self) -> RpcResult<ConfigStatus> {
+        Err(ErrorCode::NotAvailable.error("stub"))
+    }
+
+    async fn config_backups(&self) -> RpcResult<Vec<Backup>> {
+        Err(ErrorCode::NotAvailable.error("stub"))
+    }
+
+    async fn config_restore(&self, _name: String) -> RpcResult<Option<String>> {
+        Err(ErrorCode::NotAvailable.error("stub"))
+    }
+
+    async fn device_reset_battery_history(&self, _id: DeviceId) -> RpcResult<()> {
+        Err(ErrorCode::NotAvailable.error("stub"))
+    }
+
+    async fn daemon_diagnostics(&self) -> RpcResult<String> {
         Err(ErrorCode::NotAvailable.error("stub"))
     }
 

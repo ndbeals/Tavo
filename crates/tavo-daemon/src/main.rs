@@ -15,6 +15,7 @@ mod config_edit;
 #[cfg(windows)]
 mod console_win;
 mod devices;
+mod diagnostics;
 mod focus;
 #[cfg(windows)]
 mod focus_hook_win;

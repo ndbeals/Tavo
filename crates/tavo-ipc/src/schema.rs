@@ -1,5 +1,6 @@
 //! Generated OpenRPC document and JSON Schema bundle for the IPC API.
 
+use crate::types::Backup;
 use crate::types::{
     ConfigStatus, DaemonInfo, DevicesReply, ErrorCode, Event, OnboardReply, PROTOCOL_VERSION,
     ProfileReply, ProfilesReply, SaveReply, SubscriptionId, Topic,
@@ -230,6 +231,30 @@ fn methods() -> Vec<MethodDoc> {
             "Everything wrong with the config files and the profiles in them, by file and position.",
             vec![],
             |g| g.subschema_for::<ConfigStatus>(),
+        ),
+        edit_method(
+            "config.backups",
+            "The config backups, newest first.",
+            vec![],
+            |g| g.subschema_for::<Vec<Backup>>(),
+        ),
+        edit_method(
+            "config.restore",
+            "Puts a backup in place of its file, as one undo step; replies with the step's description, or null when the file already held it. Refused for an unknown name.",
+            vec![param("name", |g| g.subschema_for::<String>())],
+            |g| g.subschema_for::<Option<String>>(),
+        ),
+        edit_method(
+            "device.reset_battery_history",
+            "Forgets the battery readings a device's discharge curve is learned from.",
+            vec![param("id", |g| g.subschema_for::<DeviceId>())],
+            |_| Schema::try_from(json!({"type": "null"})).expect("object schema"),
+        ),
+        edit_method(
+            "daemon.diagnostics",
+            "A report for a bug report: no paths and none of the user's names.",
+            vec![],
+            |g| g.subschema_for::<String>(),
         ),
         MethodDoc {
             name: "rpc.discover",

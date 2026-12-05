@@ -252,13 +252,11 @@ impl ConfigStore {
     }
 
     /// See [`Core::list_backups`].
-    #[allow(dead_code, reason = "no IPC method makes this call yet")]
     pub async fn backups(&self) -> Result<Vec<BackupInfo>, StoreError> {
         self.call(|core, _| core.list_backups()).await
     }
 
     /// See [`Core::restore_backup`].
-    #[allow(dead_code, reason = "no IPC method makes this call yet")]
     pub async fn restore_backup(&self, name: String) -> Result<Option<String>, StoreError> {
         self.call(move |core, now| core.restore_backup(&name, now))
             .await?

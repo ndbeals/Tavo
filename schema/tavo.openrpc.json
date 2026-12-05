@@ -517,6 +517,72 @@
       }
     },
     {
+      "name": "config.backups",
+      "summary": "The config backups, newest first.",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/Backup"
+          }
+        }
+      }
+    },
+    {
+      "name": "config.restore",
+      "summary": "Puts a backup in place of its file, as one undo step; replies with the step's description, or null when the file already held it. Refused for an unknown name.",
+      "params": [
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    {
+      "name": "device.reset_battery_history",
+      "summary": "Forgets the battery readings a device's discharge curve is learned from.",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/DeviceId"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "null"
+        }
+      }
+    },
+    {
+      "name": "daemon.diagnostics",
+      "summary": "A report for a bug report: no paths and none of the user's names.",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    {
       "name": "rpc.discover",
       "summary": "This API's OpenRPC document.",
       "params": [],
@@ -3534,6 +3600,59 @@
           }
         ],
         "description": "How serious a [`ConfigDiagnostic`] is."
+      },
+      "Backup": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "What `config.restore` takes."
+          },
+          "taken": {
+            "description": "When it was made.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SystemTime"
+              }
+            ]
+          },
+          "settings": {
+            "type": "boolean",
+            "description": "Whether it holds the settings."
+          },
+          "profiles": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0,
+            "description": "How many profiles it holds."
+          }
+        },
+        "required": [
+          "name",
+          "taken",
+          "settings",
+          "profiles"
+        ],
+        "description": "One config backup: the copy of one file."
+      },
+      "SystemTime": {
+        "type": "object",
+        "required": [
+          "secs_since_epoch",
+          "nanos_since_epoch"
+        ],
+        "properties": {
+          "secs_since_epoch": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          },
+          "nanos_since_epoch": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          }
+        }
       },
       "Topic": {
         "oneOf": [

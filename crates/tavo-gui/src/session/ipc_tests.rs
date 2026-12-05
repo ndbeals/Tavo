@@ -162,6 +162,22 @@ impl Daemon for FakeLink {
     async fn shutdown(&self) -> Result<(), RequestError> {
         Ok(())
     }
+
+    async fn backups(&self) -> Result<Vec<Backup>, RequestError> {
+        Ok(Vec::new())
+    }
+
+    async fn restore(&self, _: String) -> Result<(), RequestError> {
+        Ok(())
+    }
+
+    async fn reset_battery_history(&self, _: DeviceId) -> Result<(), RequestError> {
+        Ok(())
+    }
+
+    async fn diagnostics(&self) -> Result<String, RequestError> {
+        Ok(String::new())
+    }
 }
 
 struct Window {
