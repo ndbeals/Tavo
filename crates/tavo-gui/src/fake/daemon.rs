@@ -69,6 +69,8 @@ pub struct FakeDaemon {
     pub manual: Option<ProfileId>,
     /// Routes by button name (`g8`) that a screen forces: the fake finds only native and software.
     pub routes: BTreeMap<String, Route>,
+    /// What a screen has the mouse report once testing starts: the buttons held, and when.
+    pub presses: Vec<(Vec<u8>, SystemTime)>,
 }
 
 impl FakeDaemon {
@@ -93,6 +95,7 @@ impl FakeDaemon {
             focused: Some(seed::APP.into()),
             manual: None,
             routes: BTreeMap::new(),
+            presses: Vec::new(),
         };
         // Racing has a slot and no entry here: out of date.
         daemon.save(&ProfileId::default_id(), None);
@@ -174,6 +177,21 @@ impl FakeDaemon {
                 }
             }
             Request::Diagnostics => Ok(Reply::Report(seed::REPORT.into())),
+            Request::ButtonTest { id, on } => {
+                if self.devices.iter().any(|d| d.info.id == id) {
+                    let presses = if on { self.presses.as_slice() } else { &[] };
+                    out.extend(presses.iter().map(|(pressed, at)| {
+                        Inbound::Update(Update::Buttons {
+                            id: id.clone(),
+                            pressed: pressed.clone(),
+                            at: *at,
+                        })
+                    }));
+                    Ok(Reply::Done)
+                } else {
+                    Err(refused("no such device".into()))
+                }
+            }
             Request::Rescan => {
                 out.push(Inbound::Update(Update::Devices(self.devices.clone())));
                 Ok(Reply::Done)

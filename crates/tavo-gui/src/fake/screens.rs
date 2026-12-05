@@ -83,6 +83,26 @@ const SCREENS: &[Screen] = &[
         },
     },
     Screen {
+        id: "19-tester",
+        size: WINDOW,
+        // G4, then G6, let go and pressed again, at the times 19 draws.
+        setup: |daemon| {
+            let steps: [(&[u8], i8, i32); 4] = [
+                (&[4], 9, 930),
+                (&[4, 6], 10, 517),
+                (&[4], 10, 861),
+                (&[4, 6], 11, 204),
+            ];
+            daemon.presses = steps
+                .map(|(held, second, ms)| (held.to_vec(), at(14, 2, second, ms)))
+                .into();
+            Opening {
+                view: View::Tester,
+                ..rail(daemon)
+            }
+        },
+    },
+    Screen {
         id: "25a-outofdate",
         size: WINDOW,
         // Shooter inherits Default's macros: one fewer, and the slot is behind with no row of
@@ -155,7 +175,11 @@ pub fn find(id: &str) -> Option<&'static Screen> {
 
 /// A time on the designs' day.
 fn local(hour: i8, minute: i8) -> SystemTime {
-    let at = jiff::civil::date(2026, 12, 4).at(hour, minute, 0, 0);
+    at(hour, minute, 0, 0)
+}
+
+fn at(hour: i8, minute: i8, second: i8, ms: i32) -> SystemTime {
+    let at = jiff::civil::date(2026, 12, 4).at(hour, minute, second, ms * 1_000_000);
     let at = TimeZone::system().to_timestamp(at);
     let at = at.expect("a time that exists");
     at.try_into().expect("a time Windows can hold")

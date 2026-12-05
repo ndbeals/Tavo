@@ -22,9 +22,12 @@ use crate::widgets::{
 
 /// Below this window width the binding panel goes under the drawing, which would otherwise get
 /// too small for its text.
-const STACK_BELOW: f32 = 1254.;
+pub(super) const STACK_BELOW: f32 = 1254.;
 
 type PickerState = SelectState<Vec<SharedString>>;
+
+/// "Test buttons" was clicked.
+pub struct OpenTester;
 
 /// Where an edit goes. Controls keep the one they were filled for.
 #[derive(Clone, PartialEq)]
@@ -67,6 +70,8 @@ pub struct ButtonsPage {
     field: Option<Field>,
     _subscriptions: [Subscription; 4],
 }
+
+impl EventEmitter<OpenTester> for ButtonsPage {}
 
 impl ButtonsPage {
     pub fn new(session: Entity<Session>, window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -531,9 +536,16 @@ impl Render for ButtonsPage {
                 let _ = page.update(cx, |page, cx| page.set_layer(ix == 1, window, cx));
             }
         });
+        let test = Button::new("test-buttons", "Test buttons")
+            // Only a mouse's buttons can be tried.
+            .disabled(drawing.is_none())
+            .on_click(cx.listener(|this, _, window, cx| {
+                // What is being typed goes out first, as on picking another button.
+                this.commit(window, cx);
+                cx.emit(OpenTester);
+            }));
         let actions = vec![
-            // shortcut: does nothing yet; the button tester is Task 17.
-            Button::new("test-buttons", "Test buttons").into_any_element(),
+            test.into_any_element(),
             layer.into_any_element(),
             save_button(may).into_any_element(),
         ];
@@ -683,6 +695,22 @@ mod tests {
         leave_field(window, cx);
         let reset = vec![g6(None), MouseSetting::Shift(None)];
         assert_eq!(sent(&mut requests), [set_shooter(reset)]);
+    }
+
+    /// What is being typed is saved before testing holds the buttons back, and only once.
+    #[gpui_kit::test]
+    fn opening_the_tester_sends_the_typed_value_first(cx: &mut TestAppContext) {
+        let (window, mut requests, _daemon) = testing::open(Opening::default(), cx);
+        click(window, "button-value", cx);
+        type_over(window, "900", cx);
+        click(window, "test-buttons", cx);
+        cx.update_window(window, |_, window, cx| window.render_frame(cx))
+            .unwrap();
+        cx.run_until_parked();
+        let shift = vec![MouseSetting::Shift(Some(900))];
+        let id = FakeDaemon::seeded().devices[0].info.id.clone();
+        let on = Request::ButtonTest { id, on: true };
+        assert_eq!(sent(&mut requests), [set_shooter(shift), on]);
     }
 
     /// A switch of profile while a value is being typed doesn't move where it goes.

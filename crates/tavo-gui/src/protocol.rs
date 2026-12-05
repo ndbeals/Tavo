@@ -47,10 +47,12 @@ pub enum Update {
     Config(ConfigStatus),
     History(HistoryStatus),
     Autostart(bool),
-    /// G numbers of the buttons held down now.
+    /// G numbers of the buttons held down now. The daemon's event carries no time, so the
+    /// connection says when it heard it.
     Buttons {
         id: DeviceId,
         pressed: Vec<u8>,
+        at: SystemTime,
     },
     WriteFailed(String),
 }
@@ -76,6 +78,11 @@ pub enum Request {
     ResetBatteryHistory(DeviceId),
     /// Answered with [`Reply::Report`].
     Diagnostics,
+    /// The button tester: while on, only left click reaches apps and presses keep coming.
+    ButtonTest {
+        id: DeviceId,
+        on: bool,
+    },
 }
 
 /// A change to the config, each one undo step. These become core `Edit` variants in D1.
