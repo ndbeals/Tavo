@@ -40,9 +40,11 @@ impl TextInput {
 
 impl RenderOnce for TextInput {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let muted = cx.palette().muted_text;
+        let (muted, fill) = (cx.palette().muted_text, cx.palette().background);
         // The kit's Medium input is 2rem high: 28 at our font size of 14.
         KitInput::new(&self.state)
+            // Midnight Ink; the kit tints its fields.
+            .bg(fill)
             .text_size(px(13.))
             .disabled(self.disabled)
             .when_some(self.prefix_icon, |input, icon| {

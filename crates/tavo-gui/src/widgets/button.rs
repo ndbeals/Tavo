@@ -45,6 +45,7 @@ pub enum ButtonKind {
     DangerGhost,
     Destructive,
     Link,
+    Quiet,
 }
 
 /// A button: 28 high, radius 6, 13/500, icon 15, padding 8.
@@ -55,6 +56,7 @@ pub enum ButtonKind {
 /// - danger ghost: ghost with `red` text
 /// - destructive: solid `red` with `on_accent` text
 /// - link: underlined `accent` text, no padding
+/// - quiet: `muted_text` 13/400, `accent` under the pointer, no fill or padding, 18 high
 ///
 /// [`Button::icon_only`] is a 28x28 ghost with a 16 icon in `muted_text`.
 #[derive(Clone, IntoElement)]
@@ -69,6 +71,7 @@ pub struct Button {
     toggled: bool,
     compact: bool,
     marked: bool,
+    lights: bool,
     selected: bool,
     disabled: bool,
     loading: bool,
@@ -114,6 +117,7 @@ impl Button {
             toggled: false,
             compact: false,
             marked: false,
+            lights: false,
             selected: false,
             disabled: false,
             loading: false,
@@ -192,6 +196,17 @@ impl Button {
         self
     }
 
+    pub fn quiet(mut self) -> Self {
+        self.kind = ButtonKind::Quiet;
+        self
+    }
+
+    /// An icon button whose icon turns `text` under the pointer: the gear.
+    pub fn lights_on_hover(mut self) -> Self {
+        self.lights = true;
+        self
+    }
+
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -231,7 +246,16 @@ impl Selectable for Button {
 }
 
 impl RenderOnce for Button {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        // gpui applies hover text colour after text and icons have taken theirs, so these
+        // buttons remember the pointer themselves.
+        let quiet = self.kind == ButtonKind::Quiet;
+        let hover = (quiet || self.lights).then(|| {
+            let id = ElementId::NamedChild(self.id.clone().into(), "hover".into());
+            let hovered = window.use_keyed_state(id.clone(), cx, |_, _| false);
+            (id, hovered)
+        });
+        let lit = !self.disabled && hover.as_ref().is_some_and(|(_, over)| *over.read(cx));
         let p = cx.palette();
         let tint = self.icon_tint(p);
         let none = transparent_black();
@@ -242,6 +266,7 @@ impl RenderOnce for Button {
             ButtonKind::DangerGhost => [none, p.red, p.panel, p.panel_hover],
             ButtonKind::Destructive => [p.red, p.on_accent, p.red_hover, p.red_pressed],
             ButtonKind::Link => [none, p.accent, none, none],
+            ButtonKind::Quiet => [none, p.muted_text, none, none],
         };
         let icon_only = self.label.is_none();
         if icon_only && matches!(self.kind, ButtonKind::Ghost) {
@@ -253,6 +278,9 @@ impl RenderOnce for Button {
         }
         if self.compact {
             [colors[2], colors[3]] = [p.selected, p.selected];
+        }
+        if lit && !self.marked && !self.toggled {
+            colors[1] = if quiet { p.accent } else { p.text };
         }
         let mut edge = none;
         if self.marked {
@@ -270,9 +298,13 @@ impl RenderOnce for Button {
         let name = self.label.clone().or_else(|| self.tooltip.clone());
         let label = self.label.map(|label| {
             div()
+                .when(quiet, |label| label.min_w_0().truncate())
                 .text_size(px(13.))
                 .line_height(px(18.))
-                .font_weight(FontWeight::MEDIUM)
+                .font_weight(match quiet {
+                    true => FontWeight::NORMAL,
+                    false => FontWeight::MEDIUM,
+                })
                 .child(label)
         });
         let tooltip_id = ElementId::NamedChild(self.id.clone().into(), "tooltip".into());
@@ -286,6 +318,8 @@ impl RenderOnce for Button {
                 _ if marked => b.w(px(28.)).rounded(px(4.)).px_0().border_l_2(),
                 _ if icon_only => b.w(px(28.)).px_0(),
                 _ if matches!(self.kind, ButtonKind::Link) => b.px_0().text_decoration_1(),
+                // A long one ends in an ellipsis rather than running out of its row.
+                _ if quiet => b.h(px(18.)).px_0().flex_shrink(1.).min_w_0(),
                 _ => b.px(px(8.)),
             })
             .disabled(self.disabled)
@@ -299,6 +333,7 @@ impl RenderOnce for Button {
             .when(icon.is_some() || label.is_some(), |b| {
                 b.child(
                     div()
+                        .when(quiet, |row| row.min_w_0())
                         .flex()
                         .items_center()
                         .gap(px(4.))
@@ -307,7 +342,7 @@ impl RenderOnce for Button {
                 )
             });
         // The kit's tooltip can't be restyled, so ours sits on a wrapper.
-        match self.tooltip {
+        let button = match self.tooltip {
             Some(text) => div()
                 .id(tooltip_id)
                 .flex_none()
@@ -315,6 +350,23 @@ impl RenderOnce for Button {
                 .child(button)
                 .into_any_element(),
             None => button.into_any_element(),
+        };
+        match hover {
+            Some((id, hovered)) => div()
+                .id(id)
+                .map(|wrapper| match quiet {
+                    true => wrapper.flex().min_w_0(),
+                    false => wrapper.flex_none(),
+                })
+                .on_hover(move |over, _, cx| {
+                    hovered.update(cx, |hovered, cx| {
+                        *hovered = *over;
+                        cx.notify();
+                    });
+                })
+                .child(button)
+                .into_any_element(),
+            None => button,
         }
     }
 }

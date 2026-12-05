@@ -21,6 +21,8 @@ pub enum TagKind {
     Warning,
     /// `red` on `danger_tint` (problems).
     Danger,
+    /// `accent` on `selected`, 18 high, 11/600 ("Set in Shooter").
+    SetHere,
 }
 
 /// A pill (kit `Tag::custom`): 20 high, 12/500, padding 8, a 12 icon. `mono` makes the button tag:
@@ -63,7 +65,9 @@ impl RenderOnce for Tag {
             TagKind::Success => (p.success_tint, p.green),
             TagKind::Warning => (p.warning_tint, p.yellow),
             TagKind::Danger => (p.danger_tint, p.red),
+            TagKind::SetHere => (p.selected, p.accent),
         };
+        let set_here = self.kind == TagKind::SetHere;
         KitTag::custom(bg, fg, transparent_black())
             .rounded_full()
             .flex_none()
@@ -80,6 +84,11 @@ impl RenderOnce for Tag {
                     .px(px(8.))
                     .text_size(px(12.))
                     .font_weight(FontWeight::MEDIUM),
+            })
+            .when(set_here, |tag| {
+                tag.h(px(18.))
+                    .text_size(px(11.))
+                    .font_weight(FontWeight::SEMIBOLD)
             })
             .when_some(self.icon, |tag, icon| {
                 tag.child(Icon::new(icon).size(px(12.)))

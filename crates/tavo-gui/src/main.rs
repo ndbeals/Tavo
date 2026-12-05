@@ -9,6 +9,7 @@ mod fake;
 #[cfg(test)]
 mod guards;
 mod model;
+mod pages;
 mod process;
 // The shell reads part of it; the pages and the IPC connection (Task 24) read and build the rest.
 #[allow(dead_code)]

@@ -6,6 +6,8 @@ ticks its box**; nobody else ticks one.
 | id | Approved PNG | State | Task | Signed off |
 |---|---|---|---|---|
 | `12-buttons` | 12-buttons | one device, no rail | 11 | [ ] |
+| `buttons-hostonly` | no PNG (R9): approved from the capture | G8 tagged "host only" | 11 | [ ] |
+| `buttons-small` | no PNG: the window at its smallest, 960x640 | binding panel under the drawing | 11 | [ ] |
 | `13-dpi` | 13-dpi | stage 3 active | 12 | [ ] |
 | `14-lighting` | 14-lighting | logo breathing, DPI lights inherited | 13 | [ ] |
 | `15-macros` | 15-macros | "Reload burst" | 14 | [ ] |

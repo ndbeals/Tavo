@@ -2,8 +2,8 @@
 //! The task that builds a screen adds its entry.
 
 use super::{FakeDaemon, seed};
-use crate::model::{HistoryStatus, Opening, Overlay, View};
-use crate::protocol::DeviceSwitcher;
+use crate::model::{HistoryStatus, Opening, Overlay, Route, View};
+use crate::protocol::{DeviceKind, DeviceSwitcher};
 
 pub struct Screen {
     pub id: &'static str,
@@ -17,6 +17,25 @@ pub struct Screen {
 const WINDOW: (f32, f32) = (1280., 760.);
 
 const SCREENS: &[Screen] = &[
+    Screen {
+        id: "12-buttons",
+        size: WINDOW,
+        setup: one_mouse,
+    },
+    Screen {
+        id: "buttons-hostonly",
+        size: WINDOW,
+        setup: |daemon| {
+            daemon.routes.insert("g8".into(), Route::NotOnboard);
+            rail(daemon)
+        },
+    },
+    Screen {
+        id: "buttons-small",
+        // The window's smallest size.
+        size: (960., 640.),
+        setup: rail,
+    },
     Screen {
         id: "17-rail",
         size: WINDOW,
@@ -58,6 +77,12 @@ fn rail(daemon: &mut FakeDaemon) -> Opening {
         can_undo: true,
         can_redo: true,
     };
+    Opening::default()
+}
+
+/// The mouse alone, so no rail. 12 predates undo and redo: they stay as a fresh daemon has them.
+fn one_mouse(daemon: &mut FakeDaemon) -> Opening {
+    daemon.devices.retain(|d| d.kind == DeviceKind::Mouse);
     Opening::default()
 }
 
