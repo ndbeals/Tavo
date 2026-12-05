@@ -203,7 +203,7 @@ impl FakeDaemon {
                 }
                 format!("Moved macro {name}")
             }
-            Edit::SetSettings { settings } => {
+            Edit::SetSettings { settings, .. } => {
                 self.settings = *settings;
                 "Changed settings".into()
             }
@@ -894,9 +894,11 @@ mod tests {
         );
         assert_eq!(profiles(&daemon).active.id, id("default"));
 
-        let mut settings = profiles(&daemon).settings;
+        let from = profiles(&daemon).settings;
+        let mut settings = from.clone();
         settings.gui.notice_on_switch = false;
         let set = Request::Edit(Edit::SetSettings {
+            from: Box::new(from),
             settings: Box::new(settings.clone()),
         });
         assert_eq!(send(&mut daemon, set), Ok(Reply::Done));

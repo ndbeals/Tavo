@@ -30,6 +30,7 @@ Built:
 - Wired: `switch_delay_ms`, `never_switch_apps`, `dpi_on_switch`, `battery_poll_minutes`, `backup_minutes`, `backup_keep`, `log_level` (all apply live).
 - `ProfilesReply.settings` is now the whole `Settings` (protocol stays 0.3.0: not released since D1).
 - The window sends `Edit::SetSettings`; its `Change` type is gone.
+- `SetSettings` is `{ from, settings }`: only values that differ between the two are written, so a window with a stale copy can't undo a pin, the lighting lock or `auto_switch`. A list (`never_switch_apps`) is one value.
 
 Decisions:
 - Ranges are the window's: wait 0 to 5000 ms, battery warning 1 to 50 %, poll 1 to 1440 min, backup every 1 to 1440 min, keep 1 to 200. Outside them is a file error, and the whole file keeps its last good value.

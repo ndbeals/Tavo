@@ -2924,15 +2924,19 @@
                 "type": "string",
                 "const": "set_settings"
               },
+              "from": {
+                "$ref": "#/components/schemas/Settings"
+              },
               "settings": {
                 "$ref": "#/components/schemas/Settings"
               }
             },
             "required": [
               "type",
+              "from",
               "settings"
             ],
-            "description": "All of `settings.toml`: only the keys that differ are written."
+            "description": "What a client changed in `settings.toml`: only the values that differ between `from`, the\nsettings it started on, and `settings` are written, so a stale copy undoes nothing."
           },
           {
             "type": "object",

@@ -9,8 +9,10 @@ use super::{ButtonAction, MacroDef, ProfileId, Settings};
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Edit {
-    /// All of `settings.toml`: only the keys that differ are written.
+    /// What a client changed in `settings.toml`: only the values that differ between `from`, the
+    /// settings it started on, and `settings` are written, so a stale copy undoes nothing.
     SetSettings {
+        from: Box<Settings>,
         settings: Box<Settings>,
     },
     /// `None` unpins.

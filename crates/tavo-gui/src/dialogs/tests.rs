@@ -663,7 +663,7 @@ fn already_linked_apps_cannot_be_added(cx: &mut TestAppContext) {
     w.click(("app", 0usize), cx);
     w.click("dialog-confirm", cx);
     let sent = w.sent();
-    let [Request::Edit(Edit::SetSettings { settings })] = &sent[..] else {
+    let [Request::Edit(Edit::SetSettings { settings, .. })] = &sent[..] else {
         panic!("{sent:?}");
     };
     assert_eq!(
