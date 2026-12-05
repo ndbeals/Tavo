@@ -1,6 +1,7 @@
 //! An in-process stand-in for the daemon: a channel pair, no server. It opens no device, writes
 //! no file and starts no process.
 
+mod changes;
 mod daemon;
 pub mod screens;
 mod seed;

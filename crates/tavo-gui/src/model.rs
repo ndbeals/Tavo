@@ -9,7 +9,7 @@ pub use tavo_core::config::*;
 pub use tavo_core::*;
 pub use tavo_ipc::{
     ConfigDiagnostic, ConfigFileStatus, ConfigSeverity, ConfigStatus, HistoryStatus, OnboardState,
-    OnboardStatus, ProfileSummary,
+    OnboardStatus, ProfileReply, ProfileSummary, SaveReply,
 };
 
 pub use crate::protocol::*;
