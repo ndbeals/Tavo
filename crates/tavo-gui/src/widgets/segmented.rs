@@ -21,6 +21,7 @@ type ChangeHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 /// `(id, label)`, so labels must differ. `on_change` gets the clicked index, also the active one's.
 /// [`Segmented::mono`] is for values: 12 mono, padding 12, a `panel` track. [`Segmented::muted`]
 /// shows a value that isn't set here: the active label in `text`, and nothing clicks.
+/// [`Segmented::fill`] spans its container in equal segments with no gap (screen 14).
 #[derive(IntoElement)]
 pub struct Segmented {
     id: ElementId,
@@ -29,6 +30,7 @@ pub struct Segmented {
     disabled: bool,
     mono: bool,
     muted: bool,
+    fill: bool,
     on_change: Option<ChangeHandler>,
 }
 
@@ -41,6 +43,7 @@ impl Segmented {
             disabled: false,
             mono: false,
             muted: false,
+            fill: false,
             on_change: None,
         }
     }
@@ -60,6 +63,11 @@ impl Segmented {
         self
     }
 
+    pub fn fill(mut self) -> Self {
+        self.fill = true;
+        self
+    }
+
     pub fn on_change(mut self, handler: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
         self.on_change = Some(Rc::new(handler));
         self
@@ -70,7 +78,7 @@ impl RenderOnce for Segmented {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let p = cx.palette().clone();
         let parent = Arc::new(self.id.clone());
-        let (mono, muted) = (self.mono, self.muted);
+        let (mono, muted, fill) = (self.mono, self.muted, self.fill);
         let segments = self.labels.into_iter().enumerate().map(|(ix, label)| {
             let active = ix == self.selected;
             let colors = if muted {
@@ -88,6 +96,7 @@ impl RenderOnce for Segmented {
             let handler = self.on_change.clone();
             bare(id, colors, transparent_black(), cx)
                 .h(px(24.))
+                .when(fill, |segment| segment.flex_1())
                 .px(px(if mono { 12. } else { 8. }))
                 .rounded(px(4.))
                 .toggled(active)
@@ -120,6 +129,7 @@ impl RenderOnce for Segmented {
             .gap(px(2.))
             // Values: 2 at the sides and none between, as screen 13 has them.
             .when(mono, |track| track.px(px(2.)).gap_0())
+            .when(fill, |track| track.w_full().px(px(2.)).gap_0())
             .rounded(px(6.))
             .bg(if mono { p.panel.opacity(0.6) } else { p.frame })
             .when(self.disabled, |track| track.opacity(0.5))

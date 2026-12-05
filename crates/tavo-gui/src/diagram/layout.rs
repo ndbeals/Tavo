@@ -143,32 +143,54 @@ pub fn zone_part(key: &str) -> Option<&'static str> {
     }
 }
 
-/// The frame scaled to fit a box and centred in it, as an SVG's `meet`.
+/// The frame, or a part of it, scaled to fit a box and centred in it, as an SVG's `meet`.
 #[derive(Clone, Copy, Debug)]
 pub struct Fit {
     pub scale: f32,
     offset: Point,
+    /// The frame point at the shown part's top left.
+    origin: Point,
 }
 
 impl Fit {
-    pub fn new((width, height): (f32, f32)) -> Self {
-        let scale = (width / WIDTH).min(height / HEIGHT);
-        let offset = ((width - WIDTH * scale) / 2., (height - HEIGHT * scale) / 2.);
-        Self { scale, offset }
+    /// The whole frame.
+    pub fn new(size: (f32, f32)) -> Self {
+        Self::of((LEFT, 0.), (WIDTH, HEIGHT), size)
+    }
+
+    /// The top view alone, as screen 14 frames it: its viewBox is `0 230 1391 2470` of the
+    /// drawing.
+    pub fn top(size: (f32, f32)) -> Self {
+        let scale = View::Top.scale();
+        let part = (1391. * scale, 2470. * scale);
+        Self::of(View::Top.place((0., 230.)), part, size)
+    }
+
+    fn of(origin: Point, part: (f32, f32), (width, height): (f32, f32)) -> Self {
+        let scale = (width / part.0).min(height / part.1);
+        let offset = (
+            (width - part.0 * scale) / 2.,
+            (height - part.1 * scale) / 2.,
+        );
+        Self {
+            scale,
+            offset,
+            origin,
+        }
     }
 
     /// A frame point, from the box's top left.
     pub fn to_box(self, (x, y): Point) -> Point {
         (
-            self.offset.0 + (x - LEFT) * self.scale,
-            self.offset.1 + y * self.scale,
+            self.offset.0 + (x - self.origin.0) * self.scale,
+            self.offset.1 + (y - self.origin.1) * self.scale,
         )
     }
 
     pub fn to_frame(self, (x, y): Point) -> Point {
         (
-            (x - self.offset.0) / self.scale + LEFT,
-            (y - self.offset.1) / self.scale,
+            (x - self.offset.0) / self.scale + self.origin.0,
+            (y - self.offset.1) / self.scale + self.origin.1,
         )
     }
 }
@@ -222,6 +244,16 @@ mod tests {
         assert_eq!(zone_part("logo"), Some("logo"));
         assert_eq!(zone_part("primary"), Some("dpi-leds"));
         assert_eq!(zone_part("side"), None);
+    }
+
+    #[test]
+    fn the_top_view_alone_fills_its_box() {
+        // Screen 14: 520 high for 2470 drawing points, so 292.9 wide; centred in 400.
+        let fit = Fit::top((400., 520.));
+        let (x, y) = fit.to_box(View::Top.place((0., 230.)));
+        assert!((x - 53.55).abs() < 0.1 && y.abs() < 0.01, "{x} {y}");
+        let (_, bottom) = fit.to_box(View::Top.place((0., 2700.)));
+        assert!((bottom - 520.).abs() < 0.01, "{bottom}");
     }
 
     #[test]

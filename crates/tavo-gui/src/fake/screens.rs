@@ -31,6 +31,14 @@ const SCREENS: &[Screen] = &[
         },
     },
     Screen {
+        id: "14-lighting",
+        size: WINDOW,
+        setup: |daemon| Opening {
+            view: View::Lighting,
+            ..one_mouse(daemon)
+        },
+    },
+    Screen {
         id: "buttons-hostonly",
         size: WINDOW,
         setup: |daemon| {
