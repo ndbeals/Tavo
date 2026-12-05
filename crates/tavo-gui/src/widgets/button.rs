@@ -1,5 +1,7 @@
 //! Buttons: a kit button drawn only in palette colours.
 
+use std::rc::Rc;
+
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button as KitButton, ButtonCustomVariant, ButtonVariants as _};
 use gpui_kit::component::{Disableable as _, Selectable};
@@ -9,7 +11,7 @@ use gpui_kit::*;
 use super::{Icon, mono_tooltip};
 use crate::theme::{ActivePalette as _, Palette};
 
-type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 /// A kit button that draws only the colours given: `bg` at rest, `hover` and `active` under the
 /// pointer, `edge` for a border the caller adds. The kit's own custom variant fades its resting
@@ -33,8 +35,9 @@ pub(super) fn bare(
         .border_color(edge)
 }
 
-#[derive(Clone, Copy, Default)]
-enum Kind {
+/// How a [`Button`] looks; each has a builder method of the same name.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ButtonKind {
     Primary,
     #[default]
     Secondary,
@@ -54,11 +57,11 @@ enum Kind {
 /// - link: underlined `accent` text, no padding
 ///
 /// [`Button::icon_only`] is a 28x28 ghost with a 16 icon in `muted_text`.
-#[derive(IntoElement)]
+#[derive(Clone, IntoElement)]
 pub struct Button {
     id: ElementId,
     label: Option<SharedString>,
-    kind: Kind,
+    kind: ButtonKind,
     icon: Option<IconName>,
     icon_color: Option<Hsla>,
     /// The icon is `yellow`: it writes to flash.
@@ -85,7 +88,7 @@ impl Button {
     /// `tooltip`: it is also the button's accessible name.
     pub fn icon_only(id: impl Into<ElementId>, icon: IconName) -> Self {
         Self {
-            kind: Kind::Ghost,
+            kind: ButtonKind::Ghost,
             icon: Some(icon),
             ..Self::bare(id.into())
         }
@@ -104,7 +107,7 @@ impl Button {
         Self {
             id,
             label: None,
-            kind: Kind::default(),
+            kind: ButtonKind::default(),
             icon: None,
             icon_color: None,
             flash: false,
@@ -123,33 +126,38 @@ impl Button {
         self.icon_color.or_else(|| self.flash.then_some(p.yellow))
     }
 
+    pub fn kind(mut self, kind: ButtonKind) -> Self {
+        self.kind = kind;
+        self
+    }
+
     pub fn primary(mut self) -> Self {
-        self.kind = Kind::Primary;
+        self.kind = ButtonKind::Primary;
         self
     }
 
     pub fn secondary(mut self) -> Self {
-        self.kind = Kind::Secondary;
+        self.kind = ButtonKind::Secondary;
         self
     }
 
     pub fn ghost(mut self) -> Self {
-        self.kind = Kind::Ghost;
+        self.kind = ButtonKind::Ghost;
         self
     }
 
     pub fn danger_ghost(mut self) -> Self {
-        self.kind = Kind::DangerGhost;
+        self.kind = ButtonKind::DangerGhost;
         self
     }
 
     pub fn destructive(mut self) -> Self {
-        self.kind = Kind::Destructive;
+        self.kind = ButtonKind::Destructive;
         self
     }
 
     pub fn link(mut self) -> Self {
-        self.kind = Kind::Link;
+        self.kind = ButtonKind::Link;
         self
     }
 
@@ -205,7 +213,7 @@ impl Button {
         mut self,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
-        self.on_click = Some(Box::new(handler));
+        self.on_click = Some(Rc::new(handler));
         self
     }
 }
@@ -228,15 +236,15 @@ impl RenderOnce for Button {
         let tint = self.icon_tint(p);
         let none = transparent_black();
         let mut colors = match self.kind {
-            Kind::Primary => [p.accent, p.on_accent, p.accent_hover, p.accent_pressed],
-            Kind::Secondary => [p.panel, p.text, p.panel_hover, p.panel_hover],
-            Kind::Ghost => [none, p.text, p.panel, p.panel_hover],
-            Kind::DangerGhost => [none, p.red, p.panel, p.panel_hover],
-            Kind::Destructive => [p.red, p.on_accent, p.red_hover, p.red_pressed],
-            Kind::Link => [none, p.accent, none, none],
+            ButtonKind::Primary => [p.accent, p.on_accent, p.accent_hover, p.accent_pressed],
+            ButtonKind::Secondary => [p.panel, p.text, p.panel_hover, p.panel_hover],
+            ButtonKind::Ghost => [none, p.text, p.panel, p.panel_hover],
+            ButtonKind::DangerGhost => [none, p.red, p.panel, p.panel_hover],
+            ButtonKind::Destructive => [p.red, p.on_accent, p.red_hover, p.red_pressed],
+            ButtonKind::Link => [none, p.accent, none, none],
         };
         let icon_only = self.label.is_none();
-        if icon_only && matches!(self.kind, Kind::Ghost) {
+        if icon_only && matches!(self.kind, ButtonKind::Ghost) {
             colors[1] = p.muted_text;
         }
         if self.toggled {
@@ -277,7 +285,7 @@ impl RenderOnce for Button {
                 _ if compact => b.w(px(26.)).h(px(24.)).rounded(px(4.)).px_0(),
                 _ if marked => b.w(px(28.)).rounded(px(4.)).px_0().border_l_2(),
                 _ if icon_only => b.w(px(28.)).px_0(),
-                _ if matches!(self.kind, Kind::Link) => b.px_0().text_decoration_1(),
+                _ if matches!(self.kind, ButtonKind::Link) => b.px_0().text_decoration_1(),
                 _ => b.px(px(8.)),
             })
             .disabled(self.disabled)
@@ -285,7 +293,9 @@ impl RenderOnce for Button {
             .selected(self.selected)
             .when(self.disabled, |b| b.opacity(0.5))
             .when_some(name, |b, name| b.accessibility_label(name))
-            .when_some(self.on_click, |b, on_click| b.on_click(on_click))
+            .when_some(self.on_click, |b, on_click| {
+                b.on_click(move |event, window, cx| on_click(event, window, cx))
+            })
             .when(icon.is_some() || label.is_some(), |b| {
                 b.child(
                     div()

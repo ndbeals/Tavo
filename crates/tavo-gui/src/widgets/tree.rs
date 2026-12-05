@@ -1,0 +1,149 @@
+//! The profile tree.
+
+use std::rc::Rc;
+
+use gpui_kit::assets::IconName;
+use gpui_kit::component::list::ListItem;
+use gpui_kit::component::tree::{TreeEntry, TreeState, tree};
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+
+use super::{Icon, Tag, TagKind};
+use crate::assets::MONO_FONT;
+use crate::theme::ActivePalette as _;
+
+/// What a row shows besides its name (the `TreeItem`'s label).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ProfileRow {
+    /// "N set": how many settings the profile sets itself.
+    pub set: usize,
+    /// The "fallback" tag.
+    pub fallback: bool,
+    /// The green dot: the profile in use.
+    pub active: bool,
+}
+
+type RowRenderer = Rc<dyn Fn(&TreeEntry, &mut Window, &mut App) -> ProfileRow>;
+
+/// One level's indent, and where its guide line stands in it.
+const INDENT: f32 = 31.;
+const GUIDE: f32 = 14.;
+
+/// The profile tree (kit `tree()`): rows 28 high, 2 apart, radius 4, 13 text (`list_text` below
+/// the root), a 14 chevron on rows with children, each level 31 further in behind hairline guides,
+/// "N set" in 12 mono `muted_text` at the right. The selected row is the page list's (screen 16):
+/// `accent` 500 text on `selected` with a 2 left edge, from its indent on. `TreeState` holds the
+/// selection and what is expanded. It fills its container, which needs a height and must be on
+/// `background`: the selected row paints it over the kit's own full-width highlight.
+#[derive(IntoElement)]
+pub struct ProfileTree {
+    state: Entity<TreeState>,
+    row: RowRenderer,
+}
+
+impl ProfileTree {
+    pub fn new(
+        state: &Entity<TreeState>,
+        row: impl Fn(&TreeEntry, &mut Window, &mut App) -> ProfileRow + 'static,
+    ) -> Self {
+        Self {
+            state: state.clone(),
+            row: Rc::new(row),
+        }
+    }
+}
+
+impl RenderOnce for ProfileTree {
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        let render = self.row;
+        div()
+            .size_full()
+            .child(tree(&self.state, move |_, entry, selected, window, cx| {
+                let row = render(entry, window, cx);
+                let line = line(entry, row, selected, cx);
+                ListItem::new(entry.item().id.clone()).p_0().child(line)
+            }))
+    }
+}
+
+fn line(entry: &TreeEntry, row: ProfileRow, selected: bool, cx: &App) -> Div {
+    let p = cx.palette();
+    let guides = (0..entry.depth()).map(|level| {
+        div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .left(px(level as f32 * INDENT + GUIDE))
+            .w(px(1.))
+            .bg(p.border)
+    });
+    let chevron = if entry.is_expanded() {
+        IconName::ChevronDown
+    } else {
+        IconName::ChevronRight
+    };
+    let name = div()
+        .flex()
+        .flex_1()
+        .min_w_0()
+        .items_center()
+        .gap(px(6.))
+        .map(|name| {
+            if entry.is_folder() {
+                name.child(Icon::new(chevron).size(px(14.)).color(p.muted_text))
+            } else {
+                // A leaf's name stands 16 in, where a chevron and its gap would be.
+                name.pl(px(16.))
+            }
+        })
+        .child(
+            div()
+                .min_w_0()
+                .truncate()
+                .when(selected, |label| label.font_weight(FontWeight::MEDIUM))
+                .child(entry.item().label.clone()),
+        )
+        .when(row.fallback, |name| {
+            name.child(Tag::new(TagKind::Neutral, "fallback").mono())
+        })
+        .when(row.active, |name| {
+            name.child(div().size(px(6.)).flex_none().rounded_full().bg(p.green))
+        });
+    let content = div()
+        .ml(px(entry.depth() as f32 * INDENT))
+        .h(px(28.))
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .px(px(8.))
+        .rounded(px(4.))
+        .when(entry.depth() > 0, |content| content.text_color(p.list_text))
+        .when(selected, |content| {
+            // The edge takes 2 of the padding, so the names stay in line; its side is square.
+            content
+                .bg(p.selected)
+                .text_color(p.accent)
+                .rounded_l(px(0.))
+                .border_l_2()
+                .border_color(p.accent)
+                .pl(px(6.))
+        })
+        .child(name)
+        .child(
+            div()
+                .flex_none()
+                .font_family(MONO_FONT)
+                .text_size(px(12.))
+                .text_color(p.muted_text)
+                .child(format!("{} set", row.set)),
+        );
+    div()
+        .relative()
+        .w_full()
+        .py(px(1.))
+        .text_size(px(13.))
+        .line_height(px(18.))
+        .when(selected, |line| line.bg(p.background))
+        .children(guides)
+        .child(content)
+}

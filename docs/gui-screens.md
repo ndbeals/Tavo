@@ -14,6 +14,7 @@ ticks its box**; nobody else ticks one.
 | `18-settings` | 18-settings, 18b-settings-full (window 1280x1500) | | 16 | [ ] |
 | `19-tester` | 19-button-tester | G4 and G6 held | 17 | [ ] |
 | `sidebar-pinned` | no PNG (R8): approved from the capture | profile pinned | 6 | [x] |
+| `widgets` | no PNG: every widget, compared with DESIGN.md | every wrapper in each state | 8 | [ ] |
 | `elevated` | no PNG (R9) | run as administrator | 7, 18 | [ ] |
 | `connecting`, `stopped`, `incompatible` | no PNG (R9) | | 18 | [ ] |
 | `20-ghub` | 20-ghub-running | | 18 | [ ] |

@@ -69,6 +69,7 @@ fn main() -> ExitCode {
         assets::load_fonts(cx);
         theme::init(cx);
         widgets::set_material_icons(true, cx);
+        widgets::init(cx);
         shell::bind_keys(cx);
         // A fake build has no daemon to say where the config folder is.
         #[cfg(feature = "fake")]

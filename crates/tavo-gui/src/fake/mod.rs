@@ -3,6 +3,7 @@
 
 mod changes;
 mod daemon;
+mod gallery;
 pub mod screens;
 mod seed;
 
@@ -10,6 +11,7 @@ use gpui_kit::App;
 use tokio::sync::mpsc::unbounded_channel;
 
 pub use daemon::FakeDaemon;
+pub use gallery::Gallery;
 
 use crate::model::Opening;
 use crate::protocol::{Envelope, Inbound};
