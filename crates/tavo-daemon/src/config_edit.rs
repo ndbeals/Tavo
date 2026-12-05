@@ -3,8 +3,9 @@
 use tavo_core::Lighting;
 use tavo_core::config::{
     ButtonAction, Edit, Effect, LinkWhen, MouseSetting, MouseSettings, Profile, ProfileId,
-    ZoneLighting, chain, default_profile, resolve,
+    Settings, ZoneLighting, chain, default_profile, resolve,
 };
+use serde_json::Value;
 
 use crate::config::{Change, Config, ConfigStore, EditMeta, FileKey, Pace, StoreError};
 
@@ -21,9 +22,9 @@ pub async fn apply_edit(store: &ConfigStore, edit: Edit) -> Result<(), StoreErro
         files
     };
     let (files, label, change): (Vec<FileKey>, String, Change) = match edit {
-        Edit::SetSettings { settings } => {
+        Edit::SetSettings { from, settings } => {
             let change: Change = Box::new(move |config| {
-                config.settings = *settings;
+                config.settings = changed(&config.settings, &from, &settings)?;
                 Ok(())
             });
             (
@@ -416,6 +417,26 @@ fn set(own: &mut MouseSettings, setting: MouseSetting) -> Result<(), String> {
     Ok(())
 }
 
+/// `current` with what `to` changes from `from`, value by value; a list is one value.
+fn changed(current: &Settings, from: &Settings, to: &Settings) -> Result<Settings, String> {
+    fn merge(current: &mut Value, from: &Value, to: &Value) {
+        match (current, to) {
+            (Value::Object(current), Value::Object(to)) => {
+                for (key, to) in to {
+                    let current = current.entry(key.clone()).or_insert(Value::Null);
+                    merge(current, &from[key.as_str()], to);
+                }
+            }
+            (current, to) if from != to => *current = to.clone(),
+            _ => {}
+        }
+    }
+    let value = |s: &Settings| serde_json::to_value(s).map_err(|e| e.to_string());
+    let mut merged = value(current)?;
+    merge(&mut merged, &value(from)?, &value(to)?);
+    serde_json::from_value(merged).map_err(|e| e.to_string())
+}
+
 /// The lighting the files and the mouse can hold so far.
 fn encodable(lighting: ZoneLighting) -> Result<Lighting, String> {
     match lighting.effect {
@@ -717,6 +738,27 @@ stages = { 1 = 800, 2 = 1600 }
         assert_eq!(undo(&store).await.as_deref(), Some("Created 2 profiles"));
         assert_eq!(count(&store), 1);
         assert_eq!(undo(&store).await, None);
+        store.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn a_stale_settings_copy_undoes_nothing() {
+        let (_tmp, store) = store_with(&[]).await;
+        let stale = store.config().borrow().settings.clone();
+        let pin = Edit::Pin {
+            profile: Some(id("default")),
+        };
+        run(&store, pin).await.unwrap();
+        let mut settings = stale.clone();
+        settings.gui.notice_on_switch = false;
+        let edit = Edit::SetSettings {
+            from: Box::new(stale),
+            settings: Box::new(settings),
+        };
+        run(&store, edit).await.unwrap();
+        let now = store.config().borrow().settings.clone();
+        assert_eq!(now.app.pinned, Some(id("default")));
+        assert!(!now.gui.notice_on_switch);
         store.shutdown().await;
     }
 

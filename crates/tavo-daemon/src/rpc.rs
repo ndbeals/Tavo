@@ -647,7 +647,7 @@ mod tests {
             json!({"type": "create_profile", "id": "zzprivate", "name": "Zz Private"}),
             json!({"type": "link_app", "profile": "zzprivate", "app": secret}),
             json!({"type": "pin", "profile": "zzprivate"}),
-            json!({"type": "set_settings", "settings": {
+            json!({"type": "set_settings", "from": {}, "settings": {
                 "daemon": {"never_switch_apps": [secret]},
                 "gui": {"theme": "Zz Private"},
             }}),

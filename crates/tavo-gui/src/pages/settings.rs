@@ -338,6 +338,7 @@ impl SettingsPage {
         edit(&mut next);
         if next != before {
             let change = Request::Edit(Edit::SetSettings {
+                from: Box::new(before),
                 settings: Box::new(next.clone()),
             });
             self.send_change(change, next, window, cx);
@@ -1162,8 +1163,9 @@ mod tests {
         }
     }
 
-    fn set(settings: &Settings) -> Request {
+    fn set(from: &Settings, settings: &Settings) -> Request {
         Request::Edit(Edit::SetSettings {
+            from: Box::new(from.clone()),
             settings: Box::new(settings.clone()),
         })
     }
@@ -1180,8 +1182,9 @@ mod tests {
         macro_rules! expect {
             ($change:expr) => {{
                 let change: fn(&mut Settings) = $change;
+                let from = wanted.clone();
                 change(&mut wanted);
-                assert_eq!(page.sent(), [set(&wanted)]);
+                assert_eq!(page.sent(), [set(&from, &wanted)]);
             }};
         }
 
@@ -1262,7 +1265,7 @@ mod tests {
             .unwrap();
         cx.run_until_parked();
         wanted.daemon.switch_delay_ms = 300;
-        assert_eq!(page.sent(), [set(&wanted)]);
+        assert_eq!(page.sent(), [set(&page.daemon.settings, &wanted)]);
     }
 
     #[gpui_kit::test]
@@ -1289,9 +1292,10 @@ mod tests {
         let built_in = accent(cx);
 
         page.pick("theme", 1, cx);
-        let mut wanted = page.daemon.settings.clone();
+        let from = page.daemon.settings.clone();
+        let mut wanted = from.clone();
         wanted.gui.theme = "Mine".into();
-        assert_eq!(page.answer(cx), [set(&wanted)]);
+        assert_eq!(page.answer(cx), [set(&from, &wanted)]);
         assert_ne!(accent(cx), built_in);
 
         // Undo takes it back.
