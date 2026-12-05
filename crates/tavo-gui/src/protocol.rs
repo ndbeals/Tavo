@@ -1,0 +1,206 @@
+//! What the session and its connection (the fake daemon, later IPC) say to each other, and the
+//! types IPC lacks: they live here until their daemon task moves them.
+
+use std::path::PathBuf;
+use std::time::SystemTime;
+
+use tavo_core::config::{ActiveProfile, AppSettings, Edit, ProfileId};
+use tavo_core::{Battery, DeviceId, DeviceInfo};
+use tavo_ipc::{ConfigStatus, HistoryStatus, ProfileSummary};
+
+/// A request on its way out; its reply carries the same id.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Envelope {
+    pub id: u64,
+    pub request: Request,
+}
+
+/// What the connection tells the session.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Inbound {
+    Link(LinkStatus),
+    Update(Update),
+    Reply {
+        id: u64,
+        result: Result<Reply, RequestError>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum LinkStatus {
+    Connecting,
+    Connected,
+    Stopped { reason: String },
+    Failed { error: String, log_dir: PathBuf },
+    Incompatible { daemon: String },
+}
+
+/// A new value for part of the mirrored state.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Update {
+    Devices(Vec<DeviceState>),
+    Ghub(GhubState),
+    Profiles(Box<Profiles>),
+    Config(ConfigStatus),
+    History(HistoryStatus),
+    Autostart(bool),
+    /// G numbers of the buttons held down now.
+    Buttons {
+        id: DeviceId,
+        pressed: Vec<u8>,
+    },
+    WriteFailed(String),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Request {
+    UseProfile(ProfileId),
+    Edit(Edit),
+    Undo,
+    Redo,
+    Rescan,
+    StartDaemon,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Reply {
+    Done,
+    /// The description of the step undone or redone; `None` when there was none.
+    Stepped(Option<String>),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct RequestError {
+    pub message: String,
+    /// The daemon's JSON-RPC error code, if the daemon answered.
+    pub code: Option<i32>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct DeviceState {
+    pub info: DeviceInfo,
+    pub kind: DeviceKind,
+    pub presence: Presence,
+    pub battery: Option<BatteryReading>,
+    /// The DPI in effect now.
+    pub dpi: Option<u16>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeviceKind {
+    Mouse,
+    Keyboard,
+    Headset,
+    Other,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Presence {
+    Connected,
+    Asleep,
+    Offline { last_seen: SystemTime },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct BatteryReading {
+    pub battery: Battery,
+    pub read_at: SystemTime,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub enum GhubState {
+    #[default]
+    NotRunning,
+    Running,
+    QuitFailed(String),
+    Restarted,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Profiles {
+    /// Every profile, by id.
+    pub list: Vec<ProfileSummary>,
+    pub active: ActiveProfile,
+    /// The app behind the active profile.
+    pub active_app: Option<String>,
+    pub settings: Settings,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Settings {
+    pub app: AppSettings,
+    pub daemon: DaemonSettings,
+    pub gui: GuiSettings,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct GuiSettings {
+    pub device_switcher: DeviceSwitcher,
+    pub theme: String,
+    pub icons: IconStyle,
+    pub notice_on_switch: bool,
+}
+
+impl Default for GuiSettings {
+    fn default() -> Self {
+        GuiSettings {
+            device_switcher: DeviceSwitcher::Automatic,
+            theme: "Tokyo Night".into(),
+            icons: IconStyle::Material,
+            notice_on_switch: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IconStyle {
+    Material,
+    Lucide,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeviceSwitcher {
+    Automatic,
+    Rail,
+    Dropdown,
+}
+
+/// What a profile switch does to the DPI.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DpiOnSwitch {
+    JumpToDefault,
+    KeepStage,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct DaemonSettings {
+    pub switch_delay_ms: u32,
+    pub never_switch_apps: Vec<String>,
+    pub dpi_on_switch: DpiOnSwitch,
+    pub battery_warn_percent: u8,
+    pub battery_poll_minutes: u16,
+    pub quit_ghub_on_start: bool,
+    pub dpi_lights: bool,
+    pub lights_off_on_lock: bool,
+    pub backup_minutes: u16,
+    pub backup_keep: u16,
+    pub log_level: String,
+}
+
+impl Default for DaemonSettings {
+    fn default() -> Self {
+        DaemonSettings {
+            switch_delay_ms: 200,
+            never_switch_apps: Vec::new(),
+            dpi_on_switch: DpiOnSwitch::JumpToDefault,
+            battery_warn_percent: 15,
+            battery_poll_minutes: 5,
+            quit_ghub_on_start: false,
+            dpi_lights: false,
+            lights_off_on_lock: false,
+            backup_minutes: 10,
+            backup_keep: 10,
+            log_level: "info".into(),
+        }
+    }
+}
