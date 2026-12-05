@@ -48,7 +48,7 @@ impl NavItem {
 /// The sidebar: 200 wide, `frame`, right hairline. `header` at the top and `footer` (padding 10,
 /// for the gear: a 28 icon button) at the bottom bring their own content; between them the page
 /// list: padding 8, rows 28 high, 4 apart (the screens' 32 pitch), radius 4, 16 icon, 13 text in
-/// `list_text`, `selected` on hover. The active row has a 2 left edge in `accent`, `accent` text and icon on `selected`.
+/// `list_text`; on hover `selected` behind and the label in `text` (the icon stays). The active row has a 2 left edge in `accent`, `accent` text and icon on `selected`.
 #[derive(IntoElement)]
 pub struct Sidebar {
     header: AnyElement,
@@ -67,9 +67,15 @@ impl Sidebar {
 }
 
 impl RenderOnce for Sidebar {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let p = cx.palette().clone();
-        let rows = self.items.into_iter().map(|item| {
+        let mut rows = Vec::new();
+        for item in self.items {
+            // Text takes its colour at layout, before gpui applies hover styles, so the row
+            // remembers the pointer itself.
+            let key = SharedString::from(format!("nav-hover-{}", item.label));
+            let hovered = window.use_keyed_state(ElementId::from(key.clone()), cx, |_, _| false);
+            let lit = !item.active && *hovered.read(cx);
             let (colors, edge, icon) = if item.active {
                 (
                     [p.selected, p.accent, p.selected, p.selected],
@@ -81,7 +87,7 @@ impl RenderOnce for Sidebar {
                 (colors, transparent_black(), p.muted_text)
             };
             let id = SharedString::from(format!("nav-{}", item.label));
-            bare(id, colors, edge, cx)
+            let row = bare(id, colors, edge, cx)
                 .w_full()
                 .h(px(28.))
                 .rounded(px(4.))
@@ -100,9 +106,24 @@ impl RenderOnce for Sidebar {
                         .gap(px(8.))
                         .text_size(px(13.))
                         .child(Icon::new(item.icon).color(icon))
-                        .child(item.label),
-                )
-        });
+                        .child(
+                            div()
+                                .when(lit, |label| label.text_color(p.text))
+                                .child(item.label),
+                        ),
+                );
+            let row = div()
+                .id(key)
+                .w_full()
+                .on_hover(move |over, _, cx| {
+                    hovered.update(cx, |hovered, cx| {
+                        *hovered = *over;
+                        cx.notify();
+                    });
+                })
+                .child(row);
+            rows.push(row);
+        }
         div()
             .id("sidebar")
             .test_support()

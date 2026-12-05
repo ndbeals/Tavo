@@ -201,3 +201,12 @@ fn moving_away_and_back_to_a_linked_app_ends_the_pick() {
     let a = s.choose(&st, &ps, Some("C:\\spotify.exe"));
     assert_eq!((a.id, a.reason), (id("chill"), App));
 }
+
+#[test]
+fn own_app_in_front_keeps_the_matched_profile() {
+    let ps = profs(&[("cs2", &["cs2.exe"])]);
+    let (mut s, st) = sw();
+    s.choose(&st, &ps, Some("C:\\cs2.exe"));
+    let a = s.choose(&st, &ps, Some("C:\\bin\\tavo-gui.exe"));
+    assert_eq!((a.id, a.reason), (id("cs2"), App));
+}

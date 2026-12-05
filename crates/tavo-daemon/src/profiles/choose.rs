@@ -121,7 +121,12 @@ impl Switcher {
         {
             return active(id.clone(), ActiveReason::Pinned);
         }
-        let app = focused.and_then(|f| match_app(profiles, f));
+        // Our own apps in front count as the app that was in front before them.
+        let matched = match focused {
+            Some(f) if is_own_app(f) => self.focused.as_deref(),
+            f => f,
+        };
+        let app = matched.and_then(|f| match_app(profiles, f));
         if self
             .manual
             .as_ref()
