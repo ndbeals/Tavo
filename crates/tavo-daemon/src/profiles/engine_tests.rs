@@ -806,6 +806,48 @@ async fn reconnect_resends_host_setup() {
     }
 }
 
+/// A slot-1 read that gets no reply after a reconnect (the mouse not answering yet) leaves G6 on
+/// to the firmware, then is tried again: once it reads, the remap table takes slot 1's bindings.
+#[tokio::test(start_paused = true)]
+async fn slot_1_read_after_reconnect_is_retried() {
+    const FACTORY: [u8; 11] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+    // slot 1's G6 on are keys, DPI, a macro and tilt: none native
+    const SLOT1: [u8; 11] = [1, 2, 3, 4, 5, 0, 0, 0, 0, 0, 0];
+    let remap = |table: &[u8]| vec![reply(0x0A, 3, &[], &FACTORY), reply(0x0A, 4, table, &[])];
+    let host = |table: &[u8]| {
+        let mut s = vec![reply(0x09, 1, &[2], &[])];
+        s.extend(remap(table));
+        s.extend([reply(0x0A, 3, &[], &FACTORY), reply(0x0A, 1, &[], &[])]);
+        s
+    };
+    let mut script = onboard_read();
+    script.extend(host(&SLOT1));
+    script.extend(set_dpi(ONBOARD_DPI));
+    // after the reconnect the slot-1 reads find host mode at the front, so get no reply; with no
+    // slot 1 there are no DPI stages to send
+    script.extend(host(&FACTORY));
+    script.push(reply(0x09, 4, &[], &[0, 1]));
+    script.extend(sector_reads(0, &directory()));
+    script.extend(sector_reads(1, &hex(SECTOR1)));
+    script.extend(remap(&SLOT1));
+    script.extend(set_dpi(ONBOARD_DPI));
+    let (opener, ctl) = g502_opener(script);
+    let _rig = rig(opener, config(vec![]));
+    dpi_writes_reach(&ctl, 1).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+
+    ctl.push(Collection::Short, link(false));
+    ctl.push(Collection::Short, link(true));
+    dpi_writes_reach(&ctl, 2).await;
+    let remaps: Vec<Vec<u8>> = (ctl.writes().iter())
+        .filter(|w| w[2] == 0x0A && w[3] >> 4 == 4)
+        .map(|w| w[4..15].to_vec())
+        .collect();
+    assert_eq!(remaps, [SLOT1, FACTORY, SLOT1]);
+    // read on connect, after the reconnect, at the pass and on the retry
+    assert_eq!(sent(&ctl, frame::request(1, 0x09, 4, &[])), 4);
+}
+
 #[tokio::test(start_paused = true)]
 async fn ghub_running_stops_macros() {
     let (opener, ctl) = g502_opener(host_script());

@@ -28,13 +28,14 @@ const BACK: ButtonAction = ButtonAction::Mouse(MouseButton::Back);
 fn remap_keeps_mouse_bindings_native() {
     let normal = BTreeMap::from([(1, LEFT), (2, RIGHT), (4, key("a"))]);
     let none = BTreeMap::new();
-    assert_eq!(remap(&normal, &none, 5), [1, 2, 0, 0, 0]);
+    // G3 and G5 are unknown to the daemon: they keep their factory entries
+    assert_eq!(remap(&normal, &none, 5), [1, 2, 3, 0, 5]);
     let swapped = BTreeMap::from([(1, RIGHT), (2, LEFT)]);
-    assert_eq!(remap(&swapped, &none, 5), [2, 1, 0, 0, 0]);
-    // a G-Shift entry like the normal action keeps the button native
+    assert_eq!(remap(&swapped, &none, 5), [2, 1, 3, 4, 5]);
+    // a G-Shift entry like the normal action keeps the button native; one alone takes it out
     assert_eq!(
-        remap(&swapped, &BTreeMap::from([(1, RIGHT)]), 5),
-        [2, 1, 0, 0, 0]
+        remap(&swapped, &BTreeMap::from([(1, RIGHT), (3, key("a"))]), 5),
+        [2, 1, 0, 4, 5]
     );
 }
 
@@ -71,6 +72,11 @@ fn unset_buttons_fall_back_to_slot_1() {
     // slot 1 unread: G1 to G5 stay the mouse buttons they are in the firmware
     let (normal, gshift) = effective(&ResolvedMouse::default(), None);
     assert_eq!(remap(&normal, &gshift, 5), [1, 2, 3, 4, 5]);
+    // and G6 on, unknown, keep their factory entries
+    assert_eq!(
+        remap(&normal, &gshift, 11),
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    );
 }
 
 #[test]
