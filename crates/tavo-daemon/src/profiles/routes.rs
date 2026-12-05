@@ -66,7 +66,9 @@ pub fn effective(
 }
 
 /// The remap table: the entry for G(i+1) is the mouse button it's bound to when that is native
-/// (see [`route`]), else 0 (out of the table, so it reaches only the daemon).
+/// (see [`route`]), else 0 (out of the table, so it reaches only the daemon). A button the daemon
+/// knows nothing about (slot 1 unread, nothing set) keeps its factory entry, its own number, so the
+/// firmware keeps running it.
 pub fn remap(
     normal: &BTreeMap<u8, ButtonAction>,
     gshift: &BTreeMap<u8, ButtonAction>,
@@ -79,6 +81,7 @@ pub fn remap(
             {
                 b.number()
             }
+            None if !gshift.contains_key(&g) => g,
             _ => 0,
         })
         .collect()

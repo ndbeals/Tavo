@@ -655,6 +655,19 @@ impl Runner {
         let empty = ResolvedMouse::default();
         for mouse in &mut self.mice {
             mouse.retry = false;
+            // slot 1 couldn't be read (the mouse not answering yet after a reconnect): try again
+            if mouse.flash.is_none() && mouse.info.capabilities.onboard_profiles {
+                match read_flash(&self.devices, &mouse.info).await {
+                    Some(flash) => {
+                        let mut s = self.shared.lock().unwrap();
+                        s.flash.retain(|f| f.id != mouse.info.id);
+                        s.flash.push(flash.clone());
+                        mouse.sectors = slot1_sector(&Some(flash.clone()));
+                        mouse.flash = Some(flash);
+                    }
+                    None => mouse.retry = true,
+                }
+            }
             let settings = (resolved.mice.get(&model_key(&mouse.info.name))).unwrap_or(&empty);
             let caps = &mouse.info.capabilities;
             let slot1 = mouse.flash.as_ref().map(|f| &f.slot1);
