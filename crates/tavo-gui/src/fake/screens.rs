@@ -9,7 +9,7 @@ use tavo_ipc::{ConfigDiagnostic, ConfigFileStatus, ConfigSeverity};
 
 use super::{FakeDaemon, seed};
 use crate::dialogs::add_app::{self, AddTo};
-use crate::dialogs::{confirm, delete_profile, new_profile, save_to_mouse};
+use crate::dialogs::{confirm, delete_profile, new_profile, save_to_mouse, scan_games};
 use crate::model::{HistoryStatus, Opening, Overlay, ProfileId, Route, View};
 use crate::pages::profiles::ProfilesPage;
 use crate::pages::settings_vm::stamp;
@@ -324,6 +324,29 @@ const SCREENS: &[Screen] = &[
             dialog("26-quitghub", opening)
         },
     },
+    // 22, and the two other states of its dialog that 27 draws.
+    Screen {
+        id: "22-scan",
+        size: WINDOW,
+        setup: |_| dialog("22-scan", profiles_with_rail()),
+    },
+    Screen {
+        id: "27-scanning",
+        size: WINDOW,
+        // A scan that is never answered.
+        setup: |daemon| {
+            daemon.games = None;
+            dialog("27-scanning", profiles_with_rail())
+        },
+    },
+    Screen {
+        id: "27-nogames",
+        size: WINDOW,
+        setup: |daemon| {
+            daemon.games = Some(Vec::new());
+            dialog("27-nogames", profiles_with_rail())
+        },
+    },
     Screen {
         id: "widgets",
         // Tall enough for the whole page.
@@ -342,7 +365,7 @@ fn dialog(id: &'static str, opening: Opening) -> Opening {
     }
 }
 
-/// Opens the dialog of a `26-*` screen. Nothing is confirmed, so nothing is changed, and nothing
+/// Opens a dialog screen's dialog. Nothing is confirmed, so nothing is changed, and nothing
 /// here may open the system's file dialog.
 pub fn open_dialog(
     id: &str,
@@ -369,6 +392,9 @@ pub fn open_dialog(
         "26-save" => save_to_mouse::open(session, shooter(), window, cx),
         "26-restore" => confirm::restore(&stamp(local(14, 20)), window, cx).detach(),
         "26-quitghub" => confirm::quit_ghub(window, cx).detach(),
+        // 22 draws Arena Tactics, the third, unticked.
+        "22-scan" => scan_games::open(session, [2].into(), window, cx),
+        "27-scanning" | "27-nogames" => scan_games::open(session, Default::default(), window, cx),
         _ => {}
     }
 }

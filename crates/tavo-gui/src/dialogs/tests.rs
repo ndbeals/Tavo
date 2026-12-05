@@ -746,3 +746,108 @@ fn cancel_sends_nothing(cx: &mut TestAppContext) {
         }
     }
 }
+
+const GAME_DIRS: [&str; 4] = [
+    r"D:\Games\Steam\ExampleRacer\",
+    r"D:\Games\Epic\StarFrontier\",
+    r"D:\Games\GOG\ArenaTactics\",
+    r"D:\Games\Xbox\KingdomBuilder\",
+];
+
+/// The scan dialog open on the Profiles page, its request still unanswered.
+fn scanning(daemon: FakeDaemon, cx: &mut TestAppContext) -> (Window, Envelope) {
+    let mut window = open_on(daemon, View::Profiles, cx);
+    window.take();
+    window.click("scan-games", cx);
+    let mut asked = window.take();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].request, Request::ScanGames);
+    (window, asked.remove(0))
+}
+
+fn scanned(daemon: FakeDaemon, cx: &mut TestAppContext) -> Window {
+    let (mut window, asked) = scanning(daemon, cx);
+    window.answer(asked, cx);
+    window
+}
+
+/// The one change a confirm sends: the new profiles' ids, parents and apps.
+fn created(window: &mut Window) -> Vec<(ProfileId, ProfileId, Vec<String>)> {
+    let sent = window.sent();
+    let [Request::Change(Change::CreateProfiles { profiles })] = &sent[..] else {
+        panic!("one change: {sent:?}");
+    };
+    (profiles.iter())
+        .map(|p| (p.id.clone(), p.parent.clone(), p.apps.clone()))
+        .collect()
+}
+
+#[gpui_kit::test]
+fn games_with_a_profile_are_ticked_and_disabled(cx: &mut TestAppContext) {
+    let mut window = scanned(FakeDaemon::seeded(), cx);
+    // ExampleShooter, the fourth, is Shooter's already.
+    assert!(window.labelled("ExampleShooter, has a profile", cx));
+    assert!(window.labelled("Create 4 profiles", cx));
+    window.click(("game", 3usize), cx);
+    assert!(window.labelled("Create 4 profiles", cx));
+    window.click("dialog-confirm", cx);
+    let apps: Vec<String> = created(&mut window).into_iter().flat_map(|p| p.2).collect();
+    assert_eq!(apps, GAME_DIRS);
+}
+
+#[gpui_kit::test]
+fn button_counts_the_new_ones(cx: &mut TestAppContext) {
+    let mut window = scanned(FakeDaemon::seeded(), cx);
+    window.click(("game", 2usize), cx);
+    assert!(window.labelled("Create 3 profiles", cx));
+    assert!(window.enabled("dialog-confirm", cx));
+    for ix in [0usize, 1, 4] {
+        window.click(("game", ix), cx);
+    }
+    assert!(window.labelled("Create 0 profiles", cx));
+    assert!(!window.enabled("dialog-confirm", cx));
+    window.enter_nothing(cx);
+    assert_eq!(window.sent(), []);
+}
+
+#[gpui_kit::test]
+fn creating_is_one_change(cx: &mut TestAppContext) {
+    // The seed has Games.
+    let mut window = scanned(FakeDaemon::seeded(), cx);
+    window.click("dialog-confirm", cx);
+    let made = created(&mut window);
+    assert_eq!(made.len(), 4);
+    assert!(made.iter().all(|p| p.1 == id("games")), "{made:?}");
+
+    cx.update(|cx| cx.refresh_windows());
+    let mut daemon = FakeDaemon::seeded();
+    daemon.profiles.remove(&id("games"));
+    for profile in daemon.profiles.values_mut() {
+        profile.parent = None;
+    }
+    let mut window = scanned(daemon, cx);
+    window.click("dialog-confirm", cx);
+    let made = created(&mut window);
+    assert_eq!(made[0], (id("games"), ProfileId::default_id(), Vec::new()));
+    assert_eq!(made.len(), 5);
+    assert!(made[1..].iter().all(|p| p.1 == id("games")), "{made:?}");
+}
+
+#[gpui_kit::test]
+fn each_profile_links_its_install_folder(cx: &mut TestAppContext) {
+    let mut window = scanned(FakeDaemon::seeded(), cx);
+    window.click("dialog-confirm", cx);
+    let apps: Vec<Vec<String>> = created(&mut window).into_iter().map(|p| p.2).collect();
+    assert_eq!(apps, GAME_DIRS.map(|dir| vec![dir.to_owned()]));
+}
+
+#[gpui_kit::test]
+fn cancel_ignores_a_late_reply(cx: &mut TestAppContext) {
+    let (mut window, asked) = scanning(FakeDaemon::seeded(), cx);
+    assert!(!window.shows("dialog-confirm", cx));
+    window.click("dialog-cancel", cx);
+    window.answer(asked, cx);
+    assert!(!window.shows("dialog-confirm", cx));
+    assert!(!window.shows("dialog-cancel", cx));
+    assert_eq!(window.sent(), []);
+}

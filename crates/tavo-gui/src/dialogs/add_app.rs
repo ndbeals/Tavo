@@ -174,7 +174,7 @@ pub fn open(
         confirm: Some(("Add".into(), ButtonKind::Primary)),
         live: Some(Rc::new(move |cx| DialogNow {
             title: title.clone(),
-            confirm: "Add".into(),
+            confirm: Some("Add".into()),
             enabled: asking.read(cx).addable().is_some(),
             alone: false,
         })),

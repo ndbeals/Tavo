@@ -14,8 +14,8 @@ use tavo_core::{
 
 use super::daemon::Extra;
 use crate::protocol::{
-    Backup, BatteryReading, DaemonSettings, DeviceKind, DeviceState, Effect, Presence, RunningApp,
-    Settings, ZoneLighting,
+    Backup, BatteryReading, DaemonSettings, DeviceKind, DeviceState, Effect, Game, Presence,
+    RunningApp, Settings, Store, ZoneLighting,
 };
 
 pub(super) const MOUSE: &str = "G502 LIGHTSPEED";
@@ -351,6 +351,32 @@ pub(super) fn settings() -> Settings {
         },
         ..Default::default()
     }
+}
+
+/// 22's games, in its order. Which have a profile is found at scan time.
+pub(super) fn games() -> Vec<Game> {
+    [
+        (
+            "Example Racer",
+            r"D:\Games\Steam\ExampleRacer",
+            Store::Steam,
+        ),
+        ("Star Frontier", r"D:\Games\Epic\StarFrontier", Store::Epic),
+        ("Arena Tactics", r"D:\Games\GOG\ArenaTactics", Store::Gog),
+        ("ExampleShooter", r"D:\Games\ExampleShooter", Store::Steam),
+        (
+            "Kingdom Builder",
+            r"D:\Games\Xbox\KingdomBuilder",
+            Store::Xbox,
+        ),
+    ]
+    .map(|(name, dir, store)| Game {
+        name: name.into(),
+        dir: dir.into(),
+        store,
+        profile: None,
+    })
+    .into()
 }
 
 /// "Copy diagnostic report".

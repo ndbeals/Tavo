@@ -96,7 +96,7 @@ pub fn open(
         confirm: Some(("Create".into(), ButtonKind::Primary)),
         live: Some(Rc::new(move |cx| DialogNow {
             title: "New profile".into(),
-            confirm: "Create".into(),
+            confirm: Some("Create".into()),
             enabled: free_id(&asked, &named.read(cx).value(), cx).is_some(),
             alone: false,
         })),
