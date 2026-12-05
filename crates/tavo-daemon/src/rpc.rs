@@ -11,6 +11,8 @@ use jsonrpsee::{Extensions, PendingSubscriptionSink, RpcModule};
 use tavo_core::config::{ActiveProfile, Edit, ProfileId, ResolvedMouse, resolve};
 use tavo_core::{Battery, DeviceId, Lighting, Mode};
 use tavo_hidpp::HidppError;
+use tavo_hidpp::feature_ids::MOUSE_BUTTON_SPY;
+use tavo_ipc::transport::Peer;
 use tavo_ipc::{
     Backup, ConfigStatus, DaemonInfo, DevicesReply, ErrorCode, Event, Game, TavoApiServer,
     MouseLighting, OnboardReply, OnboardState, OnboardStatus, PROTOCOL_VERSION, ProfileReply,
@@ -151,6 +153,33 @@ impl TavoApiServer for DaemonRpc {
                 Ok(OnboardReply { directory, profile })
             })
             .await
+    }
+
+    async fn device_button_test(
+        &self,
+        ext: &Extensions,
+        id: DeviceId,
+        enabled: bool,
+    ) -> RpcResult<()> {
+        let on = match enabled {
+            true => {
+                (self.devices)
+                    .call(&id, |d| async move {
+                        match d.device.feature_index(MOUSE_BUTTON_SPY) {
+                            Some(_) => Ok(()),
+                            None => Err(HidppError::Refused(
+                                "this mouse can't report its buttons".into(),
+                            )),
+                        }
+                    })
+                    .await?;
+                // without it nothing would end the test if the client went away
+                let peer = ext.get::<Peer>().cloned();
+                Some(peer.ok_or_else(|| ErrorCode::Internal.error("no connection to follow"))?)
+            }
+            false => None,
+        };
+        (self.engine.button_test(&id, on)).map_err(|e| ErrorCode::Refused.error(e))
     }
 
     /// Button reporting is always on while the daemon has the mouse (the profile engine starts it

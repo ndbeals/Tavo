@@ -156,6 +156,15 @@ fn methods() -> Vec<MethodDoc> {
             |g| g.subschema_for::<OnboardReply>(),
         ),
         edit_method(
+            "device.button_test",
+            "The button tester: while on, only left click reaches apps, no binding or macro runs and button events keep coming. Also off once the caller's connection closes, the mouse's link drops or the daemon stops. Refused while an on-board profile is active.",
+            vec![
+                param("id", |g| g.subschema_for::<DeviceId>()),
+                param("enabled", |g| g.subschema_for::<bool>()),
+            ],
+            |_| Schema::try_from(json!({"type": "null"})).expect("object schema"),
+        ),
+        edit_method(
             "device.spy",
             "Kept for older clients: button reporting is always on while the daemon has the mouse, so this accepts either value and changes nothing.",
             vec![

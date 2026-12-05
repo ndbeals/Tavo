@@ -125,6 +125,15 @@ impl TavoApiServer for StubServer {
         Err(ErrorCode::NotAvailable.error("stub"))
     }
 
+    async fn device_button_test(
+        &self,
+        _ext: &jsonrpsee::Extensions,
+        _id: DeviceId,
+        _enabled: bool,
+    ) -> RpcResult<()> {
+        Err(ErrorCode::NotAvailable.error("stub"))
+    }
+
     async fn debug_macro_write(
         &self,
         _id: DeviceId,
