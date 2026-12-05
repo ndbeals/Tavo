@@ -92,7 +92,7 @@ pass. Nothing has run against the mouse yet.
 - [x] H1–H5 (2026-12-04/05).
 - [ ] The second-shell check and the pipe check under "Checks by hand" in the project 5 section above. The elevated
       tray start (`8fccd87`) must not reach main until the second-shell check passes.
-- [ ] Hand checks H6–H7 below.
+- [x] Hand checks H6–H7 below.
 - [ ] After merging: run `graphify update .` on main (the worktree has no `graphify-out/`), then delete
       `.superpowers/sdd/2026-12-03-buttons-macros/`.
 - [ ] Remove the Task 12 side branch: `git worktree remove` on the scratchpad worktree, then
@@ -122,7 +122,7 @@ With G HUB closed, and only with the user's OK to run the default instance:
 
 - [x] H6 (2026-12-04): one UAC prompt, task `tavo` created; read back from Task Scheduler: no time limit, no battery conditions, IgnoreNew, highest privileges.
       has no time limit and the "start only on AC power" / "stop on battery" boxes are clear.
-- [ ] H7: `tavo daemon stop` while a macro holds a key (for example a toggle macro holding `w`): the key comes up.
+- [x] H7 (2026-12-05): a once macro held Shift; while it ran letters came out uppercase, and when `tavo daemon stop` ran they went lowercase, so stopping released the key. The first try found that the daemon never sent Ctrl/Shift/Alt/Win (fixed in `Type modifier keys…`). Pressing G9 again while the macro ran did nothing, as intended (`once` ignores presses while running).
 
 ### Decisions made during the build (not in the design)
 
