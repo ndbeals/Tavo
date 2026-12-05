@@ -9,6 +9,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::{Icon, mono_tooltip};
+use crate::assets::MONO_FONT;
 use crate::theme::{ActivePalette as _, Palette};
 
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -47,6 +48,8 @@ pub enum ButtonKind {
     Link,
     Quiet,
     AccentGhost,
+    Chip,
+    PlainChip,
 }
 
 /// A button: 28 high, radius 6, 13/500, icon 15, padding 8.
@@ -59,6 +62,8 @@ pub enum ButtonKind {
 /// - destructive: solid `red` with `on_accent` text
 /// - link: underlined `accent` text, no padding
 /// - quiet: `muted_text` 13/400, `accent` under the pointer, no fill or padding, 18 high
+/// - chip: a value that can be edited, 12 mono on `panel`, 20 high, radius 2, padding 6
+/// - plain chip: the same with no fill or padding ("40 ms")
 ///
 /// [`Button::icon_only`] is a 28x28 ghost with a 16 icon in `muted_text`.
 #[derive(Clone, IntoElement)]
@@ -68,6 +73,8 @@ pub struct Button {
     kind: ButtonKind,
     icon: Option<IconName>,
     icon_color: Option<Hsla>,
+    /// An 8 dot before the label ("Record").
+    dot: Option<Hsla>,
     /// The icon is `yellow`: it writes to flash.
     flash: bool,
     toggled: bool,
@@ -115,6 +122,7 @@ impl Button {
             kind: ButtonKind::default(),
             icon: None,
             icon_color: None,
+            dot: None,
             flash: false,
             toggled: false,
             compact: false,
@@ -175,6 +183,21 @@ impl Button {
     /// Tints the icon apart from the label.
     pub fn icon_color(mut self, color: Hsla) -> Self {
         self.icon_color = Some(color);
+        self
+    }
+
+    pub fn dot(mut self, color: Hsla) -> Self {
+        self.dot = Some(color);
+        self
+    }
+
+    pub fn chip(mut self) -> Self {
+        self.kind = ButtonKind::Chip;
+        self
+    }
+
+    pub fn plain_chip(mut self) -> Self {
+        self.kind = ButtonKind::PlainChip;
         self
     }
 
@@ -275,7 +298,11 @@ impl RenderOnce for Button {
             ButtonKind::Link => [none, p.accent, none, none],
             ButtonKind::Quiet => [none, p.muted_text, none, none],
             ButtonKind::AccentGhost => [none, p.accent, p.selected, p.selected],
+            ButtonKind::Chip => [p.panel, p.text, p.panel_hover, p.selected],
+            ButtonKind::PlainChip => [none, p.text, p.panel, p.selected],
         };
+        let chip = matches!(self.kind, ButtonKind::Chip | ButtonKind::PlainChip);
+        let plain = self.kind == ButtonKind::PlainChip;
         let icon_only = self.label.is_none();
         // A disabled ghost has no fill to show it by, so its text dims further.
         if (icon_only || self.disabled) && matches!(self.kind, ButtonKind::Ghost) {
@@ -307,15 +334,24 @@ impl RenderOnce for Button {
         let name = self.label.clone().or_else(|| self.tooltip.clone());
         let label = self.label.map(|label| {
             div()
-                .when(quiet, |label| label.min_w_0().truncate())
+                .when(quiet || chip, |label| label.min_w_0().truncate())
                 .text_size(px(13.))
                 .line_height(px(18.))
-                .font_weight(match quiet {
+                .font_weight(match quiet || chip {
                     true => FontWeight::NORMAL,
                     false => FontWeight::MEDIUM,
                 })
+                .when(chip, |label| {
+                    label
+                        .font_family(MONO_FONT)
+                        .text_size(px(12.))
+                        .line_height(px(16.))
+                })
                 .child(label)
         });
+        let dot = self
+            .dot
+            .map(|color| div().size(px(8.)).mr(px(4.)).rounded_full().bg(color));
         let tooltip_id = ElementId::NamedChild(self.id.clone().into(), "tooltip".into());
 
         let button = bare(self.id, colors, edge, cx)
@@ -329,6 +365,8 @@ impl RenderOnce for Button {
                 _ if matches!(self.kind, ButtonKind::Link) => b.px_0().text_decoration_1(),
                 // A long one ends in an ellipsis rather than running out of its row.
                 _ if quiet => b.h(px(18.)).px_0().flex_shrink(1.).min_w_0(),
+                _ if plain => b.h(px(20.)).rounded(px(2.)).px_0(),
+                _ if chip => b.h(px(20.)).rounded(px(2.)).px(px(6.)),
                 _ => b.px(px(8.)),
             })
             .disabled(self.disabled)
@@ -346,6 +384,7 @@ impl RenderOnce for Button {
                         .flex()
                         .items_center()
                         .gap(px(4.))
+                        .children(dot)
                         .children(icon)
                         .children(label),
                 )

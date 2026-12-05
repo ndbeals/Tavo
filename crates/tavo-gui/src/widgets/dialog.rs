@@ -198,6 +198,10 @@ pub fn confirm(window: &mut Window, cx: &mut App, spec: ConfirmSpec) -> Task<boo
         let p = cx.palette();
         let rows = items.iter().enumerate().map(|(ix, item)| {
             div()
+                .id(("dialog-item", ix))
+                .role(Role::ListItem)
+                .aria_label(item.clone())
+                .test_support()
                 .h(px(28.))
                 .px(px(8.))
                 .flex()

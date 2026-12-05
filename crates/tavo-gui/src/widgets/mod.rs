@@ -98,7 +98,7 @@ pub use popover::Popover;
 pub use radio::Radio;
 pub use rail::{Rail, RailItem};
 pub use segmented::Segmented;
-pub use select::Select;
+pub use select::{Choice, Select};
 pub use setting_row::SettingRow;
 pub use sidebar::{NavItem, Sidebar};
 pub use slider::Slider;

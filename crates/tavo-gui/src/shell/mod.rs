@@ -20,6 +20,7 @@ use crate::model::{
 use crate::pages::buttons::ButtonsPage;
 use crate::pages::dpi::{DpiPage, OpenButtons};
 use crate::pages::lighting::LightingPage;
+use crate::pages::macros::MacrosPage;
 use crate::protocol::{DeviceSwitcher, Request};
 use crate::session::{Connection, Session};
 use crate::theme::ActivePalette as _;
@@ -79,6 +80,7 @@ pub struct Shell {
     buttons: Entity<ButtonsPage>,
     dpi: Entity<DpiPage>,
     lighting: Entity<LightingPage>,
+    macros: Entity<MacrosPage>,
     /// `None` makes the next sync set the picker again.
     shown: Option<Picker>,
     focus: FocusHandle,
@@ -101,6 +103,7 @@ impl Shell {
         let buttons = cx.new(|cx| ButtonsPage::new(session.clone(), window, cx));
         let dpi = cx.new(|cx| DpiPage::new(session.clone(), window, cx));
         let lighting = cx.new(|cx| LightingPage::new(session.clone(), window, cx));
+        let macros = cx.new(|cx| MacrosPage::new(session.clone(), window, cx));
         let subscriptions = [
             cx.subscribe(&dpi, |this, _, _: &OpenButtons, cx| {
                 this.show(View::Buttons, cx)
@@ -131,6 +134,7 @@ impl Shell {
             buttons,
             dpi,
             lighting,
+            macros,
             shown: None,
             focus,
             #[cfg(any(test, feature = "fake"))]
@@ -254,6 +258,7 @@ impl Shell {
             View::Buttons => Some(("page-Buttons", AnyView::from(self.buttons.clone()))),
             View::Dpi => Some(("page-DPI & Report rate", self.dpi.clone().into())),
             View::Lighting => Some(("page-Lighting", self.lighting.clone().into())),
+            View::Macros => Some(("page-Macros", self.macros.clone().into())),
             _ => None,
         };
         if let Some((id, page)) = built {
