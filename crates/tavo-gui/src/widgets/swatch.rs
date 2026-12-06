@@ -1,5 +1,4 @@
-//! Colour swatches. Custom: they show data colours, and the kit's `ColorPicker` is a popover the
-//! design doesn't have.
+//! Colour swatches. Custom: they show data colours. Choosing any colour is [`super::ColourPicker`].
 
 use gpui_kit::component::Selectable as _;
 use gpui_kit::prelude::FluentBuilder as _;

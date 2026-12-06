@@ -45,6 +45,7 @@ mod banner;
 mod button;
 mod card;
 mod checkbox;
+mod colour_picker;
 mod device;
 mod dialog;
 mod dimmed;
@@ -78,6 +79,7 @@ pub use banner::Banner;
 pub use button::{Button, ButtonKind};
 pub use card::Card;
 pub use checkbox::Checkbox;
+pub use colour_picker::ColourPicker;
 pub use device::{BatteryLine, DeviceBlock, DeviceDropdown, Tone};
 pub use dialog::{
     ConfirmSpec, DialogBody, DialogConfirm, DialogHandle, DialogLive, DialogNow, DialogSpec,
@@ -90,6 +92,7 @@ pub use gpui_kit::assets::IconName;
 pub use popover::popover_surface;
 // The kit state the wrappers take, so pages need nothing from `gpui_kit::component`.
 pub use gpui_kit::component::IndexPath;
+pub use gpui_kit::component::color_picker::{ColorPickerEvent, ColorPickerState};
 pub use gpui_kit::component::input::{InputEvent, InputState};
 pub use gpui_kit::component::select::{SelectEvent, SelectState};
 pub use gpui_kit::component::slider::{SliderEvent, SliderState, SliderValue};

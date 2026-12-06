@@ -10,8 +10,8 @@ use super::header::{
     save_button,
 };
 use super::lighting_vm::{
-    PRESETS, accept_period, drawn_colour, effect_label, fields_for, hex_text, parse_rgb,
-    with_effect, zone_effects, zone_title,
+    PRESETS, accept_period, drawn_colour, effect_label, fields_for, hex_text, hsla_of, parse_rgb,
+    rgb_of, with_effect, zone_effects, zone_title,
 };
 use crate::assets::MONO_FONT;
 use crate::diagram::Diagram;
@@ -23,8 +23,8 @@ use crate::protocol::{
 use crate::session::Session;
 use crate::theme::ActivePalette as _;
 use crate::widgets::{
-    Banner, Button, Card, InputEvent, InputState, NumberField, Segmented, Slider, SliderEvent,
-    SliderState, Swatch, Tag, TagKind,
+    Banner, Button, Card, ColorPickerEvent, ColorPickerState, ColourPicker, InputEvent, InputState,
+    NumberField, Segmented, Slider, SliderEvent, SliderState, Swatch, Tag, TagKind,
 };
 
 /// Where an edit goes.
@@ -50,13 +50,16 @@ struct Zone {
     hex: Entity<InputState>,
     period: Entity<InputState>,
     brightness: Entity<SliderState>,
+    colour: Entity<ColorPickerState>,
     /// The brightness thumb is held down.
     dragging: bool,
+    /// A thumb in the colour picker is held down.
+    picking: bool,
     shown: Option<Shown>,
     /// What the daemon last said of it. The card runs ahead of that after an edit, and only news
     /// from the daemon takes it back: not any notice in between.
     seen: Option<Shown>,
-    _events: [Subscription; 3],
+    _events: Vec<Subscription>,
 }
 
 impl Zone {
@@ -64,6 +67,7 @@ impl Zone {
         let hex = cx.new(|cx| InputState::new(window, cx));
         let period = cx.new(|cx| InputState::new(window, cx));
         let brightness = cx.new(|_| SliderState::new().min(0.).max(100.).step(1.));
+        let colour = cx.new(|cx| ColorPickerState::new(window, cx));
         // Typed values go out on Enter or blur, never per keystroke.
         let typed = |input: &Entity<InputState>, window: &mut Window, cx: &mut Context<_>| {
             let key = key.to_owned();
@@ -83,13 +87,42 @@ impl Zone {
                 this.slide(&key, event, window, cx);
             })
         };
-        let events = [typed(&hex, window, cx), typed(&period, window, cx), slid];
+        let picked = {
+            let key = key.to_owned();
+            cx.subscribe_in(&colour, window, move |this, _, event, window, cx| {
+                this.pick(&key, event, window, cx);
+            })
+        };
+        let mut events = vec![
+            typed(&hex, window, cx),
+            typed(&period, window, cx),
+            slid,
+            picked,
+        ];
+        // The picker reports every step of a drag of its sliders; its colour goes out on release.
+        // It subscribed to them first, so a step's change reaches `pick` after `hold` saw it.
+        let sliders = colour.read(cx).sliders().clone();
+        for slider in [
+            sliders.hue(),
+            sliders.saturation(),
+            sliders.lightness(),
+            sliders.alpha(),
+        ] {
+            let key = key.to_owned();
+            events.push(
+                cx.subscribe_in(slider, window, move |this, _, event, window, cx| {
+                    this.hold(&key, event, window, cx);
+                }),
+            );
+        }
         Zone {
             effects: Vec::new(),
             hex,
             period,
             brightness,
+            colour,
             dragging: false,
+            picking: false,
             shown: None,
             seen: None,
             _events: events,
@@ -117,6 +150,11 @@ impl Zone {
             .update(cx, |input, cx| input.set_value(hex, window, cx));
         self.period
             .update(cx, |input, cx| input.set_value(period, window, cx));
+        if let (Some(l), false) = (lighting, self.picking) {
+            self.colour.update(cx, |picker, cx| {
+                picker.set_value(hsla_of(l.rgb), window, cx)
+            });
+        }
         // Never from under the pointer.
         if !self.dragging {
             let brightness = f32::from(lighting.map_or(0, |l| l.brightness));
@@ -199,7 +237,7 @@ impl LightingPage {
             if ahead || zone.seen.as_ref() == Some(&shown) {
                 continue;
             }
-            if zone.dragging || zone.typing(window, cx) {
+            if zone.dragging || zone.picking || zone.typing(window, cx) {
                 // News it passes by: the next sync takes whatever holds then.
                 zone.seen = None;
                 continue;
@@ -301,6 +339,42 @@ impl LightingPage {
         self.commit_all(window, cx);
         if let Some(current) = self.lighting(key).filter(|l| l.rgb != rgb) {
             self.apply(key, ZoneLighting { rgb, ..current }, window, cx);
+        }
+    }
+
+    /// A colour from the picker: a click in its palette or Enter in its hex field goes out now, a
+    /// slider's on release (`hold`).
+    fn pick(
+        &mut self,
+        key: &str,
+        event: &ColorPickerEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let ColorPickerEvent::Change(Some(colour)) = event else {
+            return;
+        };
+        if self.zones.get(key).is_some_and(|zone| !zone.picking) {
+            self.pick_colour(key, rgb_of(*colour), window, cx);
+        }
+    }
+
+    fn hold(
+        &mut self,
+        key: &str,
+        event: &SliderEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(zone) = self.zones.get_mut(key) else {
+            return;
+        };
+        zone.picking = matches!(event, SliderEvent::Change(_));
+        if zone.picking {
+            return;
+        }
+        if let Some(colour) = zone.colour.read(cx).value() {
+            self.pick_colour(key, rgb_of(colour), window, cx);
         }
     }
 
@@ -599,11 +673,24 @@ impl LightingPage {
                                 }))
                             })
                         });
+                        // The kit's picker has no disabled state.
+                        let swatch = match read_only {
+                            true => preview().into_any_element(),
+                            false => div()
+                                .id(SharedString::from(format!("picker-{key}")))
+                                .test_support()
+                                .flex_none()
+                                .child(ColourPicker::new(
+                                    &zone.colour,
+                                    PRESETS.map(hsla_of).to_vec(),
+                                ))
+                                .into_any_element(),
+                        };
                         div()
                             .flex()
                             .items_center()
                             .gap(px(8.))
-                            .child(preview())
+                            .child(swatch)
                             .child(
                                 boxed("hex", 82.)
                                     .child(NumberField::new(&zone.hex).disabled(read_only)),
@@ -970,6 +1057,60 @@ mod tests {
         cx.run_until_parked();
         let both = zone("logo", Effect::Breathing, [0xFF, 0x6B, 0x6B], 900, 50);
         assert_eq!(sent(&mut requests), [both]);
+    }
+
+    /// Opens the logo's colour picker, on its sliders if `sliders`.
+    fn open_picker(window: AnyWindowHandle, sliders: bool, cx: &mut TestAppContext) {
+        click(window, "picker-logo", cx);
+        if sliders {
+            cx.update_window(window, |_, window, cx| {
+                window.render_frame(cx);
+                window.within("mode").click(1usize, cx);
+            })
+            .unwrap();
+            cx.run_until_parked();
+        }
+    }
+
+    /// The kit's palette swatches have no test ids; its hex field takes the same path.
+    #[gpui_kit::test]
+    fn a_picked_colour_goes_out(cx: &mut TestAppContext) {
+        let (window, mut requests, _daemon) = open(cx);
+        open_picker(window, false, cx);
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            window.within("popover").click("input-state", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        type_over(window, "#7AA2F7", cx);
+        assert_eq!(sent(&mut requests), [], "never per keystroke");
+        press(window, "enter", cx);
+        let blue = zone("logo", Effect::Breathing, [0x7A, 0xA2, 0xF7], 4000, 80);
+        assert_eq!(sent(&mut requests), [blue]);
+    }
+
+    #[gpui_kit::test]
+    fn picker_sliders_send_on_release_only(cx: &mut TestAppContext) {
+        let (window, mut requests, _daemon) = open(cx);
+        open_picker(window, true, cx);
+        let hue = cx
+            .update_window(window, |_, window, cx| {
+                window.render_frame(cx);
+                window.within("popover").find_all("slider-bar-container")[0].bounds()
+            })
+            .unwrap();
+        let at = |f: f32| point(hue.left() + hue.size.width * f, hue.center().y);
+        let mut visual = VisualTestContext::from_window(window, cx);
+        visual.simulate_mouse_down(at(0.3), MouseButton::Left, Modifiers::default());
+        visual.simulate_mouse_move(at(0.6), MouseButton::Left, Modifiers::default());
+        cx.run_until_parked();
+        assert_eq!(sent(&mut requests), [], "not while dragging");
+        let mut visual = VisualTestContext::from_window(window, cx);
+        visual.simulate_mouse_up(at(0.6), MouseButton::Left, Modifiers::default());
+        cx.run_until_parked();
+        let sent = sent(&mut requests);
+        assert_eq!(sent.len(), 1, "{sent:?}");
     }
 
     #[gpui_kit::test]
