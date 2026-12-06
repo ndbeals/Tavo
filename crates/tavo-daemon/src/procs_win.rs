@@ -39,6 +39,14 @@ pub fn names() -> Vec<String> {
     entries().into_iter().map(|(_, name)| name).collect()
 }
 
+/// The file name of process `pid`, from the snapshot, which needs no access to the process.
+pub fn name_of(pid: u32) -> Option<String> {
+    entries()
+        .into_iter()
+        .find(|(id, _)| *id == pid)
+        .map(|(_, name)| name)
+}
+
 /// Each running process's id and file name.
 fn entries() -> Vec<(u32, String)> {
     // SAFETY: plain call; the handle it returns is owned by `Snapshot`, which closes it.

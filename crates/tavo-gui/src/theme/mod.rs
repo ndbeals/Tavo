@@ -12,7 +12,7 @@ mod resolve;
 pub use controller::add_for_test;
 #[cfg(test)]
 use controller::builtin;
-pub use controller::{init, select, themes, watch};
+pub use controller::{init, problems, select, themes, watch};
 pub use files::{FileError, FileTheme, scan};
 pub use palette::{ActivePalette, Palette};
 pub use resolve::{KeyProblem, resolve};

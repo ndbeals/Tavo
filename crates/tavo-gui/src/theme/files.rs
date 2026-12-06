@@ -21,7 +21,6 @@ pub struct FileTheme {
 
 /// A file (or a theme in it) that could not be used.
 #[derive(Clone, Debug)]
-#[allow(dead_code)] // nothing shows these yet; see the shortcut in controller.rs
 pub struct FileError {
     pub path: PathBuf,
     pub line: Option<usize>,

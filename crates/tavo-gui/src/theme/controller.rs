@@ -9,7 +9,7 @@ use gpui_kit::{Anchor, App, Global, px};
 
 use super::files::{self, BUILTIN, FileError, FileTheme};
 use super::palette::Palette;
-use super::resolve::resolve;
+use super::resolve::{KeyProblem, resolve};
 use crate::assets::{MONO_FONT, UI_FONT};
 
 const BUILTIN_JSON: &str = include_str!("../../assets/themes/tokyo-night.json");
@@ -28,6 +28,8 @@ struct Controller {
     dir: Option<PathBuf>,
     files: Vec<FileTheme>,
     errors: Vec<FileError>,
+    /// The selected theme's keys that were skipped.
+    skipped: Vec<KeyProblem>,
     /// Our own copy: a registry reload drops everything it didn't read from the folder.
     builtin: Rc<ThemeConfig>,
 }
@@ -42,6 +44,7 @@ pub fn init(cx: &mut App) {
         dir: None,
         files: Vec::new(),
         errors: Vec::new(),
+        skipped: Vec::new(),
         builtin: Rc::new(set.themes[0].clone()),
     });
     // Registered after the kit's own observer, which loads the theme config over our colours.
@@ -64,6 +67,36 @@ pub fn themes(cx: &App) -> Vec<String> {
     names.sort();
     names.insert(0, BUILTIN.into());
     names
+}
+
+/// What's wrong in the themes folder, in plain words: files that couldn't be used, then the selected
+/// theme's skipped keys.
+pub fn problems(cx: &App) -> Vec<String> {
+    let controller = cx.global::<Controller>();
+    problem_lines(
+        &controller.errors,
+        &controller.selected,
+        &controller.skipped,
+    )
+}
+
+fn problem_lines(errors: &[FileError], theme: &str, skipped: &[KeyProblem]) -> Vec<String> {
+    let files = errors.iter().map(|e| {
+        let name = e
+            .path
+            .file_name()
+            .unwrap_or(e.path.as_os_str())
+            .to_string_lossy();
+        match e.line {
+            Some(line) => format!("{name}, line {line}: {}", e.message),
+            None => format!("{name}: {}", e.message),
+        }
+    });
+    let keys = skipped.iter().map(|problem| match problem {
+        KeyProblem::Unknown(key) => format!("{theme}: no colour is called {key}"),
+        KeyProblem::BadColor { key, value } => format!("{theme}: {key} = {value} isn't a colour"),
+    });
+    files.chain(keys).collect()
 }
 
 /// Makes `name` the theme; a name that isn't there shows the built-in until it is.
@@ -119,11 +152,9 @@ fn rescan(cx: &mut App) {
 fn apply(cx: &mut App) {
     let controller = cx.global::<Controller>();
     let name = controller.selected.as_str();
-    let (palette, config) = match controller.files.iter().find(|t| t.name == name) {
+    let (palette, config, skipped) = match controller.files.iter().find(|t| t.name == name) {
         Some(theme) => {
-            // shortcut: skipped keys and theme files that fail aren't shown anywhere (the
-            // problems popover lists the daemon's config only); show them once the spec says where.
-            let (mut palette, _problems) = resolve(&builtin(), &theme.colors);
+            let (mut palette, skipped) = resolve(&builtin(), &theme.colors);
             palette.mode = theme.mode;
             // The kit's config fills the slots the palette doesn't have. A file that is broken
             // right now isn't in the registry, so the config in use is kept. The kit can also
@@ -144,10 +175,11 @@ fn apply(cx: &mut App) {
                     false => registry.default_light_theme(),
                 })
                 .clone();
-            (palette, config)
+            (palette, config, skipped)
         }
-        None => (builtin(), controller.builtin.clone()),
+        None => (builtin(), controller.builtin.clone(), Vec::new()),
     };
+    cx.global_mut::<Controller>().skipped = skipped;
     Theme::update(cx, |theme| theme.apply_config(&config));
     // A second update: switching mode can make the first one load the config again at its end.
     Theme::update(cx, |theme| {
@@ -167,6 +199,30 @@ fn apply(cx: &mut App) {
 #[cfg(test)]
 mod tests {
     use std::path::Path;
+
+    #[test]
+    fn problems_name_the_file_or_the_theme() {
+        let errors = [FileError {
+            path: PathBuf::from(r"C:\themes\broken.json"),
+            line: Some(3),
+            message: "expected a comma".into(),
+        }];
+        let skipped = [
+            KeyProblem::Unknown("tavo.acent".into()),
+            KeyProblem::BadColor {
+                key: "tavo.accent".into(),
+                value: "blue-ish".into(),
+            },
+        ];
+        assert_eq!(
+            problem_lines(&errors, "Mine", &skipped),
+            [
+                "broken.json, line 3: expected a comma",
+                "Mine: no colour is called tavo.acent",
+                "Mine: tavo.accent = blue-ish isn't a colour",
+            ]
+        );
+    }
 
     use gpui_kit::TestAppContext;
     use gpui_kit::component::{Theme, ThemeRegistry};

@@ -35,12 +35,13 @@ pub(crate) fn window_pid(window: HWND) -> Option<u32> {
     (pid != 0).then_some(pid)
 }
 
-/// The full path of the window's process, e.g. `"C:\\Games\\cs2.exe"`; `None` for a null window
-/// or one whose process can't be looked at.
-/// shortcut: a process whose path can't be read (protected anti-cheat processes) matches nothing
-/// and falls to default; add a fallback if a real game hits it.
+/// The full path of the window's process, e.g. `"C:\\Games\\cs2.exe"`; `None` for a null window.
+/// A process whose path can't be read (protected anti-cheat processes) gives its file name alone,
+/// e.g. `"cs2.exe"`, which name links still match.
 pub fn window_app(window: HWND) -> Option<String> {
-    image_path(window_pid(window)?).filter(|path| !path.is_empty())
+    let pid = window_pid(window)?;
+    let path = image_path(pid).filter(|path| !path.is_empty());
+    path.or_else(|| crate::procs_win::name_of(pid))
 }
 
 /// A process handle, closed on drop.

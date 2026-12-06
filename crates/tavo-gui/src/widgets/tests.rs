@@ -847,6 +847,24 @@ fn open_live(
     (handle, answers)
 }
 
+/// Closing a dialog with another opened on top of it closes both, the top one answering `false`,
+/// and leaves no dialog up.
+#[gpui_kit::test]
+fn closing_a_dialog_closes_the_ones_opened_on_it(cx: &mut TestAppContext) {
+    let (window, _) = open_page(cx);
+    let ready = Rc::new(Cell::new(true));
+    let (under, under_answers) = open_live(window, ready.clone(), None, cx);
+    let (over, over_answers) = open_live(window, ready, None, cx);
+    cx.update_window(window, |_, window, cx| under.close(window, cx))
+        .unwrap();
+    settle(cx);
+    assert!(!under.is_open() && !over.is_open());
+    assert_eq!(*under_answers.borrow(), ["false"]);
+    assert_eq!(*over_answers.borrow(), ["false"]);
+    let up = cx.update_window(window, |_, window, cx| dialog_is_open(window, cx));
+    assert!(!up.unwrap());
+}
+
 /// What shows follows `live`, and a disabled confirm takes neither Enter nor a click.
 #[gpui_kit::test]
 fn a_live_dialog_waits_until_it_is_enabled(cx: &mut TestAppContext) {

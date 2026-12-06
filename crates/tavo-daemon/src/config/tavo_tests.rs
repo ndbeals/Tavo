@@ -67,6 +67,20 @@ async fn first_start_creates_default() {
 }
 
 #[tokio::test]
+async fn located_gives_the_text_in_use() {
+    let (_tmp, paths) = folder();
+    let file = profile_path(&paths, "cs2");
+    write(&file, CS2);
+    let store = ConfigStore::start(paths).await;
+    let (status, config, texts) = store.located().await.unwrap();
+    let path = file.display().to_string();
+    assert!(status.files.iter().any(|f| f.path == path));
+    assert_eq!(config.profiles[&id("cs2")].name, "CS2");
+    assert_eq!(texts[&path], CS2);
+    store.shutdown().await;
+}
+
+#[tokio::test]
 async fn hand_edit_reloads() {
     let (_tmp, paths) = folder();
     let file = profile_path(&paths, "cs2");

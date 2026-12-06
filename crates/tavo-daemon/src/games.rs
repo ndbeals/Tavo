@@ -199,9 +199,9 @@ impl Places {
                 }
             }
         }
-        // shortcut: every drive letter is looked at, so a dead network drive delays the scan;
-        // skip all but fixed drives if that shows.
+        // Only local disks: a dead network drive would hold up the scan.
         let xbox = ('C'..='Z')
+            .filter(|&letter| drive::is_local_disk(letter))
             .flat_map(|letter| {
                 let drive = PathBuf::from(format!(r"{letter}:\"));
                 let named = fs::read(drive.join(".GamingRoot")).map(|b| gaming_root(&b));
@@ -223,6 +223,31 @@ impl Places {
     #[cfg(not(windows))]
     pub fn of_this_pc() -> Places {
         Places::default()
+    }
+}
+
+/// What kind of drive a letter is.
+#[cfg(windows)]
+mod drive {
+    #![allow(unsafe_code)]
+
+    #[test]
+    fn the_system_drive_is_local() {
+        let system = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
+        assert!(is_local_disk(system.chars().next().unwrap()));
+    }
+
+    use windows::Win32::Storage::FileSystem::GetDriveTypeW;
+    use windows::core::HSTRING;
+
+    /// `DRIVE_REMOVABLE` and `DRIVE_FIXED`: an Xbox library can be on a USB disk.
+    const LOCAL: [u32; 2] = [2, 3];
+
+    /// A fixed or removable disk; not a network share, a CD, or a letter with nothing on it.
+    pub fn is_local_disk(letter: char) -> bool {
+        let root = HSTRING::from(format!(r"{letter}:\"));
+        // SAFETY: `root` is a live, NUL-terminated wide string for the length of the call.
+        LOCAL.contains(&unsafe { GetDriveTypeW(&root) })
     }
 }
 

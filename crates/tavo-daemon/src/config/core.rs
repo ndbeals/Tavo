@@ -534,6 +534,20 @@ impl<F: Fs> Core<F> {
         Arc::clone(&self.current)
     }
 
+    /// The text each file's values in use were read from, by the path [`Core::status`] gives it.
+    pub fn applied_texts(&self) -> BTreeMap<String, String> {
+        let settings = (self.settings.good.as_ref()).map(|good| (FileKey::Settings, &good.text));
+        let profiles = (self.profiles.iter()).filter_map(|(id, entry)| {
+            Some((
+                FileKey::Profile(id.clone()),
+                &entry.file.good.as_ref()?.text,
+            ))
+        });
+        (settings.into_iter().chain(profiles))
+            .map(|(key, text)| (self.path_of(&key).display().to_string(), text.clone()))
+            .collect()
+    }
+
     /// What's wrong with the config files, for `config.status`.
     pub fn status(&self) -> ConfigStatus {
         let files = self

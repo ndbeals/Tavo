@@ -41,22 +41,39 @@ impl Tone {
     }
 }
 
-/// A battery reading: a 15 icon and the percentage in 12 mono, in the tone's colour. `dim` (the
+/// A battery reading: a 15 icon and the percentage (or, with no curve to give one, the voltage) in
+/// 12 mono, in the tone's colour. `dim` (the
 /// block's whole battery row at 50%) is the last value of a sleeping mouse. The `tooltip` is the block's ("4.02 V · read 3 min ago ·
 /// not charging").
 #[derive(Clone)]
 pub struct BatteryLine {
-    percent: u8,
+    level: Level,
     tone: Tone,
     dim: bool,
     tooltip: Option<SharedString>,
     tooltip_open: bool,
 }
 
+/// What a battery line shows.
+#[derive(Clone, Copy)]
+enum Level {
+    Percent(u8),
+    Millivolts(u16),
+}
+
 impl BatteryLine {
     pub fn new(percent: u8, tone: Tone) -> Self {
+        Self::with(Level::Percent(percent), tone)
+    }
+
+    /// A reading with no percentage: the voltage stands in.
+    pub fn volts(millivolts: u16, tone: Tone) -> Self {
+        Self::with(Level::Millivolts(millivolts), tone)
+    }
+
+    fn with(level: Level, tone: Tone) -> Self {
         Self {
-            percent,
+            level,
             tone,
             dim: false,
             tooltip: None,
@@ -74,6 +91,14 @@ impl BatteryLine {
         self.dim
     }
 
+    /// "80%", or "3.92 V" with no percentage.
+    pub(crate) fn label(&self) -> String {
+        match self.level {
+            Level::Percent(percent) => format!("{percent}%"),
+            Level::Millivolts(mv) => format!("{:.2} V", f32::from(mv) / 1000.),
+        }
+    }
+
     pub fn tooltip(mut self, tooltip: impl Into<SharedString>) -> Self {
         self.tooltip = Some(tooltip.into());
         self
@@ -86,10 +111,12 @@ impl BatteryLine {
     }
 
     fn icon(&self) -> IconName {
-        match (self.tone, self.percent) {
+        match (self.tone, self.level) {
             (Tone::Bad, _) => IconName::BatteryWarning,
-            (_, 60..) => IconName::BatteryFull,
-            (_, 30..) => IconName::BatteryMedium,
+            // the level isn't known
+            (_, Level::Millivolts(_)) => IconName::BatteryMedium,
+            (_, Level::Percent(60..)) => IconName::BatteryFull,
+            (_, Level::Percent(30..)) => IconName::BatteryMedium,
             _ => IconName::BatteryLow,
         }
     }
@@ -99,7 +126,7 @@ impl BatteryLine {
             .font_family(MONO_FONT)
             .text_size(px(12.))
             .text_color(self.tone.color(p))
-            .child(format!("{}%", self.percent))
+            .child(self.label())
     }
 }
 

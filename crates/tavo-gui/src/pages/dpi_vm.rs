@@ -86,7 +86,8 @@ pub fn shift_line(m: Option<&ResolvedMouse>) -> String {
 /// What deleting a stage the profile sets does. Where the profile sets every later stage too,
 /// those move down a number, the last one goes and the default follows its stage. Where one comes
 /// from a parent, only this profile's value goes, so nothing inherited is copied into it.
-// shortcut: stages merge by number, so a parent's stage with the dropped number shows through.
+// shortcut: stages merge by number, so a parent's stage with the dropped number shows through; add
+// a "removed" stage value to the profile file if someone needs to drop an inherited stage.
 pub fn delete_settings(rows: &[StageRow], stage: u8) -> Vec<MouseSetting> {
     let gone = |stage| MouseSetting::DpiStage { stage, dpi: None };
     let Some(at) = rows.iter().position(|r| r.stage == stage) else {
