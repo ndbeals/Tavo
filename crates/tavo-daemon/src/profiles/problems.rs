@@ -1,6 +1,7 @@
 //! What `config.problems` returns: the store's problems, and the profiles' (broken references,
 //! duplicate links, settings a connected mouse can't do), each at its place in its file.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -15,15 +16,20 @@ use super::ProfileEngine;
 use crate::config::{Config, ConfigStore, FileKey};
 use crate::devices::DeviceManager;
 
-/// The store's status, with the engine's problems added to the files they're about. Reads those
-/// files on the blocking pool to find the lines.
+/// The store's status, with the engine's problems added to the files they're about, at their lines
+/// in the text the store holds (on the blocking pool). A stopped store has no text: they go to line 1.
 pub async fn config_problems(store: &ConfigStore, engine: &ProfileEngine) -> ConfigStatus {
-    let status = store.status().borrow().clone();
-    let config = store.config().borrow().clone();
+    let (status, config, texts) = match store.located().await {
+        Ok(found) => found,
+        Err(_) => {
+            let status = store.status().borrow().clone();
+            (status, store.config().borrow().clone(), BTreeMap::new())
+        }
+    };
     let problems = engine.problems();
     let fallback = status.clone();
     let located =
-        tokio::task::spawn_blocking(move || add_problems(status, &config, problems)).await;
+        tokio::task::spawn_blocking(move || add_problems(status, &config, problems, &texts)).await;
     located.unwrap_or_else(|e| {
         // No payload: it could hold the contents of a file.
         warn!(
@@ -71,16 +77,14 @@ pub async fn announce(
     }
 }
 
-/// Adds each problem to its file's diagnostics, at the place `locate` finds in the file's text
-/// now. One that's about no file goes to `problems`.
+/// Adds each problem to its file's diagnostics, at the place `locate` finds in `texts`, each file's
+/// text by its path. One that's about no file goes to `problems`.
 fn add_problems(
     mut status: ConfigStatus,
     config: &Config,
     problems: Vec<ProfileProblem>,
+    texts: &BTreeMap<String, String>,
 ) -> ConfigStatus {
-    // shortcut: reads each file from disk, so just after a hand edit it can locate against newer
-    // text than the core holds (the next status change fixes it); ask the core for its text if
-    // that shows.
     let dir = Path::new(&status.config_dir).to_path_buf();
     for problem in problems {
         let (file, path, message) = describe(&problem, config);
@@ -90,8 +94,8 @@ fn add_problems(
             status.problems.push(message);
             continue;
         };
-        let text = std::fs::read_to_string(&entry.path).unwrap_or_default();
-        let (line, column) = locate(&text, &path);
+        let text = texts.get(&entry.path).map_or("", String::as_str);
+        let (line, column) = locate(text, &path);
         entry.diagnostics.push(ConfigDiagnostic {
             severity: if problem.is_warning() {
                 ConfigSeverity::Warning
@@ -347,13 +351,11 @@ mod tests {
     /// default, which has no file, is a problem of its own.
     #[test]
     fn problems_are_located_in_their_file() {
-        let tmp = tempfile::tempdir().unwrap();
-        let dir = tmp.path();
+        let dir = Path::new("config");
         let cs2 = FileKey::Profile(id("cs2")).path_in(dir);
-        std::fs::create_dir_all(cs2.parent().unwrap()).unwrap();
         let text =
             "version = 1\nname = \"CS2\"\nparent = \"gone\"\napps = [\"a.exe\", \"cs2.exe\"]\n";
-        std::fs::write(&cs2, text).unwrap();
+        let texts = BTreeMap::from([(cs2.display().to_string(), text.to_owned())]);
         let file = |path: &Path| ConfigFileStatus {
             path: path.display().to_string(),
             diagnostics: Vec::new(),
@@ -386,7 +388,7 @@ mod tests {
             ProfileProblem::MissingDefault,
         ];
 
-        let status = add_problems(status, &config, problems);
+        let status = add_problems(status, &config, problems, &texts);
         let found: Vec<_> = (status.files[1].diagnostics.iter())
             .map(|d| (d.line, d.column, d.path.as_str(), d.severity))
             .collect();

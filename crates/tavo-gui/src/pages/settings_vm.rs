@@ -51,6 +51,17 @@ pub fn sections() -> [Section; 5] {
     ]
 }
 
+/// The section the list marks: the one clicked last, or once the form has been scrolled by hand,
+/// the one at its top (`top`, by index), or the last at its end, which can't reach the top.
+pub fn marked_section(clicked: Section, scrolled: bool, top: usize, at_end: bool) -> Section {
+    let all = sections();
+    match (scrolled, at_end) {
+        (false, _) => clicked,
+        (true, true) => all[all.len() - 1],
+        (true, false) => all[top.min(all.len() - 1)],
+    }
+}
+
 /// A whole number from `min` to `max`; `None` for anything else, which keeps the old value.
 pub fn parse_bounded(text: &str, min: u32, max: u32) -> Option<u32> {
     let value = text.trim().parse().ok();
@@ -147,6 +158,19 @@ mod tests {
                 assert_eq!(number.get(&settings), value, "{number:?}");
             }
         }
+    }
+
+    #[test]
+    fn a_hand_scroll_marks_the_section_at_the_top() {
+        use Section::*;
+        assert_eq!(
+            marked_section(Files, false, 1, false),
+            Files,
+            "the click stands"
+        );
+        assert_eq!(marked_section(Files, true, 1, false), Profiles);
+        assert_eq!(marked_section(General, true, 3, true), Advanced, "the end");
+        assert_eq!(marked_section(General, true, 9, false), Advanced);
     }
 
     #[test]

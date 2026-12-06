@@ -261,7 +261,8 @@ fn decode_profile(s: &[u8]) -> String {
 }
 
 /// G HUB's discharge curve for this mouse: (volts, mWh used so far) rows from its battery.xml.
-/// shortcut: reads G HUB's installed copy, so percent is only shown when G HUB is installed; embed a curve if that matters.
+/// Reads G HUB's installed copy, so the probe shows a percentage only when G HUB is installed; no
+/// Logitech curve is shipped (decided 2026-12-06).
 fn ghub_discharge_curve() -> Option<Vec<(f32, f32)>> {
     let xml = std::fs::read_dir(r"C:\ProgramData\LGHUB\depots")
         .ok()?

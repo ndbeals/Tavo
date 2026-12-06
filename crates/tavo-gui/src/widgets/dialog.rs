@@ -79,9 +79,18 @@ impl DialogHandle {
     }
 
     /// Closes the dialog; nothing once it has closed, so a late call never closes another one.
-    // shortcut: the kit closes the newest dialog, so this assumes dialogs aren't stacked.
+    /// The kit can only close the newest dialog, so any opened on top of this one close first,
+    /// each answering `false`: they were opened from it.
     pub fn close(&self, window: &mut Window, cx: &mut App) {
-        self.answer_and_close(false, window, cx);
+        let open = &mut cx.default_global::<Opened>().0;
+        open.retain(DialogHandle::is_open);
+        let Some(at) = open.iter().position(|h| Rc::ptr_eq(&h.0, &self.0)) else {
+            return;
+        };
+        let closing = open.split_off(at);
+        for dialog in closing.iter().rev() {
+            dialog.answer_and_close(false, window, cx);
+        }
     }
 
     fn send(&self, confirmed: bool) -> bool {

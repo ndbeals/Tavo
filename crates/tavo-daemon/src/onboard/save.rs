@@ -10,7 +10,7 @@ use tavo_core::config::{
 use tavo_hidpp::HidppError;
 use tavo_ipc::{ErrorCode, SaveReply};
 
-use super::{Compiled, compile, macro_sectors};
+use super::{Compiled, compile, macro_sectors, record_save};
 use crate::config::Config;
 use crate::devices::DeviceManager;
 use crate::profiles::{ProfileEngine, problem_message};
@@ -139,6 +139,7 @@ pub async fn save(
         engine.saved(&mouse.id);
     }
     let reply = saved?.map_err(refused)?;
+    record_save(devices.backup_dir(), &reply.sectors);
     engine.saved(&mouse.id);
     Ok(reply)
 }

@@ -251,6 +251,14 @@ impl ConfigStore {
         self.call(|core, _| core.skip()).await
     }
 
+    /// The status, the config in use and [`Core::applied_texts`], all from the same moment.
+    pub async fn located(
+        &self,
+    ) -> Result<(ConfigStatus, Arc<Config>, BTreeMap<String, String>), StoreError> {
+        self.call(|core, _| (core.status(), core.snapshot(), core.applied_texts()))
+            .await
+    }
+
     /// See [`Core::list_backups`].
     pub async fn backups(&self) -> Result<Vec<BackupInfo>, StoreError> {
         self.call(|core, _| core.list_backups()).await

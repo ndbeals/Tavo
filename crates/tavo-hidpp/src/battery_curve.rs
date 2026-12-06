@@ -36,7 +36,9 @@ impl Curve {
 }
 
 /// `C:\ProgramData\LGHUB\depots\*\{model_dir}\battery.xml`.
-/// shortcut: reads G HUB's installed copy, so percent exists only when G HUB is installed; embed a curve if that matters.
+/// G HUB's installed copy, if G HUB is installed. Without it the daemon uses the curve it learns
+/// from its own battery log, and until then the window shows the voltage: no Logitech curve is
+/// shipped (decided 2026-12-06).
 pub fn find_ghub_curve(model_dir: &str) -> Option<Curve> {
     std::fs::read_dir(r"C:\ProgramData\LGHUB\depots")
         .ok()?

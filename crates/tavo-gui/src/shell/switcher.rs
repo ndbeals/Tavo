@@ -51,17 +51,27 @@ pub(super) fn battery_words(reading: &BatteryReading, now: SystemTime) -> String
     )
 }
 
-/// The battery as last read; an offline device shows none. Dim while it sleeps.
-// shortcut: a reading without a percentage shows no battery, until a device that reports one
-// needs the voltage alone.
+/// The battery as last read; an offline device shows none. Dim while it sleeps. With no curve to
+/// give a percentage (no G HUB copy, nothing learned yet), the voltage shows instead.
 pub(crate) fn battery_line(device: &DeviceState, warn_at: u8) -> Option<BatteryLine> {
     if matches!(device.presence, Presence::Offline { .. }) {
         return None;
     }
-    let reading = device.battery.as_ref()?;
-    let percent = reading.battery.percent?;
-    let tone = battery_tone(percent, warn_at, reading.battery.critical);
-    Some(BatteryLine::new(percent, tone).dim(device.presence == Presence::Asleep))
+    let battery = &device.battery.as_ref()?.battery;
+    let line = match battery.percent {
+        Some(percent) => {
+            BatteryLine::new(percent, battery_tone(percent, warn_at, battery.critical))
+        }
+        None => {
+            let tone = if battery.critical {
+                Tone::Bad
+            } else {
+                Tone::Ok
+            };
+            BatteryLine::volts(battery.millivolts, tone)
+        }
+    };
+    Some(line.dim(device.presence == Presence::Asleep))
 }
 
 pub(super) fn state_words(presence: Presence, now: SystemTime) -> String {
@@ -90,5 +100,30 @@ pub(super) fn item(device: &DeviceState, selected: bool, warn_at: u8) -> RailIte
     match battery_line(device, warn_at) {
         Some(battery) => item.battery(battery),
         None => item,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fake::FakeDaemon;
+
+    #[test]
+    fn a_reading_without_a_percentage_shows_the_voltage() {
+        let mut device = FakeDaemon::seeded().devices.remove(0);
+        let reading = device
+            .battery
+            .as_mut()
+            .expect("the seeded mouse has a reading");
+        reading.battery.percent = None;
+        reading.battery.millivolts = 3920;
+        let line = battery_line(&device, 15).expect("a line");
+        assert_eq!(line.label(), "3.92 V");
+        reading_percent(&mut device, Some(80));
+        assert_eq!(battery_line(&device, 15).expect("a line").label(), "80%");
+    }
+
+    fn reading_percent(device: &mut DeviceState, percent: Option<u8>) {
+        device.battery.as_mut().unwrap().battery.percent = percent;
     }
 }

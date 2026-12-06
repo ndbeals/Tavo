@@ -96,8 +96,8 @@ impl Shared {
 }
 
 /// How often the processes are listed while a "while running" link could match.
-// shortcut: polled; follow process start and exit events if 2 s is too slow or the listing costs
-// too much.
+// Polled on purpose: Windows' process start events need admin (`Win32_ProcessStartTrace`, ETW), and
+// WMI's unprivileged `__InstanceCreationEvent` polls underneath, at more cost than this listing.
 const RUNNING_POLL: Duration = Duration::from_secs(2);
 
 /// Lists the processes every [`RUNNING_POLL`] while some profile has a "while running" link and
@@ -1207,6 +1207,8 @@ impl DeviceDpi {
 impl DpiSink for DeviceDpi {
     fn set_dpi(&self, id: &DeviceId, dpi: u16) {
         let mut mice = self.mice.lock().unwrap();
+        // A mouse that's gone has its sender dropped, which ends its task.
+        mice.retain(|(m, _)| m == id || self.devices.get(m).is_ok());
         if let Some((_, tx)) = mice.iter().find(|(m, _)| m == id) {
             tx.send_replace(dpi);
             return;
@@ -1214,7 +1216,6 @@ impl DpiSink for DeviceDpi {
         let (tx, mut rx) = watch::channel(dpi);
         rx.mark_changed();
         let (devices, mouse) = (self.devices.clone(), id.clone());
-        // shortcut: one task per mouse ever seen, kept for the daemon's life; fine for a few mice
         tokio::spawn(async move {
             while rx.changed().await.is_ok() {
                 let dpi = *rx.borrow_and_update();

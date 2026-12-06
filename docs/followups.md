@@ -216,7 +216,6 @@ With G HUB closed, and only with the user's OK to run the default instance:
 Design: `superpowers/specs/2026-12-04-gui-design.md`. Plan: `superpowers/plans/2026-12-04-gui-build.md`.
 
 - Macro recording is a stub: "Record" and "Delays: as recorded" are drawn disabled.
-- Theme file errors are shown nowhere: a broken file or a skipped key in `themes/*.json` only shows by its effect.
 - The tray looks for `tavo-gui.exe` once, at start: restart the daemon after first building or installing the
   window.
 - "Start with Windows" in a window on another instance still registers the default instance's task, pointing at

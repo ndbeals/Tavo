@@ -9,17 +9,32 @@ pub use save::*;
 #[cfg(test)]
 mod compile_tests;
 
-/// When sector `sector` was last saved, in unix seconds: the newest `backup-sector<N>-<unix>.hex`
-/// among `files`, which every write of the sector makes first.
-// shortcut: a save that failed after its backup counts too (the slot then reads "out of date"), as
-// does any other write of the sector (`debug.bind`); keep a record of saves if that misleads.
+/// When sector `sector` was last saved, in unix seconds: the newest `saved-sector<N>-<unix>` among
+/// `files`, which only a save that worked leaves ([`record_save`]). A sector with none, saved before
+/// those existed, falls back to its newest `backup-sector<N>-<unix>.hex`, which every write makes.
 pub fn last_written(files: &[String], sector: u16) -> Option<u64> {
-    let prefix = format!("backup-sector{sector}-");
-    let time = |file: &String| {
-        let time = file.strip_prefix(&prefix)?.strip_suffix(".hex")?;
-        time.parse::<u64>().ok()
+    let newest = |prefix: String, suffix: &str| {
+        let time = |file: &String| {
+            let time = file.strip_prefix(&prefix)?.strip_suffix(suffix)?;
+            time.parse::<u64>().ok()
+        };
+        files.iter().filter_map(time).max()
     };
-    files.iter().filter_map(time).max()
+    newest(format!("saved-sector{sector}-"), "")
+        .or_else(|| newest(format!("backup-sector{sector}-"), ".hex"))
+}
+
+/// Leaves an empty `saved-sector<N>-<unix>` in `dir` for each sector a save wrote. A failure is
+/// logged: the save itself worked.
+pub fn record_save(dir: &std::path::Path, sectors: &[u16]) {
+    let unix = (std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH))
+        .map_or(0, |d| d.as_secs());
+    for sector in sectors {
+        let path = dir.join(format!("saved-sector{sector}-{unix}"));
+        if let Err(error) = std::fs::write(&path, "") {
+            tracing::warn!(path = %path.display(), %error, "couldn't record the save");
+        }
+    }
 }
 
 #[cfg(test)]
@@ -49,6 +64,30 @@ mod tests {
             "settings-20261205-101500.toml",
         ]);
         assert_eq!(last_written(&files, 1), Some(100));
+    }
+
+    #[test]
+    fn a_recorded_save_beats_newer_backups() {
+        // the backup at 300 is a write that failed, or a `debug.bind`
+        let files = files(&[
+            "backup-sector2-100.hex",
+            "saved-sector2-100",
+            "backup-sector2-300.hex",
+            "saved-sector12-900",
+        ]);
+        assert_eq!(last_written(&files, 2), Some(100));
+    }
+
+    #[test]
+    fn record_save_leaves_what_last_written_reads() {
+        let dir = tempfile::tempdir().unwrap();
+        record_save(dir.path(), &[2, 6]);
+        let names: Vec<String> = (std::fs::read_dir(dir.path()).unwrap())
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        assert!(last_written(&names, 2).is_some_and(|t| t > 0));
+        assert!(last_written(&names, 6).is_some());
+        assert_eq!(last_written(&names, 1), None);
     }
 
     #[test]

@@ -8,14 +8,17 @@ use gpui_kit::*;
 use super::header::{page_header, refuses_edits};
 use super::profiles::section_label;
 use super::settings_vm::{
-    BATTERY_POLL_MINUTES, LOG_LEVELS, Number, Section, holds, parse_bounded, sections, stamp,
+    BATTERY_POLL_MINUTES, LOG_LEVELS, Number, Section, holds, marked_section, parse_bounded,
+    sections, stamp,
 };
+use tavo_ipc::ConfigStatus;
+
 use crate::assets::MONO_FONT;
 use crate::dialogs::add_app::{self, AddTo};
 use crate::dialogs::confirm as confirms;
 use crate::model::{ProfileId, profile_labels};
 use crate::protocol::{
-    Backup, DeviceSwitcher, DpiOnSwitch, Edit, IconStyle, Reply, Request, Settings,
+    Backup, DeviceSwitcher, DpiOnSwitch, Edit, IconStyle, Profiles, Reply, Request, Settings,
 };
 use crate::session::Session;
 use crate::theme::{ActivePalette as _, Palette};
@@ -128,8 +131,13 @@ pub struct SettingsPage {
     unanswered: usize,
     /// `None` until the list is answered.
     backups: Option<Result<Vec<Backup>, SharedString>>,
-    // shortcut: the section list marks the last one clicked, not where a manual scroll got to.
+    /// While the page is open: the profiles and file status the list was asked for with. Saving a
+    /// file makes a backup, so a change to either asks again.
+    listed_for: Option<(Option<Profiles>, Option<ConfigStatus>)>,
+    /// The section clicked last.
     section: Section,
+    /// The form was scrolled by hand since the last click.
+    scrolled: bool,
     scroll: ScrollHandle,
     _subscriptions: Vec<Subscription>,
 }
@@ -143,6 +151,7 @@ impl SettingsPage {
         let mut subscriptions = vec![
             cx.observe_in(&session, window, |this, _, window, cx| {
                 this.sync(window, cx);
+                this.relist_after_save(cx);
                 cx.notify();
             }),
             // A change to the themes folder sets the palette again.
@@ -182,7 +191,9 @@ impl SettingsPage {
             pending: None,
             unanswered: 0,
             backups: None,
+            listed_for: None,
             section: Section::General,
+            scrolled: false,
             scroll: ScrollHandle::new(),
             _subscriptions: subscriptions,
         };
@@ -190,9 +201,31 @@ impl SettingsPage {
         page
     }
 
-    /// Asks for the backups; the shell calls this each time the page is opened.
-    // shortcut: one made while the page is open shows the next time.
+    /// While the page is open, asks for the backups again if the profiles or the files' status
+    /// changed. Their first report isn't a change.
+    fn relist_after_save(&mut self, cx: &mut Context<Self>) {
+        let now = self.files_now(cx);
+        let Some(listed) = &mut self.listed_for else {
+            return;
+        };
+        let changed =
+            (listed.0.is_some() && listed.0 != now.0) || (listed.1.is_some() && listed.1 != now.1);
+        match changed {
+            true => self.opened(cx),
+            false => *listed = now,
+        }
+    }
+
+    /// What a backup follows: the profiles and the files' status.
+    fn files_now(&self, cx: &App) -> (Option<Profiles>, Option<ConfigStatus>) {
+        let state = self.session.read(cx).state();
+        (state.profiles.clone(), state.config.clone())
+    }
+
+    /// Asks for the backups; the shell calls this each time the page is opened, and the page
+    /// again while it's open whenever a file may have been saved.
     pub fn opened(&mut self, cx: &mut Context<Self>) {
+        self.listed_for = Some(self.files_now(cx));
         let reply = self.session.update(cx, |session, cx| {
             session.request_quiet(Request::Backups, cx)
         });
@@ -213,6 +246,7 @@ impl SettingsPage {
 
     /// Sends what is typed; the shell calls this as the page is left.
     pub fn leave(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.listed_for = None;
         for ix in 0..Number::ALL.len() {
             self.commit(ix, window, cx);
         }
@@ -495,14 +529,18 @@ impl SettingsPage {
 
     fn show_section(&mut self, ix: usize, cx: &mut Context<Self>) {
         self.section = sections()[ix];
+        self.scrolled = false;
         self.scroll.scroll_to_top_of_item(ix);
         cx.notify();
     }
 
     fn section_list(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let p = cx.palette().clone();
+        let max = self.scroll.max_offset().y;
+        let at_end = max > px(0.) && self.scroll.offset().y <= -max + px(1.);
+        let marked = marked_section(self.section, self.scrolled, self.scroll.top_item(), at_end);
         let rows = sections().into_iter().enumerate().map(|(ix, section)| {
-            let current = section == self.section;
+            let current = section == marked;
             ListRow::new(("section-nav", ix))
                 .selected(current)
                 .solid()
@@ -656,6 +694,14 @@ impl SettingsPage {
         let quit = Button::new("quit-daemon", "Quit daemon")
             .danger_ghost()
             .on_click(cx.listener(|this, _, window, cx| this.quit_daemon(window, cx)));
+        // What's wrong in the themes folder shows here, as nothing else reads that folder.
+        let theme_row = match crate::theme::problems(cx).as_slice() {
+            [] => SettingRow::new("Theme"),
+            [only] => SettingRow::new("Theme").hint(only.clone()),
+            [first, rest @ ..] => {
+                SettingRow::new("Theme").hint(format!("{first} (and {} more)", rest.len()))
+            }
+        };
         vec![
             SettingRow::new("Start with Windows")
                 .hint(match autostart {
@@ -669,7 +715,7 @@ impl SettingsPage {
                 .hint("Rail when there are two or more devices")
                 .control(switcher)
                 .into_any_element(),
-            SettingRow::new("Theme")
+            theme_row
                 .control(self.select("theme", THEME, 160., read_only))
                 .control(open_themes)
                 .into_any_element(),
@@ -1003,6 +1049,10 @@ impl Render for SettingsPage {
                         .flex_col()
                         .overflow_y_scroll()
                         .track_scroll(&self.scroll)
+                        .on_scroll(cx.listener(|this, _, _, cx| {
+                            this.scrolled = true;
+                            cx.notify();
+                        }))
                         .text_size(px(13.))
                         .children(form),
                 )
@@ -1295,7 +1345,7 @@ mod tests {
         let from = page.daemon.settings.clone();
         let mut wanted = from.clone();
         wanted.gui.theme = "Mine".into();
-        assert_eq!(page.answer(cx), [set(&from, &wanted)]);
+        assert_eq!(page.answer(cx), [set(&from, &wanted), Request::Backups]);
         assert_ne!(accent(cx), built_in);
 
         // Undo takes it back.
@@ -1320,7 +1370,8 @@ mod tests {
         assert_eq!(gauge(cx).as_ref(), "icons/gauge.svg");
 
         page.segment("icons", "Material", cx);
-        assert_eq!(page.answer(cx).len(), 1);
+        // the edit, then the backups again, as it saved the file
+        assert_eq!(page.answer(cx).len(), 2);
         assert_eq!(gauge(cx).as_ref(), "icons/material/speed.svg");
     }
 
@@ -1329,10 +1380,14 @@ mod tests {
         let mut page = open(cx);
         let lock = |profile| Request::Edit(Edit::SetLightingLock { profile });
         // "Off", then the profiles by id: browser first.
+        // each edit saves the file, so the backups are asked for again
         page.pick("lighting-lock", 1, cx);
-        assert_eq!(page.answer(cx), [lock(Some(id("browser")))]);
+        assert_eq!(
+            page.answer(cx),
+            [lock(Some(id("browser"))), Request::Backups]
+        );
         page.pick("lighting-lock", -1, cx);
-        assert_eq!(page.answer(cx), [lock(None)]);
+        assert_eq!(page.answer(cx), [lock(None), Request::Backups]);
     }
 
     #[gpui_kit::test]
@@ -1364,6 +1419,22 @@ mod tests {
         page.click("dialog-confirm", cx);
         let restore = Request::RestoreBackup("backup-2".into());
         assert_eq!(page.answer(cx), [restore, Request::Backups]);
+    }
+
+    /// A saved file makes a backup, so a new file status asks for the list again while the page
+    /// is open, and not once it's left.
+    #[gpui_kit::test]
+    fn a_save_while_open_lists_the_backups_again(cx: &mut TestAppContext) {
+        let mut page = open(cx);
+        let mut status = page.daemon.config.clone();
+        status.problems.push("saved".into());
+        page.report(Update::Config(status.clone()), cx);
+        assert_eq!(page.answer(cx), [Request::Backups]);
+
+        page.click("nav-Buttons", cx);
+        status.problems.push("saved again".into());
+        page.report(Update::Config(status), cx);
+        assert_eq!(page.sent(), []);
     }
 
     /// Each time the page is opened it asks for the list, and says when there's none.
