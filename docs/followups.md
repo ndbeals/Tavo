@@ -227,3 +227,20 @@ Design: `superpowers/specs/2026-12-04-gui-design.md`. Plan: `superpowers/plans/2
 - **Don't create a branch in the shared working tree while other sessions use it.** During project 5, the
   `tray` branch was checked out in the main working tree, and another session's project 4 commits landed on it. They
   reached main through the merge. Use a separate worktree for branch work.
+
+## Hardware checks left by the GUI build
+
+The plan's Task 26 (real-mouse pass) was skipped on 2026-12-05 at the user's request: nothing below has been tried.
+They need the user's OK and G HUB closed.
+
+- Cycle lighting and "disable lighting" on the mouse (cycle is tested only against `protocol.md`).
+- Breathing: find its bytes in RAM only; until then it is stored and never sent.
+- DPI lights (D10, not built): confirm `LED_CONTROL` 0x1300 fn 5 writes RAM only before any code.
+- Button tester: with only G1 left in the table, every other button is silent, wheel tilt included. A daemon crash
+  during a test leaves them dead until a power cycle.
+- "Couldn't apply" notices rely on a link-down report never seen on the G502: switch profiles while it sleeps.
+  Check that it shows as "Asleep" too.
+- The daemon receives Windows lock and suspend messages (lights off), and lists real processes ("while running").
+- "Quit G HUB" has never ended a real process; a non-elevated daemon may be refused.
+- Game scan has never read real stores.
+- Save an empty repeating macro on-board; check "saved ago" after a real save.

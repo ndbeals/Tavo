@@ -20,14 +20,14 @@ compared against the design by Claude only; the user has not seen them.
 | `19-tester` | 19-button-tester | G4 and G6 held | 17 | [ ] checked by Claude, review waived |
 | `sidebar-pinned` | no PNG (R8): approved from the capture | profile pinned | 6 | [x] |
 | `widgets` | no PNG: every widget, compared with DESIGN.md | every wrapper in each state | 8 | [x] |
-| `elevated` | no PNG (R9) | run as administrator | 7, 18 | [ ] |
-| `connecting`, `stopped`, `incompatible` | no PNG (R9) | | 18 | [ ] |
-| `20-ghub` | 20-ghub-running | | 18 | [ ] |
+| `elevated` | no PNG (R9) | run as administrator | 7, 18 | [ ] checked by Claude, review waived |
+| `connecting`, `stopped`, `incompatible` | no PNG (R9) | | 18 | [ ] checked by Claude, review waived |
+| `20-ghub` | 20-ghub-running | | 18 | [ ] checked by Claude, review waived |
 | `21-problems` | 21-problems | popover open | 19 | [ ] checked by Claude, review waived |
 | `22-scan` | 22-scan-games | five games | 21 | [ ] checked by Claude, review waived |
 | `23a-dropdown`, `23c-tooltip`, `23d-problems-tag` | 23-sidebar-states | one device with two more in the list | 6 | [ ] 23a and 23c approved 2026-12-04; 23d checked by Claude, review waived |
 | `23b-asleep` | 23-sidebar-states | | 19 | [ ] checked by Claude, review waived |
-| `24-daemon`, `24-nodevice`, `24-nopages`, `24-quitfail`, `24-restarted` | 24-empty-states | | 18 | [ ] |
+| `24-daemon`, `24-nodevice`, `24-nopages`, `24-quitfail`, `24-restarted` | 24-empty-states | | 18 | [ ] checked by Claude, review waived |
 | `25a-outofdate`, `25b-notonmouse` | 25-profiles-states | | 15 | [x] |
 | `25c-readonly` | 25-profiles-states | | 19 | [ ] checked by Claude, review waived |
 | `25d-notice` | 25-profiles-states | | 22 | [ ] checked by Claude, review waived |
