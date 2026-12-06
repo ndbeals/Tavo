@@ -70,3 +70,6 @@ row). Capture again with the pointer elsewhere; the script never moves it.
 - A14 The page header is 55 high on every page; 13, 14, 15 and 16 draw it taller (approved 2026-12-05).
 - A15 Lighting's effect control is 28 high (14 draws 32) and the slider thumb is the kit's, larger than drawn (approved 2026-12-05).
 - A16 The select chevron is smaller than drawn; the kit fixes its size (approved 2026-12-05).
+- A17 Lighting's colour preview is the kit's colour picker: a swatch that opens a popover with the
+  presets, a palette, HSLA sliders and a hex field. The user's choice (2026-12-06); 14 has a plain
+  preview.

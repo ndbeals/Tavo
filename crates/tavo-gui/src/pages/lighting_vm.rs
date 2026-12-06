@@ -1,6 +1,8 @@
 //! The Lighting page's pure parts: colours and typed values, a zone's name and effects, and which
 //! fields an effect has.
 
+use gpui_kit::{Hsla, Rgba, rgb};
+
 use crate::model::{LightingEffect, LightingZone};
 use crate::protocol::{Effect, ZoneLighting};
 
@@ -30,6 +32,17 @@ pub fn parse_rgb(text: &str) -> Option<[u8; 3]> {
 
 pub fn hex_text([r, g, b]: [u8; 3]) -> String {
     format!("#{r:02X}{g:02X}{b:02X}")
+}
+
+/// A colour as the kit's picker holds it.
+pub fn hsla_of([r, g, b]: [u8; 3]) -> Hsla {
+    rgb(u32::from_be_bytes([0, r, g, b])).into()
+}
+
+/// The picker's colour as stored: its alpha is dropped, the mouse has none.
+pub fn rgb_of(colour: Hsla) -> [u8; 3] {
+    let Rgba { r, g, b, .. } = colour.into();
+    [r, g, b].map(|c| (c.clamp(0., 1.) * 255.).round() as u8)
 }
 
 /// A typed period in ms, held to 500–20000 (screen 14's bounds); `None` if it isn't a number.
@@ -174,6 +187,15 @@ mod tests {
         // What is set stays.
         let kept = with_effect(Some(breathing), Effect::Cycle);
         assert_eq!((kept.rgb, kept.period_ms), (PRESETS[0], 4000));
+    }
+
+    #[test]
+    fn colours_survive_the_picker() {
+        let steps = || (0..=255u8).step_by(17);
+        let grid = steps().flat_map(|r| steps().flat_map(move |g| steps().map(move |b| [r, g, b])));
+        for rgb in PRESETS.into_iter().chain(grid) {
+            assert_eq!(rgb_of(hsla_of(rgb)), rgb, "{}", hex_text(rgb));
+        }
     }
 
     #[test]
