@@ -148,6 +148,21 @@ impl Window {
         self.find(element, cx).is_some()
     }
 
+    /// Whether `element` is on screen inside `scope`: the page behind a dialog draws its own copy.
+    fn shows_in(
+        &self,
+        scope: &'static str,
+        element: impl Into<ElementId>,
+        cx: &mut TestAppContext,
+    ) -> bool {
+        let element = element.into();
+        cx.update_window(self.handle, |_, window, cx| {
+            window.render_frame(cx);
+            window.within(scope).try_find(element).is_some()
+        })
+        .unwrap()
+    }
+
     fn enabled(&self, element: &'static str, cx: &mut TestAppContext) -> bool {
         !self.find(element, cx).expect(element).0
     }
@@ -348,6 +363,54 @@ fn new_profile_goes_under_default_whatever_is_selected(cx: &mut TestAppContext) 
         parent: None,
     });
     assert_eq!(w.sent(), [create]);
+}
+
+/// Shooter with its report rate changed since the save: the dialog lists what a save would change.
+#[gpui_kit::test]
+fn the_save_dialog_lists_what_differs(cx: &mut TestAppContext) {
+    let mut daemon = FakeDaemon::seeded();
+    let rate = Edit::SetMouse {
+        profile: id("shooter"),
+        mouse: "g502-lightspeed".into(),
+        settings: vec![crate::protocol::MouseSetting::ReportRate(Some(500))],
+    };
+    daemon.handle(Request::Edit(rate));
+    let mut w = open_on(daemon, View::Profiles, cx);
+    w.ask_to_save(cx);
+    assert!(w.shows_in("save-diff", ("diff-row", 0usize), cx));
+    assert!(!w.shows_in("save-diff", "diff-matches", cx));
+}
+
+#[gpui_kit::test]
+fn the_save_dialog_says_when_nothing_differs(cx: &mut TestAppContext) {
+    let mut w = open(View::Profiles, cx);
+    w.ask_to_save(cx);
+    assert!(w.shows_in("save-diff", "diff-matches", cx));
+    assert!(!w.shows_in("save-diff", ("diff-row", 0usize), cx));
+}
+
+/// With no slot yet there is nothing on the mouse to compare with.
+#[gpui_kit::test]
+fn a_profile_with_no_slot_has_no_diff_in_the_save_dialog(cx: &mut TestAppContext) {
+    let mut w = host_mode(cx);
+    w.ask_to_save(cx);
+    assert!(!w.shows("save-diff", cx));
+}
+
+/// A save to another slot overwrites that slot, which the diff of this one doesn't describe.
+#[gpui_kit::test]
+fn another_slot_is_not_compared(cx: &mut TestAppContext) {
+    let mut w = open(View::Profiles, cx);
+    w.ask_to_save(cx);
+    w.click("save-slot", cx);
+    w.press("down", cx);
+    w.press("down", cx);
+    w.press("enter", cx);
+    assert!(
+        !w.shows("save-diff", cx),
+        "slot 2's diff says nothing of slot 4"
+    );
+    assert!(w.shows("save-moved", cx));
 }
 
 #[gpui_kit::test]
