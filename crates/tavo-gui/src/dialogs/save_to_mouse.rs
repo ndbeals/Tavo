@@ -3,6 +3,7 @@
 //! and nothing is ever sent again on its own.
 
 use std::rc::Rc;
+use std::time::SystemTime;
 
 use gpui_kit::*;
 
@@ -16,8 +17,8 @@ use crate::session::Session;
 use crate::session::notices::Notice;
 use crate::theme::ActivePalette as _;
 use crate::widgets::{
-    ButtonKind, Choice, DialogHandle, DialogNow, DialogSpec, Icon, IconName, IndexPath, Select,
-    SelectState, dialog_is_open, open_dialog,
+    ButtonKind, Choice, DialogHandle, DialogNow, DialogSpec, Icon, IconName, IndexPath,
+    OnboardDiffList, Select, SelectState, dialog_is_open, open_dialog,
 };
 
 /// The first slot a profile other than `default` can take.
@@ -355,9 +356,23 @@ fn body(save: &Entity<Save>, cx: &mut App) -> AnyElement {
             .into_any_element(),
         None => div().child("Slot 1").into_any_element(),
     };
-    let list = match lines.is_empty() {
-        true => div().text_color(p.muted_text).child("Nothing of its own."),
-        false => rows(lines, cx),
+    // What the slot holds against what this save writes: only for the slot the profile has now.
+    let current = detail.and_then(|d| d.reply.onboard).map(|on| on.slot);
+    let picked = save.slot(cx);
+    let diff = detail.and_then(|d| d.reply.onboard_diff.as_ref());
+    let compared = diff.filter(|_| current.is_some() && current == picked);
+    let moved = diff.is_some() && !compared.is_some();
+    let list = match (compared, lines.is_empty()) {
+        (Some(diff), _) => div()
+            .id("save-diff")
+            .test_support()
+            .child(OnboardDiffList::new(diff, SystemTime::now()))
+            .into_any_element(),
+        (None, true) => div()
+            .text_color(p.muted_text)
+            .child("Nothing of its own.")
+            .into_any_element(),
+        (None, false) => rows(lines, cx).into_any_element(),
     };
     div()
         .flex()
@@ -382,6 +397,14 @@ fn body(save: &Entity<Save>, cx: &mut App) -> AnyElement {
                 .mb(px(6.)),
         )
         .child(list)
+        .children(moved.then(|| {
+            let text = "Another slot is written over without being compared: what it holds now isn't known here.";
+            note(text.into())
+                .id("save-moved")
+                .mt(px(6.))
+                .text_size(px(12.))
+                .text_color(p.muted_text)
+        }))
         .child(
             div()
                 .mt(px(8.))
