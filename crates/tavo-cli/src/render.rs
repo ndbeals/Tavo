@@ -395,6 +395,31 @@ pub fn render_save(r: &SaveReply) -> String {
 /// A profile's settings per mouse model, after its on-board slot if it has one. Inherited values
 /// end in `(from ID)` (dimmed when `color`); buttons end in how they run: `(native)`,
 /// `(software)` or `(not on-board)`.
+/// What a slot holds against what saving would write, one indented line each. Nothing for a slot
+/// that matches: the slot line says it is saved.
+fn render_diff(d: &tavo_core::OnboardDiff) -> String {
+    let mut out = String::new();
+    if let Some(why) = &d.cannot_compare {
+        out.push_str(&format!("  can't compare with the mouse: {why}\n"));
+    }
+    for r in &d.rows {
+        let (setting, profile, mouse) = (&r.setting, &r.profile, &r.mouse);
+        out.push_str(&format!(
+            "  {setting}: {profile} (profile) / {mouse} (mouse)\n"
+        ));
+    }
+    if !d.rows.is_empty() && d.matching > 0 {
+        out.push_str(&format!("  {} more settings match\n", d.matching));
+    }
+    if d.unread_bytes_differ && d.cannot_compare.is_none() && d.rows.is_empty() {
+        out.push_str("  differs in bytes tavo doesn't read\n");
+    }
+    for line in &d.not_stored {
+        out.push_str(&format!("  not stored: {line}\n"));
+    }
+    out
+}
+
 pub fn render_resolved(reply: &ProfileReply, color: bool) -> String {
     let r = &reply.resolved;
     let inherits: Vec<&str> = r.chain.iter().skip(1).map(ProfileId::as_str).collect();
@@ -410,6 +435,9 @@ pub fn render_resolved(reply: &ProfileReply, color: bool) -> String {
             OnboardState::Unknown => "",
         };
         out.push_str(&format!("on-board slot {}{state}\n", s.slot));
+        if let Some(diff) = &reply.onboard_diff {
+            out.push_str(&render_diff(diff));
+        }
     }
     let line = |out: &mut String, text: String, from: &ProfileId, tail: &str| {
         let mut s = format!("  {text}");
@@ -1119,5 +1147,86 @@ mod tests {
         assert!(parse_hex("zz").is_err());
         assert_eq!(parse_color("#ff8000").unwrap(), [255, 128, 0]);
         assert!(parse_color("ff80").is_err());
+    }
+
+    /// A reply for slot 3, out of date, with `diff`.
+    fn slot_reply(diff: Option<tavo_core::OnboardDiff>) -> ProfileReply {
+        let resolved = tavo_core::config::Resolved {
+            profile: ProfileId::new("fps").unwrap(),
+            chain: vec![ProfileId::new("fps").unwrap(), ProfileId::default_id()],
+            mice: Default::default(),
+            macros: Default::default(),
+            onboard: None,
+            problems: vec![],
+        };
+        ProfileReply {
+            resolved,
+            routes: Default::default(),
+            onboard: Some(tavo_ipc::OnboardStatus {
+                slot: 3,
+                state: OnboardState::OutOfDate,
+                saved_at: None,
+            }),
+            mouse_defaults: Default::default(),
+            unlocked_lighting: Default::default(),
+            onboard_diff: diff,
+        }
+    }
+
+    fn row(setting: &str, profile: &str, mouse: &str) -> tavo_core::DiffRow {
+        tavo_core::DiffRow {
+            setting: setting.into(),
+            profile: profile.into(),
+            mouse: mouse.into(),
+        }
+    }
+
+    #[test]
+    fn show_prints_the_diff_rows() {
+        let diff = tavo_core::OnboardDiff {
+            rows: vec![
+                row("DPI stage 3", "1600", "1200"),
+                row("G6 button", "Ctrl+V", "unset"),
+            ],
+            matching: 22,
+            not_stored: vec!["G5: it would switch slots".into()],
+            ..Default::default()
+        };
+        let text = render_resolved(&slot_reply(Some(diff)), false);
+        let want = "on-board slot 3 (out of date on the mouse)\n  DPI stage 3: 1600 (profile) / 1200 (mouse)\n  G6 button: Ctrl+V (profile) / unset (mouse)\n  22 more settings match\n  not stored: G5: it would switch slots\n";
+        assert!(text.contains(want), "{text}");
+    }
+
+    #[test]
+    fn show_says_cannot_compare() {
+        let diff = tavo_core::OnboardDiff {
+            cannot_compare: Some("macro sector 6 failed its checksum".into()),
+            ..Default::default()
+        };
+        let text = render_resolved(&slot_reply(Some(diff)), false);
+        let want = "(out of date on the mouse)\n  can't compare with the mouse: macro sector 6 failed its checksum\n";
+        assert!(text.contains(want), "{text}");
+        assert!(!text.contains("matches"), "{text}");
+    }
+
+    #[test]
+    fn show_says_unread_bytes() {
+        let diff = tavo_core::OnboardDiff {
+            unread_bytes_differ: true,
+            matching: 24,
+            ..Default::default()
+        };
+        let text = render_resolved(&slot_reply(Some(diff)), false);
+        assert!(
+            text.contains("\n  differs in bytes tavo doesn't read\n"),
+            "{text}"
+        );
+        assert!(!text.contains("matches"), "{text}");
+    }
+
+    #[test]
+    fn show_prints_nothing_new_without_a_diff() {
+        let text = render_resolved(&slot_reply(None), false);
+        assert!(text.ends_with("(out of date on the mouse)\n"), "{text}");
     }
 }
