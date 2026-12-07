@@ -1145,6 +1145,14 @@
                 },
                 "minItems": 3,
                 "maxItems": 3
+              },
+              "brightness": {
+                "type": "integer",
+                "format": "uint8",
+                "minimum": 0,
+                "maximum": 255,
+                "description": "Left out, it's full. The mouse has no byte for it: the colour is dimmed when sent.",
+                "default": 100
               }
             },
             "required": [
@@ -1678,6 +1686,11 @@
             ],
             "description": "The profile it inherits from; `default` when none is set."
           },
+          "standalone": {
+            "type": "boolean",
+            "description": "It inherits from nothing, not even `default`.",
+            "default": false
+          },
           "apps": {
             "type": "array",
             "items": {
@@ -2103,12 +2116,35 @@
             ],
             "description": "Its on-board slot and state; `None` for a host-mode profile."
           },
+          "mouse_defaults": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/components/schemas/ButtonAction"
+              }
+            },
+            "description": "What each button does when no profile sets it: the mouse's own slot 1, by mouse model key,\nthen button name (`g7`). A button holding a firmware macro, or with slot 1 unread, is absent.",
+            "default": {}
+          },
           "unlocked_lighting": {
             "type": "object",
             "additionalProperties": {
               "$ref": "#/components/schemas/MouseLighting"
             },
             "description": "Its own and inherited lighting by mouse model key, without the app-wide lighting lock that\n`resolved` applies."
+          },
+          "onboard_diff": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OnboardDiff"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What its on-board slot holds against what saving would write; `None` without a slot or a mouse.",
+            "default": null
           }
         },
         "required": [
@@ -2129,7 +2165,7 @@
             "items": {
               "$ref": "#/components/schemas/ProfileId"
             },
-            "description": "The profile first, `default` last."
+            "description": "The profile first, `default` last (a standalone profile ends the chain, without `default`)."
           },
           "mice": {
             "type": "object",
@@ -2891,6 +2927,27 @@
             "properties": {
               "type": {
                 "type": "string",
+                "const": "stages_not_ascending"
+              },
+              "profile": {
+                "$ref": "#/components/schemas/ProfileId"
+              },
+              "mouse": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "profile",
+              "mouse"
+            ],
+            "description": "`profile`'s stages, in number order, don't rise: stage 1 isn't the lowest DPI, so the\nmouse's DPI buttons go the wrong way. A stage edit of the profile sorts its own stages."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
                 "const": "missing_macro"
               },
               "profile": {
@@ -3115,6 +3172,81 @@
           "zones"
         ],
         "description": "One mouse model's resolved lighting."
+      },
+      "OnboardDiff": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiffRow"
+            },
+            "description": "Differing settings only, in window order: report rate, DPI stages 1-5, default stage, shift stage, G1-G16, macros."
+          },
+          "matching": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0,
+            "description": "How many compared settings are the same."
+          },
+          "cannot_compare": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why nothing could be compared; then `rows` is empty."
+          },
+          "unread_bytes_differ": {
+            "type": "boolean",
+            "description": "The slot differs in bytes tavo doesn't read."
+          },
+          "not_stored": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Settings a slot can't hold for this profile, one line each."
+          },
+          "read_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0,
+            "description": "Unix seconds the slot was last read from the mouse."
+          }
+        },
+        "required": [
+          "rows",
+          "matching",
+          "unread_bytes_differ",
+          "not_stored"
+        ],
+        "description": "What a slot holds against what saving would write."
+      },
+      "DiffRow": {
+        "type": "object",
+        "properties": {
+          "setting": {
+            "type": "string",
+            "description": "The window's own label, e.g. \"DPI stage 3\"."
+          },
+          "profile": {
+            "type": "string",
+            "description": "What saving the profile would write."
+          },
+          "mouse": {
+            "type": "string",
+            "description": "What the slot holds now."
+          }
+        },
+        "required": [
+          "setting",
+          "profile",
+          "mouse"
+        ],
+        "description": "One setting where a profile differs from what its on-board slot holds."
       },
       "SaveReply": {
         "type": "object",
@@ -3377,7 +3509,25 @@
               "type",
               "profile",
               "parent"
-            ]
+            ],
+            "description": "Under `parent`; a standalone profile stops being one."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "make_standalone"
+              },
+              "profile": {
+                "$ref": "#/components/schemas/ProfileId"
+              }
+            },
+            "required": [
+              "type",
+              "profile"
+            ],
+            "description": "Inherits from nothing, not even `default`."
           },
           {
             "type": "object",
@@ -4405,7 +4555,7 @@
             "required": [
               "type"
             ],
-            "description": "A profile or a setting changed, by an edit or by hand: read them again (also sent as the\n`profiles` snapshot)."
+            "description": "A profile or a setting changed, by an edit or by hand, or the daemon read a mouse's flash\n(which fills in what unset buttons do): read the profiles again (also sent as the `profiles`\nsnapshot)."
           },
           {
             "type": "object",

@@ -240,6 +240,7 @@ impl TavoApiServer for DaemonRpc {
                 id: id.clone(),
                 name: p.name.clone(),
                 parent: p.parent.clone(),
+                standalone: p.standalone,
                 apps: p.apps.clone(),
                 running_apps: p.running_apps.clone(),
                 auto_switch: p.auto_switch,
@@ -272,7 +273,9 @@ impl TavoApiServer for DaemonRpc {
         Ok(ProfileReply {
             unlocked_lighting: unlocked.into_iter().map(lighting).collect(),
             routes: self.engine.routes(&resolved),
+            mouse_defaults: self.engine.mouse_defaults(),
             onboard: self.onboard(&config).remove(&id),
+            onboard_diff: None,
             resolved,
         })
     }

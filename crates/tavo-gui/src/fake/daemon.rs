@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 use std::time::SystemTime;
 
 use tavo_core::config::{
-    ActiveProfile, ActiveReason, ButtonAction, Profile, ProfileId, Resolved, Route, Sourced,
-    model_key, onboard_slot, resolve,
+    ActiveProfile, ActiveReason, ButtonAction, DpiAction, Profile, ProfileId, Resolved, Route,
+    Sourced, model_key, onboard_slot, resolve,
 };
 use tavo_ipc::{
     ConfigStatus, ErrorCode, HistoryStatus, OnboardState, OnboardStatus, ProfileReply,
@@ -358,14 +358,21 @@ impl FakeDaemon {
             });
             (mouse.clone(), buttons.map(forced).collect())
         });
+        // The made-up mouse's own profile: G7 cycles DPI.
+        let mouse_defaults = resolved.mice.keys().map(|mouse| {
+            let g7 = ("g7".to_owned(), ButtonAction::Dpi(DpiAction::Cycle));
+            (mouse.clone(), [g7].into())
+        });
         let running_apps = (self.profiles.get(id)).map(|p| p.running_apps.clone());
         ProfileDetail {
             reply: ProfileReply {
                 routes: routes.collect(),
+                mouse_defaults: mouse_defaults.collect(),
                 onboard: self.onboard(id),
                 resolved,
                 // The pages read `lighting`, which the fake keeps as the window's own type.
                 unlocked_lighting: BTreeMap::new(),
+                onboard_diff: None,
             },
             lighting,
             lighting_off,
@@ -409,6 +416,7 @@ impl FakeDaemon {
             id: id.clone(),
             name: p.name.clone(),
             parent: p.parent.clone(),
+            standalone: p.standalone,
             apps: p.apps.clone(),
             running_apps: p.running_apps.clone(),
             auto_switch: p.auto_switch,
