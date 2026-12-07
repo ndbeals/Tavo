@@ -94,7 +94,7 @@ pub struct Fields {
 pub fn fields_for(effect: Effect) -> Fields {
     let (colour, period, brightness) = match effect {
         Effect::Off => (false, false, false),
-        Effect::Fixed => (true, false, false),
+        Effect::Fixed => (true, false, true),
         Effect::Cycle => (false, true, true),
         Effect::Breathing => (true, true, true),
     };
@@ -160,7 +160,7 @@ mod tests {
             (f.colour, f.period, f.brightness)
         };
         assert_eq!(has(Effect::Off), (false, false, false));
-        assert_eq!(has(Effect::Fixed), (true, false, false));
+        assert_eq!(has(Effect::Fixed), (true, false, true));
         assert_eq!(has(Effect::Cycle), (false, true, true));
         assert_eq!(has(Effect::Breathing), (true, true, true));
     }

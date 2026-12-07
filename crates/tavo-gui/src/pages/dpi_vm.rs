@@ -43,6 +43,42 @@ pub fn scale_position(dpi: u16) -> f32 {
     ((f32::from(dpi) / 100.).log2() / 8.).clamp(0., 1.)
 }
 
+/// The DPI at a position on the scale (the inverse of [`scale_position`]), as the nearest the mouse
+/// can do.
+pub fn dpi_at(position: f32, caps: &DpiCaps) -> Option<u16> {
+    let dpi = 100. * (position.clamp(0., 1.) * 8.).exp2();
+    accept_dpi(&format!("{dpi:.0}"), caps)
+}
+
+/// What dragging `stage` to `dpi` sets: the stages stay in DPI order, so a stage dragged past its
+/// neighbours swaps places with them. Each stage whose DPI changes gets its new one (an inherited
+/// stage in between is copied into the profile), and the default follows its DPI to its new stage.
+pub fn drag_settings(rows: &[StageRow], stage: u8, dpi: u16) -> Vec<MouseSetting> {
+    // (DPI, where it was); ties keep their order, as the daemon sorts them.
+    let mut moved: Vec<(u16, usize)> = (rows.iter().enumerate())
+        .map(|(at, r)| (if r.stage == stage { dpi } else { r.dpi }, at))
+        .collect();
+    moved.sort_unstable();
+    let changed = rows
+        .iter()
+        .zip(&moved)
+        .filter(|(r, (dpi, _))| r.dpi != *dpi);
+    let mut settings: Vec<_> = changed
+        .map(|(r, (dpi, _))| MouseSetting::DpiStage {
+            stage: r.stage,
+            dpi: Some(*dpi),
+        })
+        .collect();
+    let default = rows.iter().position(|r| r.default);
+    let now = default.and_then(|d| moved.iter().position(|(_, at)| *at == d));
+    if let (Some(d), Some(now)) = (default, now)
+        && now != d
+    {
+        settings.push(MouseSetting::DefaultStage(Some(rows[now].stage)));
+    }
+    settings
+}
+
 /// A typed DPI as the nearest the mouse can do; `None` keeps the old value.
 pub fn accept_dpi(typed: &str, caps: &DpiCaps) -> Option<u16> {
     snap_dpi(typed, &caps.values)
@@ -131,6 +167,51 @@ mod tests {
         assert_eq!(scale_position(100), 0.0);
         assert_eq!(scale_position(1600), 0.5);
         assert_eq!(scale_position(25_600), 1.0);
+    }
+
+    #[test]
+    fn position_and_dpi_round_trip() {
+        let caps = DpiCaps {
+            values: (1..=512).map(|n| n * 50).collect(),
+        };
+        for dpi in [100, 800, 1600, 12_000, 25_600] {
+            assert_eq!(dpi_at(scale_position(dpi), &caps), Some(dpi));
+        }
+        assert_eq!(dpi_at(-1., &caps), Some(100));
+        assert_eq!(dpi_at(2., &caps), Some(25_600));
+    }
+
+    #[test]
+    fn a_drag_past_a_neighbour_swaps_the_stages() {
+        let stage = |stage, dpi| MouseSetting::DpiStage {
+            stage,
+            dpi: Some(dpi),
+        };
+        let rows = shooter_rows(None);
+        // 800 1600 3200 6400 12000, the default is stage 2 (1600).
+        assert_eq!(drag_settings(&rows, 3, 3200), []);
+        assert_eq!(drag_settings(&rows, 3, 3300), [stage(3, 3300)]);
+        // Stage 2 (the default) up past stage 3: the two swap and the default goes with it.
+        assert_eq!(
+            drag_settings(&rows, 2, 4000),
+            [
+                stage(2, 3200),
+                stage(3, 4000),
+                MouseSetting::DefaultStage(Some(3))
+            ]
+        );
+        // Stage 5 down to the bottom: every stage moves up one, the default's DPI with it.
+        assert_eq!(
+            drag_settings(&rows, 5, 400),
+            [
+                stage(1, 400),
+                stage(2, 800),
+                stage(3, 1600),
+                stage(4, 3200),
+                stage(5, 6400),
+                MouseSetting::DefaultStage(Some(3)),
+            ]
+        );
     }
 
     #[test]

@@ -445,11 +445,31 @@ impl FakeDaemon {
             let g7 = ("g7".to_owned(), ButtonAction::Dpi(DpiAction::Cycle));
             (mouse.clone(), [g7].into())
         });
+        // What the made-up mouse shipped with: the G502's, as its ROM profile holds them.
+        let factory_defaults = resolved.mice.keys().map(|mouse| {
+            let shipped = [
+                ("g1", ButtonAction::Mouse(MouseButton::Left)),
+                ("g2", ButtonAction::Mouse(MouseButton::Right)),
+                ("g3", ButtonAction::Mouse(MouseButton::Middle)),
+                ("g4", ButtonAction::Mouse(MouseButton::Back)),
+                ("g5", ButtonAction::Mouse(MouseButton::Forward)),
+                ("g6", ButtonAction::Dpi(DpiAction::Shift)),
+                ("g7", ButtonAction::Dpi(DpiAction::Previous)),
+                ("g8", ButtonAction::Dpi(DpiAction::Next)),
+                ("g10", ButtonAction::Tilt(Tilt::Right)),
+                ("g11", ButtonAction::Tilt(Tilt::Left)),
+            ];
+            (
+                mouse.clone(),
+                shipped.map(|(b, a)| (b.to_owned(), a)).into(),
+            )
+        });
         let running_apps = (self.profiles.get(id)).map(|p| p.running_apps.clone());
         ProfileDetail {
             reply: ProfileReply {
                 routes: routes.collect(),
                 mouse_defaults: mouse_defaults.collect(),
+                factory_defaults: factory_defaults.collect(),
                 onboard: self.onboard(id),
                 onboard_diff: self.onboard_diff(id),
                 resolved,

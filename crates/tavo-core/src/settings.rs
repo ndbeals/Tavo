@@ -11,6 +11,9 @@ pub enum Lighting {
     Off,
     Fixed {
         rgb: [u8; 3],
+        /// Left out, it's full. The mouse has no byte for it: the colour is dimmed when sent.
+        #[serde(default = "full")]
+        brightness: u8,
     },
     /// Through all the colours, once every `period_ms`.
     Cycle {
@@ -29,6 +32,12 @@ pub enum Lighting {
 pub const LIGHTING_PERIOD_MS: RangeInclusive<u16> = 500..=20_000;
 /// The brightness an effect can have, in percent. `off` is how a light goes out.
 pub const LIGHTING_BRIGHTNESS: RangeInclusive<u8> = 1..=100;
+/// What a `fixed` light has when no brightness is given.
+pub const LIGHTING_FULL: u8 = 100;
+
+fn full() -> u8 {
+    LIGHTING_FULL
+}
 
 impl Lighting {
     /// The effect a zone needs to have to show this.
@@ -44,7 +53,13 @@ impl Lighting {
     /// Refuses a period or brightness outside its range.
     pub fn check(&self) -> Result<(), String> {
         let (period_ms, brightness) = match *self {
-            Lighting::Off | Lighting::Fixed { .. } => return Ok(()),
+            Lighting::Off => return Ok(()),
+            Lighting::Fixed { brightness, .. } => {
+                return match LIGHTING_BRIGHTNESS.contains(&brightness) {
+                    true => Ok(()),
+                    false => Err(format!("a brightness of {brightness} % isn't 1 to 100")),
+                };
+            }
             Lighting::Cycle {
                 period_ms,
                 brightness,

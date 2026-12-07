@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use tavo_core::config::{ButtonAction, Dpi, MouseSettings, is_valid_id};
-use tavo_core::{LIGHTING_BRIGHTNESS, LIGHTING_PERIOD_MS, Lighting};
+use tavo_core::{LIGHTING_BRIGHTNESS, LIGHTING_FULL, LIGHTING_PERIOD_MS, Lighting};
 
 use crate::types::read_buttons;
 use crate::{
@@ -31,8 +31,8 @@ const RGB_DOC: &str = "The colour, as #rrggbb. It's needed for `fixed` and `brea
                        allowed otherwise.";
 const PERIOD_DOC: &str = "How long one round takes, in milliseconds. It's needed for `cycle` and \
                           `breathing` and not allowed otherwise.";
-const BRIGHTNESS_DOC: &str = "The brightness in percent. It's needed for `cycle` and `breathing` \
-                              and not allowed otherwise.";
+const BRIGHTNESS_DOC: &str = "The brightness in percent. It's needed for `cycle` and `breathing`, \
+                              left out it's 100 for `fixed`, and it's not allowed otherwise.";
 
 const STAGE_RULE: &str = "not a DPI stage: use a number from 1 to 255";
 const RGB_RULE: &str = "not a colour: use # and six hex digits, like #ff8800";
@@ -262,25 +262,33 @@ impl FileType for Lighting {
     }
 
     fn to_value(&self) -> Value {
-        let (effect, rgb, timing) = match *self {
-            Lighting::Off => ("off", None, None),
-            Lighting::Fixed { rgb } => ("fixed", Some(rgb), None),
+        let (effect, rgb, period_ms, brightness) = match *self {
+            Lighting::Off => ("off", None, None, None),
+            // Full brightness is what a `fixed` light has without the key, so it isn't written.
+            Lighting::Fixed { rgb, brightness } => (
+                "fixed",
+                Some(rgb),
+                None,
+                Some(brightness).filter(|&b| b != LIGHTING_FULL),
+            ),
             Lighting::Cycle {
                 period_ms,
                 brightness,
-            } => ("cycle", None, Some((period_ms, brightness))),
+            } => ("cycle", None, Some(period_ms), Some(brightness)),
             Lighting::Breathing {
                 rgb,
                 period_ms,
                 brightness,
-            } => ("breathing", Some(rgb), Some((period_ms, brightness))),
+            } => ("breathing", Some(rgb), Some(period_ms), Some(brightness)),
         };
         let mut entries = vec![("effect".to_owned(), Value::Str(effect.to_owned()))];
         if let Some(rgb) = rgb {
             entries.push(("rgb".to_owned(), Value::Str(rgb_text(rgb))));
         }
-        if let Some((period_ms, brightness)) = timing {
+        if let Some(period_ms) = period_ms {
             entries.push(("period_ms".to_owned(), period_ms.to_value()));
+        }
+        if let Some(brightness) = brightness {
             entries.push(("brightness".to_owned(), brightness.to_value()));
         }
         Value::Table(entries)
@@ -310,11 +318,15 @@ impl FileType for Lighting {
                 timed,
                 "only `cycle` and `breathing` have a `period_ms`",
             );
-            let brightness = field(
-                "brightness",
-                timed,
-                "only `cycle` and `breathing` have a `brightness`",
-            );
+            // A `fixed` light may leave it out.
+            let brightness = match effect {
+                Some("fixed") => table.get("brightness"),
+                _ => field(
+                    "brightness",
+                    timed,
+                    "only `fixed`, `cycle` and `breathing` have a `brightness`",
+                ),
+            };
             let rgb = rgb.and_then(|node| {
                 cx.within(Seg::Key("rgb".to_owned()), |cx| {
                     parse_str(node, cx, RGB_RULE, parse_rgb)
@@ -332,7 +344,14 @@ impl FileType for Lighting {
             });
             match effect? {
                 "off" => Some(Lighting::Off),
-                "fixed" => Some(Lighting::Fixed { rgb: rgb? }),
+                "fixed" => Some(Lighting::Fixed {
+                    rgb: rgb?,
+                    // Left out is full; one that's there but bad is already reported.
+                    brightness: match table.get("brightness") {
+                        Some(_) => brightness?,
+                        None => LIGHTING_FULL,
+                    },
+                }),
                 "cycle" => Some(Lighting::Cycle {
                     period_ms: period_ms?,
                     brightness: brightness?,

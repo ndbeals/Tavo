@@ -7,8 +7,8 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::dpi_vm::{
-    MAX_STAGES, StageRow, accept_dpi, delete_settings, new_stage, scale_position, shift_line,
-    stage_rows,
+    MAX_STAGES, StageRow, accept_dpi, delete_settings, dpi_at, drag_settings, new_stage,
+    scale_position, shift_line, stage_rows,
 };
 use super::header::{
     asleep_hint, page_header, page_state, read_only_banner, read_only_body, save_button,
@@ -22,7 +22,7 @@ use crate::session::Session;
 use crate::theme::ActivePalette as _;
 use crate::widgets::{
     Button, DpiScale, IconName, InputEvent, InputState, ListRow, NumberField, Radio, ScaleDot,
-    Segmented, Tag, TagKind,
+    ScaleState, Segmented, Tag, TagKind,
 };
 
 /// Below this window width the right column goes under the stages, which would otherwise be too
@@ -45,6 +45,8 @@ struct Target {
 enum Waiting {
     Delete(u8),
     Add,
+    /// A stage dragged to this DPI.
+    Drag(u8, u16),
 }
 
 /// One stage's input. Kept once made, so a switch of profile never takes a field being typed in.
@@ -63,7 +65,10 @@ pub struct DpiPage {
     unanswered: u32,
     /// Asked while a change was out: it runs once the rows are current again.
     waiting: Option<(Target, Waiting)>,
+    /// The scale's width and the dot being dragged.
+    scale: Entity<ScaleState>,
     _session: Subscription,
+    _scale: Subscription,
 }
 
 impl EventEmitter<OpenButtons> for DpiPage {}
@@ -74,12 +79,16 @@ impl DpiPage {
             this.sync(window, cx);
             cx.notify();
         });
+        let scale = cx.new(|_| ScaleState::default());
+        let scale_seen = cx.observe(&scale, |_, _, cx| cx.notify());
         let mut page = DpiPage {
             session,
             fields: BTreeMap::new(),
             unanswered: 0,
             waiting: None,
+            scale,
             _session: observer,
+            _scale: scale_seen,
         };
         page.sync(window, cx);
         page
@@ -263,6 +272,27 @@ impl DpiPage {
         self.send(target, settings, window, cx);
     }
 
+    /// A stage dragged to `dpi`: the stages swap places as needed to stay in DPI order.
+    fn drag(&mut self, stage: u8, dpi: u16, window: &mut Window, cx: &mut Context<Self>) {
+        if self.wait(Waiting::Drag(stage, dpi), cx) {
+            return;
+        }
+        let Some((target, mut rows)) = self.rows(cx) else {
+            return;
+        };
+        // What was just typed into a stage counts as its DPI.
+        for (stage, of, dpi) in self.commit_all(window, cx) {
+            let row = rows.iter_mut().find(|r| r.stage == stage);
+            if let Some(row) = row.filter(|_| of == target) {
+                row.dpi = dpi;
+            }
+        }
+        let settings = drag_settings(&rows, stage, dpi);
+        if !settings.is_empty() {
+            self.send(target, settings, window, cx);
+        }
+    }
+
     fn add(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.wait(Waiting::Add, cx) {
             return;
@@ -329,6 +359,7 @@ impl DpiPage {
                     match what {
                         Waiting::Delete(stage) => this.delete(stage, window, cx),
                         Waiting::Add => this.add(window, cx),
+                        Waiting::Drag(stage, dpi) => this.drag(stage, dpi, window, cx),
                     }
                 }
                 cx.notify();
@@ -356,17 +387,36 @@ impl DpiPage {
             Tag::new(kind, format!("{words} {}", name_of(&profiles.list, id)))
         });
 
-        let dots = rows.iter().map(|row| ScaleDot {
-            stage: row.stage,
-            position: scale_position(row.dpi),
-            default: row.default,
+        let caps = self.session.read(cx).selected_device();
+        let caps = caps.and_then(|d| d.info.capabilities.dpi.clone());
+        let held = self.scale.read(cx).drag;
+        let dots = rows.iter().map(|row| {
+            // The dot being dragged shows the DPI it would be let go at.
+            let dragged = held.filter(|(stage, _)| *stage == row.stage);
+            let dpi = (dragged.zip(caps.as_ref())).and_then(|((_, at), caps)| dpi_at(at, caps));
+            let dpi = dpi.unwrap_or(row.dpi);
+            ScaleDot {
+                stage: row.stage,
+                dpi,
+                position: scale_position(dpi),
+                default: row.default,
+                active: row.active,
+            }
         });
         let page = cx.weak_entity();
-        let scale = DpiScale::new(dots.collect()).when(!read_only, |scale| {
-            scale.on_click(move |stage, window, cx| {
-                // The window is closing if the page is gone.
-                let _ = page.update(cx, |page, cx| page.focus_stage(stage, window, cx));
-            })
+        let dropped = page.clone();
+        let scale = DpiScale::new(dots.collect(), &self.scale).when(!read_only, |scale| {
+            scale
+                .on_click(move |stage, window, cx| {
+                    // The window is closing if the page is gone.
+                    let _ = page.update(cx, |page, cx| page.focus_stage(stage, window, cx));
+                })
+                .on_drag(move |stage, at, window, cx| {
+                    let Some(dpi) = caps.as_ref().and_then(|caps| dpi_at(at, caps)) else {
+                        return;
+                    };
+                    let _ = dropped.update(cx, |page, cx| page.drag(stage, dpi, window, cx));
+                })
         });
 
         // A stage the shown profile lacks stays while it is typed in, or its value would be lost.
@@ -892,6 +942,18 @@ mod tests {
         type_over(window, "7000", cx);
         press(window, "enter", cx);
         assert_eq!(sent(&mut requests), [set("shooter", vec![stage(4, 7000)])]);
+    }
+
+    #[gpui_kit::test]
+    fn dragging_a_dot_sends_one_edit(cx: &mut TestAppContext) {
+        let (window, mut requests, _daemon) = open(cx);
+        // Stage 3 (3200) dropped on stage 4 (6400).
+        cx.update_window(window, |_, window, cx| {
+            window.drag_to(("dpi-dot", 3usize), ("dpi-dot", 4usize), cx)
+        })
+        .unwrap();
+        cx.run_until_parked();
+        assert_eq!(sent(&mut requests), [set("shooter", vec![stage(3, 6400)])]);
     }
 
     #[gpui_kit::test]

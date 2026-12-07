@@ -849,15 +849,14 @@ impl SettingsPage {
             |s, on| s.daemon.quit_ghub_on_start = on,
             cx,
         );
-        // Off limits until the hardware command is confirmed to write only RAM.
-        let lights = Switch::new("dpi-lights", settings.daemon.dpi_lights)
-            .name("Show the DPI level on the mouse's DPI lights after a change")
-            .disabled(true);
-        let lights = div()
-            .id("dpi-lights-why")
-            .test_support()
-            .tooltip(mono_tooltip("Not available yet"))
-            .child(lights);
+        let lights = self.switch(
+            "dpi-lights",
+            "Show the DPI level on the mouse's DPI lights after a change",
+            settings.daemon.dpi_lights,
+            read_only,
+            |s, on| s.daemon.dpi_lights = on,
+            cx,
+        );
         let reset = Button::new("reset-battery", "Reset battery history")
             .disabled(!has_battery)
             .on_click(cx.listener(|this, _, window, cx| this.reset_battery(window, cx)));
@@ -1263,6 +1262,8 @@ mod tests {
         expect!(|s| s.daemon.battery_poll_minutes = 15);
         page.click("quit-ghub", cx);
         expect!(|s| s.daemon.quit_ghub_on_start = true);
+        page.click("dpi-lights", cx);
+        expect!(|s| s.daemon.dpi_lights = true);
         page.type_into("backup-every", "30", cx);
         press(page.window, "enter", cx);
         expect!(|s| s.daemon.backup_minutes = 30);
@@ -1271,26 +1272,6 @@ mod tests {
         expect!(|s| s.daemon.backup_keep = 5);
         page.pick("log-level", 1, cx);
         expect!(|s| s.daemon.log_level = "debug".into());
-    }
-
-    /// Until the hardware command is known to write only RAM: shown, with the stored value, and
-    /// not to be switched.
-    #[gpui_kit::test]
-    fn the_dpi_lights_switch_is_disabled(cx: &mut TestAppContext) {
-        let mut daemon = FakeDaemon::seeded();
-        daemon.settings.daemon.dpi_lights = true;
-        let mut page = open_on(daemon, cx);
-        assert_eq!(page.find("dpi-lights", cx), Some((Some(true), Some(true))));
-        page.click("dpi-lights", cx);
-        assert_eq!(page.sent(), []);
-        cx.update_window(page.window, |_, window, cx| {
-            window.hover("dpi-lights-why", cx)
-        })
-        .unwrap();
-        cx.executor()
-            .advance_clock(std::time::Duration::from_secs(1));
-        cx.run_until_parked();
-        assert!(page.shows("tooltip", cx));
     }
 
     #[gpui_kit::test]

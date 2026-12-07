@@ -47,11 +47,17 @@ pub fn open(session: &Entity<Session>, id: ProfileId, window: &mut Window, cx: &
         .collect();
     // The tree's order.
     children.sort();
-    let parent = (profiles.list.iter())
-        .find(|p| p.id == id)
-        .and_then(|p| p.parent.clone())
-        .unwrap_or_else(ProfileId::default_id);
-    let parent = name_of(&profiles.list, &parent);
+    let found = profiles.list.iter().find(|p| p.id == id);
+    let parent = match found {
+        Some(p) if p.standalone => "the top level".to_owned(),
+        _ => {
+            let parent = found.and_then(|p| p.parent.clone());
+            name_of(
+                &profiles.list,
+                &parent.unwrap_or_else(ProfileId::default_id),
+            )
+        }
+    };
     let spec = ConfirmSpec {
         title: format!("Delete {name}?").into(),
         body: delete_message(&name, &children, &parent).into(),

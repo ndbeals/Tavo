@@ -17,6 +17,8 @@ const VERSION: i64 = 1;
 
 const NAME_DOC: &str = "The profile's name, as the app shows it.";
 const PARENT_DOC: &str = "The profile this one inherits from. Left out, it has no parent.";
+const STANDALONE_DOC: &str = "Whether this profile inherits from nothing, not even `default`. \
+                              Then `parent` is ignored. Defaults to false.";
 const AUTO_SWITCH_DOC: &str = "Whether the app switches to this profile when one of its `apps` \
                                is running. Defaults to true.";
 const APPS_DOC: &str = "The names of the programs that switch to this profile when they run, \
@@ -47,6 +49,12 @@ impl FileType for ProfileFile {
                         doc: PARENT_DOC.to_owned(),
                         shape: ProfileId::shape(),
                         presence: Presence::Optional,
+                    },
+                    Field {
+                        name: "standalone",
+                        doc: STANDALONE_DOC.to_owned(),
+                        shape: bool::shape(),
+                        presence: Presence::Default(Value::Bool(false)),
                     },
                     Field {
                         name: "auto_switch",
@@ -104,6 +112,9 @@ impl FileType for ProfileFile {
         if let Some(parent) = &profile.parent {
             entries.push(("parent".to_owned(), parent.to_value()));
         }
+        if profile.standalone {
+            entries.push(("standalone".to_owned(), profile.standalone.to_value()));
+        }
         entries.push(("auto_switch".to_owned(), profile.auto_switch.to_value()));
         if let Some(slot) = profile.onboard {
             entries.push(("onboard".to_owned(), slot.to_value()));
@@ -133,6 +144,7 @@ impl FileType for ProfileFile {
             table.get("version");
             let name = table.required("name", cx, String::from_node);
             let parent = table.optional("parent", cx, ProfileId::from_node);
+            let standalone = table.optional("standalone", cx, bool::from_node);
             let auto_switch = table.optional("auto_switch", cx, bool::from_node);
             let onboard = table.optional("onboard", cx, read_onboard);
             let apps = table.optional("apps", cx, Vec::<String>::from_node);
@@ -144,6 +156,7 @@ impl FileType for ProfileFile {
             Some(ProfileFile(Profile {
                 name: name?,
                 parent: parent?,
+                standalone: standalone?.unwrap_or(false),
                 auto_switch: auto_switch?.unwrap_or(true),
                 onboard: onboard?,
                 apps: apps?.unwrap_or_default(),

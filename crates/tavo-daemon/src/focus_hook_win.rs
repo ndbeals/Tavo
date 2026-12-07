@@ -31,6 +31,7 @@ pub fn start() -> io::Result<mpsc::UnboundedReceiver<Option<String>>> {
         .name("focus-hook".into())
         .spawn(move || {
             SENDER.set(Some(events));
+            crate::priority::make_thread_urgent("focus-hook");
             // SAFETY: an out-of-context hook, so no module; the callback is a function that lives
             // for the whole program; 0, 0 asks for every process and thread.
             let hook = unsafe {

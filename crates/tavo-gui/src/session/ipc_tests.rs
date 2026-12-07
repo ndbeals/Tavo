@@ -75,6 +75,7 @@ fn profile_reply(profile: ProfileId) -> ProfileReply {
         routes: BTreeMap::new(),
         onboard: None,
         mouse_defaults: BTreeMap::new(),
+        factory_defaults: BTreeMap::new(),
         unlocked_lighting: BTreeMap::new(),
         onboard_diff: None,
     }

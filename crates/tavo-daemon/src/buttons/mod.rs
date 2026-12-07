@@ -35,7 +35,12 @@ pub struct Bindings {
     pub dpi: DpiStages,
 }
 
-/// Sets a mouse's DPI without blocking the caller.
+/// Sets a mouse's DPI without blocking the caller. `stage` is the stage's index when the DPI is one
+/// of the profile's, for the DPI lights.
 pub trait DpiSink: Send + Sync + 'static {
-    fn set_dpi(&self, id: &DeviceId, dpi: u16);
+    fn set_dpi(&self, id: &DeviceId, dpi: u16, stage: Option<usize>);
+
+    /// The battery button: shows the charge on the DPI lights for a moment, then shows stage
+    /// `stage` (from 0) again.
+    fn show_battery(&self, id: &DeviceId, stage: usize);
 }

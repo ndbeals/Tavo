@@ -1,6 +1,7 @@
 //! One HID++ 2.0 device: its feature table, capabilities and the calls the daemon makes, behind the safety gates.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use tavo_core::{
     Battery, Capabilities, DeviceId, DeviceInfo, DeviceKind, DpiCaps, Lighting, LightingEffect,
@@ -26,6 +27,9 @@ pub struct Device {
     capabilities: Capabilities,
     /// (sector size, sector count, button count) from getProfilesDescr.
     descr: OnceCell<(u16, u8, u8)>,
+    /// Whether this program holds the DPI lights (LED_CONTROL fn 3 = 1), as G HUB does before it
+    /// shows a level.
+    led_ready: AtomicBool,
 }
 
 impl Device {
@@ -61,6 +65,7 @@ impl Device {
                 battery: false,
             },
             descr: OnceCell::new(),
+            led_ready: AtomicBool::new(false),
         };
         dev.name = dev.read_name().await?;
         dev.kind = dev.read_kind().await?;
@@ -307,7 +312,11 @@ impl Device {
         match lighting {
             // [r][g][b][02 as G HUB sends]
             Lighting::Off => bytes[3] = 0x02,
-            Lighting::Fixed { rgb } => bytes[..4].copy_from_slice(&[rgb[0], rgb[1], rgb[2], 0x02]),
+            // The frame has no intensity byte, so the colour is dimmed instead (100 % is exact).
+            Lighting::Fixed { rgb, brightness } => {
+                let dim = |c: u8| ((u16::from(c) * u16::from(brightness) + 50) / 100) as u8;
+                bytes[..4].copy_from_slice(&[dim(rgb[0]), dim(rgb[1]), dim(rgb[2]), 0x02]);
+            }
             // [00 x5][period ms, big-endian][intensity %]
             Lighting::Cycle {
                 period_ms,
@@ -335,6 +344,52 @@ impl Device {
         params[..2].copy_from_slice(&[zone, effect as u8]);
         params[2..12].copy_from_slice(&bytes);
         self.call(COLOR_LED_EFFECTS, 3, &params).await.map(drop)
+    }
+
+    /// LED_CONTROL fn 5: shows DPI level 1 to 5 on the DPI lights, as G HUB does after a DPI change
+    /// (docs/protocol.md; whether it's RAM only is still being checked on the mouse).
+    pub async fn show_dpi_level(&self, level: u8) -> Result<(), HidppError> {
+        if !(1..=5).contains(&level) {
+            return Err(refused(format!("DPI level {level} not in 1..=5")));
+        }
+        // Without G HUB's set-up the mouse answers fn 5 with error 0x02 (hardware, 2026-12-06).
+        // Requests as G HUB sent them (captures 002, 003): count, each LED's info, fn 2, then fn 3
+        // with 1 (software takes the lights; 0 gives them back) and the state.
+        if !self.led_ready.load(Ordering::SeqCst) {
+            self.led_call(0, &[]).await?;
+            for led in 0..3 {
+                self.led_call(1, &[led]).await?;
+            }
+            self.led_call(2, &[]).await?;
+            self.led_call(3, &[1]).await?;
+            self.led_call(6, &[1]).await?;
+            self.led_ready.store(true, Ordering::SeqCst);
+        }
+        self.led_call(5, &[1, 0, 2, 0, level]).await
+    }
+
+    /// Gives the DPI lights back to the mouse's firmware, if `show_dpi_level` took them.
+    pub async fn release_dpi_lights(&self) -> Result<(), HidppError> {
+        match self.led_ready.swap(false, Ordering::SeqCst) {
+            true => self.led_call(3, &[0]).await,
+            false => Ok(()),
+        }
+    }
+
+    /// The mouse lost power or its link and has forgotten that software holds the lights: the next
+    /// `show_dpi_level` sets them up again.
+    pub fn forget_dpi_lights(&self) {
+        self.led_ready.store(false, Ordering::SeqCst);
+    }
+
+    /// An LED_CONTROL call whose protocol error says which function the mouse refused.
+    async fn led_call(&self, function: u8, params: &[u8]) -> Result<(), HidppError> {
+        match self.call(LED_CONTROL, function, params).await {
+            Err(e @ HidppError::Protocol(_)) => {
+                Err(refused(format!("LED_CONTROL fn {function}: {e}")))
+            }
+            other => other.map(drop),
+        }
     }
 
     /// `percent` is always None: the daemon fills it from a curve.
@@ -428,6 +483,13 @@ impl Device {
             data[offset as usize..][..16].copy_from_slice(&p);
         }
         Ok(data)
+    }
+
+    /// The profile the mouse shipped with, from its ROM (read-only). G502 LIGHTSPEED, 2026-12-07:
+    /// sector 0x0101 holds it; 0x0100 holds no profile and 0x0102 is refused. Its CRC doesn't hold,
+    /// so `crc_ok` is false and means nothing here.
+    pub async fn factory_profile(&self) -> Result<OnboardProfile, HidppError> {
+        self.onboard_profile(0x0101).await
     }
 
     pub async fn onboard_profile(&self, sector: u16) -> Result<OnboardProfile, HidppError> {
@@ -537,11 +599,56 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn lighting_never_persists() {
         let (dev, ctl) = open_g502(vec![reply(0x07, 3, &[], &[])]).await;
-        dev.set_lighting(0, Lighting::Fixed { rgb: [255, 0, 0] })
-            .await
-            .unwrap();
+        let red = Lighting::Fixed {
+            rgb: [255, 0, 0],
+            brightness: 100,
+        };
+        dev.set_lighting(0, red).await.unwrap();
         let mut want = vec![0u8; 20];
         want[..10].copy_from_slice(&hex("1101073b0001ff000002"));
+        assert_eq!(ctl.writes().last(), Some(&want));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn dpi_level_goes_to_led_control_only_for_levels_1_to_5() {
+        let script = [0, 1, 1, 1, 2, 3, 6, 5, 5, 3].map(|function| reply(0x08, function, &[], &[]));
+        let (dev, ctl) = open_g502(script.to_vec()).await;
+        let before = ctl.writes().len();
+        assert!(refused(dev.show_dpi_level(0).await));
+        assert!(refused(dev.show_dpi_level(6).await));
+        assert_eq!(ctl.writes().len(), before);
+        dev.show_dpi_level(3).await.unwrap();
+        // feature index 8 (0x1300): G HUB's set-up once, then function 5 with 01 00 02 00 NN
+        let sent: Vec<u8> = ctl.writes()[before..].iter().map(|w| w[3] >> 4).collect();
+        assert_eq!(sent, [0, 1, 1, 1, 2, 3, 6, 5]);
+        // fn 3 takes the lights (1), as G HUB's request does
+        assert_eq!(ctl.writes()[before + 5][4], 1);
+        let mut want = vec![0u8; 20];
+        want[..9].copy_from_slice(&hex("1101085b0100020003"));
+        assert_eq!(ctl.writes().last(), Some(&want));
+        // the set-up isn't repeated
+        dev.show_dpi_level(4).await.unwrap();
+        assert_eq!(ctl.writes().len(), before + 9);
+        // giving them back is fn 3 with 0, once
+        dev.release_dpi_lights().await.unwrap();
+        let w = ctl.writes().last().unwrap().clone();
+        assert_eq!((w[3] >> 4, w[4]), (3, 0));
+        let n = ctl.writes().len();
+        dev.release_dpi_lights().await.unwrap();
+        assert_eq!(ctl.writes().len(), n);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn fixed_is_dimmed_by_its_brightness() {
+        let (dev, ctl) = open_g502(vec![reply(0x07, 3, &[], &[])]).await;
+        let half = Lighting::Fixed {
+            rgb: [255, 100, 1],
+            brightness: 50,
+        };
+        dev.set_lighting(0, half).await.unwrap();
+        // 255 -> 128, 100 -> 50, 1 -> 1 (rounded); the 02 stays
+        let mut want = vec![0u8; 20];
+        want[..10].copy_from_slice(&hex("1101073b000180320102"));
         assert_eq!(ctl.writes().last(), Some(&want));
     }
 
@@ -566,7 +673,10 @@ mod tests {
             period_ms: 20_000,
             brightness: 100,
         };
-        let fixed = Lighting::Fixed { rgb: [255; 3] };
+        let fixed = Lighting::Fixed {
+            rgb: [255; 3],
+            brightness: 100,
+        };
         for lighting in [Lighting::Off, fixed, cycle] {
             dev.set_lighting(0, lighting).await.unwrap();
             // 4 header bytes, then params; param 12 is persist

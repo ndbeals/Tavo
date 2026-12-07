@@ -18,8 +18,21 @@ fn binding_json_shape() {
 
 #[test]
 fn lighting_json_shape() {
-    let v = serde_json::to_value(Lighting::Fixed { rgb: [255, 0, 0] }).unwrap();
-    assert_eq!(v, json!({"type":"fixed","rgb":[255,0,0]}));
+    let v = serde_json::to_value(Lighting::Fixed {
+        rgb: [255, 0, 0],
+        brightness: 40,
+    })
+    .unwrap();
+    assert_eq!(v, json!({"type":"fixed","rgb":[255,0,0],"brightness":40}));
+    // Stored before it had a brightness.
+    let old: Lighting = serde_json::from_value(json!({"type":"fixed","rgb":[255,0,0]})).unwrap();
+    assert_eq!(
+        old,
+        Lighting::Fixed {
+            rgb: [255, 0, 0],
+            brightness: 100
+        }
+    );
 }
 
 #[test]

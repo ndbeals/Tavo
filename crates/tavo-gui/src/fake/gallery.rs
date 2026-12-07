@@ -273,14 +273,16 @@ impl Gallery {
                     .child(div().flex_1().child("A 32 row"))
                     .child(Button::new("restore", "Restore").ghost()),
             );
-        let tree = ProfileTree::new(&self.tree, |entry, _, _| {
+        let row = |entry: &_, _: &mut _, _: &mut _| {
+            let entry: &crate::widgets::TreeEntry = entry;
             let id = entry.item().id.as_ref();
             ProfileRow {
                 set: if id == "default" { 12 } else { 4 },
                 fallback: id == "default",
                 active: id == "shooter",
             }
-        });
+        };
+        let tree = ProfileTree::new(&self.tree, row, Rc::new(|_, _, _, _| {}));
         vec![
             section("List rows", cx).child(list),
             section("Profile tree", cx).child(div().h(px(150.)).child(tree)),

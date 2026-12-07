@@ -7,7 +7,7 @@ use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::WindowsAndMessaging::{
     DispatchMessageW, GetMessageW, MSG, PM_NOREMOVE, PeekMessageW, PostThreadMessageW,
-    TranslateMessage, WM_QUIT,
+    TranslateMessage, WM_APP, WM_QUIT,
 };
 
 /// Ends [`run`] on the thread it was made on, from any thread.
@@ -28,6 +28,12 @@ pub fn quitter() -> Quitter {
 }
 
 impl Quitter {
+    /// Makes [`run`] call its `on_dispatch` once, from any thread: GetMessageW would otherwise sleep.
+    pub fn wake(&self) {
+        // SAFETY: posts a message with no pointers in it; a thread that's gone only makes it fail.
+        let _ = unsafe { PostThreadMessageW(self.0, WM_APP, WPARAM(0), LPARAM(0)) };
+    }
+
     pub fn quit(&self) {
         // SAFETY: posts a message with no pointers in it; a thread that's gone only makes it fail.
         if let Err(e) = unsafe { PostThreadMessageW(self.0, WM_QUIT, WPARAM(0), LPARAM(0)) } {

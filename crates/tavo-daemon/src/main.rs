@@ -27,6 +27,7 @@ mod input;
 mod local_time;
 mod logging;
 mod onboard;
+mod priority;
 #[cfg(windows)]
 mod procs_win;
 mod profiles;
@@ -129,8 +130,19 @@ fn main() -> ExitCode {
         backups: paths.backup_dir.clone(),
     };
 
+    // Only the default instance talks to the real mouse; the others stay ordinary, so tests and
+    // development runs don't compete with the system.
+    let urgent = instance.is_default();
+    if urgent {
+        priority::raise_process();
+    }
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .enable_all()
+        .on_thread_start(move || {
+            if urgent {
+                priority::make_thread_urgent("runtime");
+            }
+        })
         .build()
     {
         Ok(runtime) => runtime,
@@ -323,6 +335,7 @@ async fn follow_settings(
         let daemon = config.borrow_and_update().settings.daemon.clone();
         let minutes = u64::from(daemon.battery_poll_minutes);
         devices.set_battery_poll(Duration::from_secs(minutes * 60));
+        devices.set_dpi_lights(daemon.dpi_lights);
         if let Some(set) = &set_level
             && level != daemon.log_level
         {

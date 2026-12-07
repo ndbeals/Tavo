@@ -972,6 +972,7 @@ mod tests {
             routes: [("g502-lightspeed".to_owned(), routes)].into(),
             onboard: None,
             mouse_defaults: Default::default(),
+            factory_defaults: Default::default(),
             unlocked_lighting: Default::default(),
             onboard_diff: None,
         };
@@ -1172,6 +1173,7 @@ mod tests {
                 saved_at: None,
             }),
             mouse_defaults: Default::default(),
+            factory_defaults: Default::default(),
             unlocked_lighting: Default::default(),
             onboard_diff: diff,
         }
@@ -1229,8 +1231,6 @@ mod tests {
     }
 
     #[test]
-    fn show_prints_nothing_new_without_a_diff() {
-    #[test]
     fn show_says_one_more_setting_matches() {
         let diff = tavo_core::OnboardDiff {
             rows: vec![row("Report rate", "1000 Hz", "500 Hz")],
@@ -1241,6 +1241,8 @@ mod tests {
         assert!(text.contains("\n  1 more setting matches\n"), "{text}");
     }
 
+    #[test]
+    fn show_prints_nothing_new_without_a_diff() {
         let text = render_resolved(&slot_reply(None), false);
         assert!(text.ends_with("(out of date on the mouse)\n"), "{text}");
     }

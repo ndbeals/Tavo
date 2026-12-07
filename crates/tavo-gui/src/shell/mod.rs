@@ -104,11 +104,23 @@ pub(crate) fn show_notice(what: &Notice, window: &mut Window, cx: &mut App) {
             Some(format!("{device} · charge it soon")),
         ),
         Notice::WriteFailed(message) => (Error, IconName::CircleAlert, message.clone(), None),
-        Notice::OutOfDate { profile } => (
+        Notice::OutOfDate {
+            profile,
+            base: true,
+        } => (
             Warning,
             IconName::RefreshCwOff,
-            format!("{profile} is out of date on the mouse; using what's saved there."),
-            None,
+            format!("{profile}'s saved copy on the mouse is out of date"),
+            Some("Used for settings it leaves unset, and when tavo isn't running".to_owned()),
+        ),
+        Notice::OutOfDate {
+            profile,
+            base: false,
+        } => (
+            Warning,
+            IconName::RefreshCwOff,
+            format!("{profile} is out of date on the mouse"),
+            Some("The mouse runs the saved copy: Save to mouse to update it".to_owned()),
         ),
     };
     notice(window, cx, kind, icon, title, detail.map(Into::into));

@@ -75,6 +75,7 @@ fn action_json_shapes() -> Result<(), String> {
             json!({"gshift": true}),
             "gshift = true",
         ),
+        (ButtonAction::Battery, json!("battery"), "\"battery\""),
         (
             ButtonAction::Profile(ProfileAction::Cycle),
             json!({"profile": "cycle"}),

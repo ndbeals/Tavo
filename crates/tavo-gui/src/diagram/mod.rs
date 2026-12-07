@@ -5,6 +5,7 @@
 mod layout;
 mod paths;
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui_kit::prelude::FluentBuilder as _;
@@ -13,6 +14,7 @@ use tavo_core::config::Route;
 
 use crate::assets::MONO_FONT;
 use crate::theme::{ActivePalette as _, Palette};
+use crate::widgets::{MenuEntry, with_context_menu};
 use layout::{DRAWING, Fit, Shape, View};
 use paths::{Part, Point as FramePoint, Segment};
 
@@ -21,6 +23,9 @@ use paths::{Part, Point as FramePoint, Segment};
 const MIN_TEXT: f32 = 10. / 13.;
 
 type OnSelect = Rc<dyn Fn(u8, &mut Window, &mut App)>;
+
+/// What a right click offers: the rows for the G-key under it, or for none when it fell between.
+pub type OnMenu = Rc<dyn Fn(Option<u8>, &mut App) -> Vec<MenuEntry>>;
 
 /// What a button is bound to, beside the drawing.
 #[derive(Clone, Debug)]
@@ -53,6 +58,15 @@ impl Diagram {
         self,
         on_select: impl Fn(u8, &mut Window, &mut App) + 'static,
     ) -> impl IntoElement {
+        self.element_with_menu(on_select, None)
+    }
+
+    /// As [`Self::element`], and a right click selects the button under it and opens `on_menu`'s rows.
+    pub fn element_with_menu(
+        self,
+        on_select: impl Fn(u8, &mut Window, &mut App) + 'static,
+        on_menu: Option<OnMenu>,
+    ) -> impl IntoElement {
         let on_select: OnSelect = Rc::new(on_select);
         // The callouts are laid out in here: where they go depends on the box's size.
         canvas(
@@ -62,7 +76,7 @@ impl Diagram {
                     true => Fit::top(size),
                     false => Fit::new(size),
                 };
-                let mut overlay = self.overlay(fit, bounds, on_select, cx);
+                let mut overlay = self.overlay(fit, bounds, on_select, on_menu, cx);
                 let space = bounds.size.map(AvailableSpace::Definite);
                 overlay.prepaint_as_root(bounds.origin, space, window, cx);
                 (self, fit, overlay)
@@ -217,6 +231,7 @@ impl Diagram {
         fit: Fit,
         bounds: Bounds<Pixels>,
         on_select: OnSelect,
+        on_menu: Option<OnMenu>,
         cx: &App,
     ) -> AnyElement {
         let p = cx.palette();
@@ -255,11 +270,13 @@ impl Diagram {
                 .w(px(to - from))
                 .flex()
                 .when(left, |row| row.justify_end());
-            Some(row.child(self.callout(callout, left, k, on_select.clone(), p)))
+            Some(row.child(self.callout(callout, left, k, (on_select.clone(), on_menu.clone()), p)))
         });
         let origin = bounds.origin;
         let disabled = self.disabled;
-        div()
+        // Which part the pointer went down on: the menu opens after, and reads it.
+        let pressed = Rc::new(Cell::new(None));
+        let diagram = div()
             .id("diagram")
             .test_support()
             .relative()
@@ -268,14 +285,30 @@ impl Diagram {
             .children(captions)
             .children(callouts)
             .when(!disabled, |diagram| {
-                diagram.on_click(move |event, window, cx| {
-                    let at = event.position() - origin;
-                    if let Some(button) = layout::hit(fit.to_frame((at.x.into(), at.y.into()))) {
-                        on_select(button, window, cx);
-                    }
-                })
-            })
-            .into_any_element()
+                let (on_right, pressed) = (on_select.clone(), pressed.clone());
+                diagram
+                    .on_click(move |event, window, cx| {
+                        let at = event.position() - origin;
+                        if let Some(button) = layout::hit(fit.to_frame((at.x.into(), at.y.into())))
+                        {
+                            on_select(button, window, cx);
+                        }
+                    })
+                    .on_mouse_down(MouseButton::Right, move |event, window, cx| {
+                        let at = event.position - origin;
+                        let hit = layout::hit(fit.to_frame((at.x.into(), at.y.into())));
+                        pressed.set(hit);
+                        if let Some(button) = hit {
+                            on_right(button, window, cx);
+                        }
+                    })
+            });
+        match on_menu {
+            Some(menu) if !disabled => {
+                with_context_menu(diagram, move |cx| menu(pressed.get(), cx)).into_any_element()
+            }
+            _ => diagram.into_any_element(),
+        }
     }
 
     /// One callout, a focusable button: label, dot (set here), G-key and tag, mirrored on the
@@ -285,9 +318,9 @@ impl Diagram {
         callout: &Callout,
         left: bool,
         k: f32,
-        on_select: OnSelect,
+        (on_select, on_menu): (OnSelect, Option<OnMenu>),
         p: &Palette,
-    ) -> impl IntoElement + use<> {
+    ) -> AnyElement {
         let size = move |points: f32| px(points * k);
         let number = callout.button;
         let selected = self.is_selected(Some(number));
@@ -334,6 +367,7 @@ impl Diagram {
         let accent = p.accent;
         let (selected_bg, hover_bg) = (p.selected, p.panel);
         let disabled = self.disabled;
+        let on_right = on_select.clone();
         let button = div()
             .id(("callout", usize::from(number)))
             .test_support()
@@ -365,7 +399,7 @@ impl Diagram {
                         on_select(number, window, cx);
                     })
             });
-        if left {
+        let button = if left {
             // The G-keys line up in a 28 column, the dot at its start.
             let gap = if dot.is_some() { 4. } else { 8. };
             let column = div()
@@ -389,6 +423,16 @@ impl Diagram {
                 .children(tag.map(|tag| tag.ml(size(7.))))
                 .children(dot.map(|dot| dot.ml(size(6.))))
                 .child(label.ml(size(6.)))
+        };
+        match on_menu {
+            // The menu opens after this runs, so it is about the right-clicked button.
+            Some(menu) if !disabled => {
+                let button = button.on_mouse_down(MouseButton::Right, move |_, window, cx| {
+                    on_right(number, window, cx);
+                });
+                with_context_menu(button, move |cx| menu(Some(number), cx)).into_any_element()
+            }
+            _ => button.into_any_element(),
         }
     }
 }

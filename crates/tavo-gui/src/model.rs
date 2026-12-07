@@ -74,10 +74,11 @@ pub fn inheritance(list: &[ProfileSummary], id: &ProfileId) -> String {
     if *id == ProfileId::default_id() {
         return "base profile".into();
     }
-    let parent = list
-        .iter()
-        .find(|p| p.id == *id)
-        .and_then(|p| p.parent.clone());
+    let found = list.iter().find(|p| p.id == *id);
+    if found.is_some_and(|p| p.standalone) {
+        return "inherits from nothing".into();
+    }
+    let parent = found.and_then(|p| p.parent.clone());
     let parent = parent.unwrap_or_else(ProfileId::default_id);
     format!("inherits from {}", name_of(list, &parent))
 }

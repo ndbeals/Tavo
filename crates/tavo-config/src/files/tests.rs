@@ -147,7 +147,13 @@ fn a_mouse_round_trips_through_a_new_file() {
         report_rate: Some(1000),
         lighting_off: Some(false),
         lighting: BTreeMap::from([
-            ("primary".to_owned(), Lighting::Fixed { rgb: [255, 0, 0] }),
+            (
+                "primary".to_owned(),
+                Lighting::Fixed {
+                    rgb: [255, 0, 0],
+                    brightness: 100,
+                },
+            ),
             ("logo".to_owned(), Lighting::Off),
             (
                 "zone-2".to_owned(),
@@ -174,6 +180,7 @@ fn a_mouse_round_trips_through_a_new_file() {
     let profile = Profile {
         name: "Games".to_owned(),
         parent: Some(id("base")),
+        standalone: false,
         auto_switch: false,
         onboard: Some(2),
         apps: vec!["game.exe".to_owned()],
@@ -207,6 +214,42 @@ fn lighting_needs_a_colour_only_when_fixed() {
     assert!(fails(&lit("effect = \"fixed\"\n")));
     assert!(fails(&lit("effect = \"off\"\nrgb = \"#ff8800\"\n")));
     assert!(fails(&lit("effect = \"fixed\"\nrgb = \"#ff88\"\n")));
+}
+
+#[test]
+fn fixed_brightness_is_optional_and_checked() {
+    let lit =
+        |body: &str| format!("version = 1\nname = \"a\"\n[mice.g502.lighting.primary]\n{body}");
+    let read = |body: &str| profile_of(&lit(body)).mice["g502"].lighting["primary"].clone();
+    let fixed = |brightness| Lighting::Fixed {
+        rgb: [255, 136, 0],
+        brightness,
+    };
+    assert_eq!(read("effect = \"fixed\"\nrgb = \"#ff8800\"\n"), fixed(100));
+    assert_eq!(
+        read("effect = \"fixed\"\nrgb = \"#ff8800\"\nbrightness = 30\n"),
+        fixed(30)
+    );
+    assert!(fails(&lit(
+        "effect = \"fixed\"\nrgb = \"#ff8800\"\nbrightness = 0\n"
+    )));
+    assert!(fails(&lit("effect = \"off\"\nbrightness = 30\n")));
+    // Full brightness isn't written, anything else is.
+    let write = |brightness| {
+        let mut profile = profile_of(&lit("effect = \"off\"\n"));
+        let zone = profile
+            .mice
+            .get_mut("g502")
+            .unwrap()
+            .lighting
+            .get_mut("primary");
+        *zone.unwrap() = fixed(brightness);
+        ProfileFile(profile)
+            .patch(&lit("effect = \"off\"\n"))
+            .unwrap()
+    };
+    assert!(!write(100).contains("brightness"));
+    assert!(write(30).contains("brightness = 30"));
 }
 
 #[test]
@@ -274,4 +317,16 @@ fn settings_patch_round_trips() {
         .patch("version = 1\n")
         .unwrap();
     assert_eq!(SettingsFile::read(&text).unwrap().value.0, settings);
+}
+
+#[test]
+fn standalone_is_read_and_written_only_when_set() {
+    let text = "version = 1\nname = \"A\"\n";
+    assert!(!profile_of(text).standalone);
+    let solo = profile_of(&format!("{text}standalone = true\n"));
+    assert!(solo.standalone);
+    let written = ProfileFile(solo).to_value();
+    assert!(format!("{written:?}").contains("standalone"));
+    let plain = ProfileFile(profile_of(text)).to_value();
+    assert!(!format!("{plain:?}").contains("standalone"));
 }

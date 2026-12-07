@@ -25,6 +25,7 @@ impl SendInputTyper {
         let thread = std::thread::Builder::new()
             .name("sendinput".into())
             .spawn(move || {
+                crate::priority::make_thread_urgent("sendinput");
                 for input in rx {
                     let events: Vec<INPUT> = to_raw(&input).iter().map(to_input).collect();
                     if events.is_empty() {

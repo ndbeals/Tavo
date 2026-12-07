@@ -89,6 +89,12 @@ pub enum ProfileProblem {
         mouse: String,
         dpi: u16,
     },
+    /// `profile`'s stages, in number order, don't rise: stage 1 isn't the lowest DPI, so the
+    /// mouse's DPI buttons go the wrong way. A stage edit of the profile sorts its own stages.
+    StagesNotAscending {
+        profile: ProfileId,
+        mouse: String,
+    },
     /// `button` runs or stops a macro no profile in the chain defines.
     MissingMacro {
         profile: ProfileId,
@@ -145,6 +151,7 @@ impl ProfileProblem {
             ProfileProblem::UnsupportedZone { .. }
                 | ProfileProblem::UnsupportedEffect { .. }
                 | ProfileProblem::UnsupportedDpi { .. }
+                | ProfileProblem::StagesNotAscending { .. }
                 | ProfileProblem::NotOnboard { .. }
                 | ProfileProblem::FirmwareMacroButton { .. }
         )
@@ -155,7 +162,7 @@ impl ProfileProblem {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Resolved {
     pub profile: ProfileId,
-    /// The profile first, `default` last.
+    /// The profile first, `default` last (a standalone profile ends the chain, without `default`).
     pub chain: Vec<ProfileId>,
     pub mice: BTreeMap<String, ResolvedMouse>,
     pub macros: BTreeMap<String, Sourced<MacroDef>>,
@@ -165,7 +172,8 @@ pub struct Resolved {
     pub problems: Vec<ProfileProblem>,
 }
 
-/// `id`, its parents, then `default`. A missing parent or a cycle ends the walk there; a cycle is
+/// `id`, its parents, then `default`, unless a profile on the way is standalone: the chain ends
+/// there. A missing parent or a cycle ends the walk there; a cycle is
 /// reported on the profile whose parent closes it. `default`'s own parent is ignored.
 pub fn chain(
     profiles: &BTreeMap<ProfileId, Profile>,
@@ -174,7 +182,8 @@ pub fn chain(
     let default = ProfileId::default_id();
     let mut out = vec![id.clone()];
     let mut problem = None;
-    while let Some(cur) = out.last().filter(|c| **c != default) {
+    let standalone = |id: &ProfileId| profiles.get(id).is_some_and(|p| p.standalone);
+    while let Some(cur) = out.last().filter(|c| **c != default && !standalone(c)) {
         let Some(parent) = profiles.get(cur).and_then(|p| p.parent.clone()) else {
             break;
         };
@@ -196,7 +205,10 @@ pub fn chain(
         }
         out.push(parent);
     }
-    if out.last() != Some(&default) {
+    if out
+        .last()
+        .is_some_and(|last| *last != default && !standalone(last))
+    {
         out.push(default);
     }
     (out, problem)
@@ -399,6 +411,12 @@ pub fn resolve(
     }
     for (key, m) in &mut mice {
         button_problems(profiles, &chain, key, m, &macros, &mut problems);
+        if !m.stages.values().map(|s| s.value).is_sorted() {
+            problems.push(ProfileProblem::StagesNotAscending {
+                profile: active.clone(),
+                mouse: key.clone(),
+            });
+        }
     }
     Resolved {
         profile: active.clone(),

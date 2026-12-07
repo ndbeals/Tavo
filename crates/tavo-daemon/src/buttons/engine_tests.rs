@@ -34,9 +34,15 @@ impl Dpis {
 }
 
 impl DpiSink for Dpis {
-    fn set_dpi(&self, id: &DeviceId, dpi: u16) {
+    fn set_dpi(&self, id: &DeviceId, dpi: u16, _stage: Option<usize>) {
         assert_eq!(*id, mouse());
         self.0.lock().unwrap().push(dpi);
+    }
+
+    fn show_battery(&self, id: &DeviceId, stage: usize) {
+        assert_eq!(*id, mouse());
+        // stage + 10_000 tells it from a DPI in the same list
+        self.0.lock().unwrap().push(10_000 + stage as u16);
     }
 }
 
@@ -350,6 +356,20 @@ async fn dpi_shift_restores_stage() {
     h.press(&[]);
     h.at(2).await;
     assert_eq!(h.dpi.take(), [1600]);
+}
+
+/// The battery button asks for the charge on the DPI lights and gives the current stage to go back to.
+#[tokio::test(start_paused = true)]
+async fn battery_button_keeps_the_stage_to_restore() {
+    let h = Harness::new(bindings(vec![
+        (1, ButtonAction::Dpi(DpiAction::Next)),
+        (9, ButtonAction::Battery),
+    ]));
+    h.click(1);
+    h.click(9);
+    h.at(1).await;
+    // 3200 is stage 2 (from 0); 10_000 marks the battery call, which gets that stage back
+    assert_eq!(h.dpi.take(), [3200, 10_000 + 2]);
 }
 
 #[tokio::test(start_paused = true)]

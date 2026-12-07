@@ -62,9 +62,13 @@ fn child_overrides_one_stage_inherits_the_rest() {
 fn three_levels() {
     let mut ps = base();
     let mut fps = prof(Some("default"));
-    mouse(&mut fps)
-        .lighting
-        .insert("primary".into(), Lighting::Fixed { rgb: [1, 2, 3] });
+    mouse(&mut fps).lighting.insert(
+        "primary".into(),
+        Lighting::Fixed {
+            rgb: [1, 2, 3],
+            brightness: 100,
+        },
+    );
     set(&mut ps, "fps", fps);
     set(&mut ps, "cs2", prof(Some("fps")));
     let r = resolve(&ps, &id("cs2"), None);
@@ -111,12 +115,20 @@ fn lighting_lock_wins() {
         .insert("logo".into(), Lighting::Off);
     set(&mut ps, "chill", chill);
     let mut cs2 = prof(Some("default"));
-    mouse(&mut cs2)
-        .lighting
-        .insert("logo".into(), Lighting::Fixed { rgb: [9, 9, 9] });
-    mouse(&mut cs2)
-        .lighting
-        .insert("primary".into(), Lighting::Fixed { rgb: [1, 1, 1] });
+    mouse(&mut cs2).lighting.insert(
+        "logo".into(),
+        Lighting::Fixed {
+            rgb: [9, 9, 9],
+            brightness: 100,
+        },
+    );
+    mouse(&mut cs2).lighting.insert(
+        "primary".into(),
+        Lighting::Fixed {
+            rgb: [1, 1, 1],
+            brightness: 100,
+        },
+    );
     set(&mut ps, "cs2", cs2);
     let r = resolve(&ps, &id("cs2"), Some(&id("chill")));
     let l = &r.mice[KEY].lighting;
@@ -426,4 +438,56 @@ fn slot_problems_find_duplicates_and_default() {
             }
         ]
     );
+}
+
+#[test]
+fn sort_stages_keeps_numbers_and_moves_the_default_with_its_entry() {
+    let mut dpi = Dpi {
+        stages: BTreeMap::from([(1, 2900), (2, 1200), (4, 400), (5, 2900)]),
+        default_stage: Some(1),
+        shift: Some(400),
+    };
+    dpi.sort_stages();
+    assert_eq!(
+        dpi.stages,
+        BTreeMap::from([(1, 400), (2, 1200), (4, 2900), (5, 2900)])
+    );
+    // The default was the first 2900; ties keep number order, so it is now stage 4.
+    assert_eq!(dpi.default_stage, Some(4));
+    assert_eq!(dpi.shift, Some(400));
+}
+
+#[test]
+fn out_of_order_stages_are_warned_about() {
+    let mut ps = base();
+    assert!(
+        resolve(&ps, &ProfileId::default_id(), None)
+            .problems
+            .is_empty()
+    );
+    let mut cs2 = prof(Some("default"));
+    mouse(&mut cs2).dpi.stages.insert(2, 3200);
+    set(&mut ps, "cs2", cs2);
+    let problems = resolve(&ps, &id("cs2"), None).problems;
+    let wanted = ProfileProblem::StagesNotAscending {
+        profile: id("cs2"),
+        mouse: KEY.into(),
+    };
+    assert_eq!(problems, [wanted]);
+    assert!(problems[0].is_warning());
+}
+
+#[test]
+fn a_standalone_profile_ends_the_chain_before_default() {
+    let mut ps = base();
+    let mut solo = prof(Some("default"));
+    solo.standalone = true;
+    set(&mut ps, "solo", solo);
+    set(&mut ps, "kid", prof(Some("solo")));
+    assert_eq!(chain(&ps, &id("solo")).0, [id("solo")]);
+    assert_eq!(chain(&ps, &id("kid")).0, [id("kid"), id("solo")]);
+    // Nothing of default's reaches it, and nothing is a problem.
+    let r = resolve(&ps, &id("kid"), None);
+    assert!(r.mice.get(KEY).is_none_or(|m| m.stages.is_empty()));
+    assert_eq!(r.problems, []);
 }
