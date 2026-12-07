@@ -155,8 +155,17 @@ impl FakeDaemon {
                 {
                     return Err(refused(format!("{profile} can't inherit from {parent}")));
                 }
-                self.profile_mut(&profile)?.parent = Some(parent);
+                let p = self.profile_mut(&profile)?;
+                (p.parent, p.standalone) = (Some(parent), false);
                 format!("Moved {profile}")
+            }
+            Edit::MakeStandalone { profile } => {
+                if profile == ProfileId::default_id() {
+                    return Err(refused("default has no parent to leave".into()));
+                }
+                let p = self.profile_mut(&profile)?;
+                (p.parent, p.standalone) = (None, true);
+                format!("Made {profile} standalone")
             }
             Edit::DeleteProfile { profile } => {
                 self.delete(&profile)?;
@@ -248,7 +257,9 @@ impl FakeDaemon {
         let gone = gone.ok_or_else(|| refused(format!("no profile {id}")))?;
         let up = gone.parent.unwrap_or_else(ProfileId::default_id);
         for child in self.profiles.values_mut() {
-            if child.parent.as_ref() == Some(id) {
+            if child.parent.as_ref() == Some(id) && gone.standalone {
+                (child.parent, child.standalone) = (None, true);
+            } else if child.parent.as_ref() == Some(id) {
                 child.parent = Some(up.clone());
             }
         }
@@ -339,6 +350,12 @@ impl FakeDaemon {
         let profile = profile.ok_or_else(|| refused(format!("no profile {id}")))?;
         let extra = self.overlay.entry(id.clone()).or_default();
         let own = profile.mice.entry(mouse).or_default();
+        let stages = settings.iter().any(|s| {
+            matches!(
+                s,
+                MouseSetting::DpiStage { .. } | MouseSetting::DefaultStage(_)
+            )
+        });
         for setting in settings {
             match setting {
                 MouseSetting::LightingOff(off) => extra.lighting_off = off,
@@ -374,6 +391,9 @@ impl FakeDaemon {
                     };
                 }
             }
+        }
+        if stages {
+            own.dpi.sort_stages();
         }
         // So that resetting the last setting leaves the profile as if it never had one.
         profile.mice.retain(|_, m| *m != MouseSettings::default());
@@ -816,6 +836,44 @@ mod tests {
         assert!(send(&mut daemon, Request::Edit(slot("default", Some(2)))).is_err());
         ok(&mut daemon, slot("games", Some(4)));
         assert_eq!(state(&daemon, "games"), OnboardState::OutOfDate);
+    }
+
+    #[test]
+    fn fake_diff_lists_what_changed_since_the_save() {
+        let mut daemon = FakeDaemon::seeded();
+        let diff = |daemon: &FakeDaemon| detail(daemon, "racing").reply.onboard_diff;
+        assert!(diff(&daemon).is_some(), "racing has a slot");
+        assert_eq!(detail(&daemon, "games").reply.onboard_diff, None);
+
+        let saved = send(&mut daemon, Request::SaveToMouse(id("racing")));
+        assert!(matches!(saved, Ok(Reply::Saved(_))), "{saved:?}");
+        let d = diff(&daemon).unwrap();
+        assert_eq!((d.rows.len(), d.matching), (0, 24), "{d:?}");
+        assert!(d.read_at.is_some());
+        assert!(!d.unread_bytes_differ);
+
+        let stage = vec![MouseSetting::DpiStage {
+            stage: 2,
+            dpi: Some(1234),
+        }];
+        set(&mut daemon, "racing", stage);
+        let d = diff(&daemon).unwrap();
+        let rows: Vec<_> = d.rows.iter().map(|r| (&*r.setting, &*r.profile)).collect();
+        assert_eq!(rows, [("DPI stage 2", "1234")], "{d:?}");
+        assert_eq!(d.matching, 23);
+        undo(&mut daemon);
+        assert_eq!(diff(&daemon).unwrap().rows, []);
+
+        // Lighting isn't stored on the mouse: out of date, with nothing the list can name.
+        let off = vec![MouseSetting::LightingOff(Some(true))];
+        set(&mut daemon, "racing", off);
+        let d = diff(&daemon).unwrap();
+        assert_eq!(
+            detail(&daemon, "racing").reply.onboard.unwrap().state,
+            OnboardState::OutOfDate
+        );
+        assert_eq!(d.rows, []);
+        assert!(d.unread_bytes_differ, "{d:?}");
     }
 
     #[test]
