@@ -986,12 +986,11 @@ struct Tree {
 
 impl Render for Tree {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .w(px(300.))
-            .h(px(200.))
-            .child(ProfileTree::new(&self.state, |_, _, _| {
-                ProfileRow::default()
-            }))
+        div().w(px(300.)).h(px(200.)).child(ProfileTree::new(
+            &self.state,
+            |_, _, _| ProfileRow::default(),
+            std::rc::Rc::new(|_, _, _, _| {}),
+        ))
     }
 }
 
@@ -1047,6 +1046,127 @@ fn tree_label_selects_and_only_the_chevron_toggles(cx: &mut TestAppContext) {
     assert!(!shown(window, "profile-shooter", cx));
     click(window, "chevron-games", cx);
     assert!(shown(window, "profile-shooter", cx));
+}
+
+/// A list's diff, rows given as (setting, profile, mouse).
+fn diff(rows: &[(&str, &str, &str)]) -> tavo_core::OnboardDiff {
+    tavo_core::OnboardDiff {
+        rows: rows
+            .iter()
+            .map(|(setting, profile, mouse)| tavo_core::DiffRow {
+                setting: setting.to_string(),
+                profile: profile.to_string(),
+                mouse: mouse.to_string(),
+            })
+            .collect(),
+        ..Default::default()
+    }
+}
+
+struct DiffProbe(tavo_core::OnboardDiff);
+
+impl Render for DiffProbe {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let now = std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
+        div().w(px(700.)).child(OnboardDiffList::new(&self.0, now))
+    }
+}
+
+/// Which of the list's elements show for `diff`: (rows, matches, unread, cannot, note).
+fn drawn(
+    diff: tavo_core::OnboardDiff,
+    cx: &mut TestAppContext,
+) -> (usize, bool, bool, bool, bool) {
+    let window = cx.update(|cx| {
+        start(cx);
+        gpui_kit::open_window(Default::default(), cx, move |_, cx| {
+            cx.new(|_| DiffProbe(diff))
+        })
+        .expect("open window")
+        .0
+    });
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let rows = (0..8usize)
+            .filter(|&i| window.try_find(("diff-row", i)).is_some())
+            .count();
+        let has = |id: &'static str| window.try_find(id).is_some();
+        (
+            rows,
+            has("diff-matches"),
+            has("diff-unread"),
+            has("diff-cannot"),
+            has("diff-note"),
+        )
+    })
+    .unwrap()
+}
+
+#[gpui_kit::test]
+fn a_diff_lists_each_row_and_the_not_stored_note(cx: &mut TestAppContext) {
+    let two = diff(&[
+        ("Report rate", "1000 Hz", "500 Hz"),
+        ("G6 button", "Ctrl+V", "unset"),
+    ]);
+    assert_eq!(drawn(two, cx), (2, false, false, false, true));
+}
+
+#[gpui_kit::test]
+fn an_empty_diff_matches_the_mouse(cx: &mut TestAppContext) {
+    assert_eq!(drawn(diff(&[]), cx), (0, true, false, false, true));
+}
+
+/// A slot that differs in bytes nothing reads must not read as "matches".
+#[gpui_kit::test]
+fn unread_bytes_are_not_a_match(cx: &mut TestAppContext) {
+    let mut d = diff(&[]);
+    d.unread_bytes_differ = true;
+    assert_eq!(drawn(d, cx), (0, false, true, false, true));
+}
+
+/// Nothing could be compared: the reason, and no rows, and above all no "matches".
+#[gpui_kit::test]
+fn cannot_compare_says_why_and_shows_no_rows(cx: &mut TestAppContext) {
+    let mut d = diff(&[("Report rate", "1000 Hz", "500 Hz")]);
+    d.cannot_compare = Some("macro sector 6 failed its checksum".into());
+    assert_eq!(drawn(d, cx), (0, false, false, true, true));
+    let mut empty = diff(&[]);
+    empty.cannot_compare = Some("the mouse's profile sector couldn't be read".into());
+    assert_eq!(drawn(empty, cx), (0, false, false, true, true));
+}
+
+#[test]
+fn the_list_says_in_words() {
+    use super::onboard_diff::{NOT_STORED, matching_line, notes, read_line, summary};
+    use std::time::SystemTime;
+    let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
+    let mut d = diff(&[("Report rate", "1000 Hz", "500 Hz")]);
+    d.matching = 23;
+    assert_eq!(summary(&d), "1 setting differs");
+    assert_eq!(matching_line(&d).as_deref(), Some("23 more settings match"));
+    d.matching = 1;
+    assert_eq!(matching_line(&d).as_deref(), Some("1 more setting matches"));
+    d.matching = 0;
+    assert_eq!(matching_line(&d), None);
+    d.rows.push(d.rows[0].clone());
+    assert_eq!(summary(&d), "2 settings differ");
+
+    let mut d = diff(&[]);
+    d.matching = 24;
+    assert_eq!(summary(&d), "Matches the mouse");
+    assert_eq!(matching_line(&d), None, "the summary says it already");
+    d.unread_bytes_differ = true;
+    assert_eq!(summary(&d), "Differs in bytes tavo doesn't read");
+    d.cannot_compare = Some("a sector couldn't be read".into());
+    assert_eq!(summary(&d), "Can't compare: a sector couldn't be read");
+
+    assert_eq!(read_line(&d, now), None);
+    d.read_at = Some(1_000_000 - 3 * 60);
+    assert_eq!(read_line(&d, now).as_deref(), Some("read 3 min ago"));
+
+    d.not_stored = vec!["G5: it switches slots".into()];
+    assert_eq!(notes(&d), ["G5: it switches slots", NOT_STORED]);
 }
 
 #[test]

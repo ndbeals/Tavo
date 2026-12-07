@@ -251,6 +251,24 @@ const SCREENS: &[Screen] = &[
         },
     },
     Screen {
+        id: "25e-diff",
+        size: WINDOW,
+        // Shooter's slot is behind in what it stores: the report rate, a DPI stage and G6.
+        setup: |daemon| {
+            let g502 = "g502-lightspeed";
+            let shooter = daemon.profiles.get_mut(&seed::id("shooter"));
+            if let Some(mouse) = shooter.and_then(|p| p.mice.get_mut(g502)) {
+                let paste = tavo_core::config::parse_combo("ctrl+v").expect("a combo");
+                mouse.report_rate = Some(500);
+                mouse.dpi.stages.insert(2, 1800);
+                mouse
+                    .buttons
+                    .insert("g6".into(), tavo_core::config::ButtonAction::Key(paste));
+            }
+            profiles_with_rail()
+        },
+    },
+    Screen {
         id: "buttons-hostonly",
         size: WINDOW,
         setup: |daemon| {
@@ -445,7 +463,8 @@ pub fn open_dialog(
         "27-scanning" | "27-nogames" => scan_games::open(session, Default::default(), window, cx),
         "25d-notice" => {
             let profile = "Racing".into();
-            show_notice(&Notice::OutOfDate { profile }, window, cx);
+            let base = false;
+            show_notice(&Notice::OutOfDate { profile, base }, window, cx);
         }
         "27-switched" => show_notice(&kinds()[0], window, cx),
         "27-kinds" => kinds().iter().for_each(|n| show_notice(n, window, cx)),
@@ -593,6 +612,20 @@ mod tests {
         assert_eq!(slot("16-profiles"), (Some(OnboardState::Saved), 6));
         assert_eq!(slot("25a-outofdate"), (Some(OnboardState::OutOfDate), 6));
         assert_eq!(slot("25b-notonmouse"), (None, 6));
+    }
+
+    #[test]
+    fn the_diff_screen_has_rows_to_draw() {
+        let mut daemon = FakeDaemon::seeded();
+        (find("25e-diff").expect("25e-diff").setup)(&mut daemon);
+        let found = daemon.snapshot().into_iter().find_map(|m| match m {
+            Inbound::Update(Update::Profiles(all)) => Some(all),
+            _ => None,
+        });
+        let detail = found.expect("profiles").details[&seed::id("shooter")].clone();
+        let diff = detail.reply.onboard_diff.expect("shooter has a slot");
+        let settings: Vec<_> = diff.rows.iter().map(|r| r.setting.as_str()).collect();
+        assert_eq!(settings, ["Report rate", "DPI stage 2", "G6 button"]);
     }
 
     #[gpui_kit::test]
