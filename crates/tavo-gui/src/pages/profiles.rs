@@ -4,6 +4,8 @@
 use std::collections::BTreeSet;
 use std::time::SystemTime;
 
+use std::rc::Rc;
+
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -24,8 +26,9 @@ use crate::protocol::{DeviceKind, LinkWhen, ProfileDetail, Profiles, Request};
 use crate::session::Session;
 use crate::theme::ActivePalette as _;
 use crate::widgets::{
-    Button, Checkbox, IconName, IndexPath, InputEvent, InputState, ProfileRow, ProfileTree, Select,
-    SelectEvent, SelectState, Switch, Tag, TagKind, TextInput, TreeEvent, TreeItem, TreeState,
+    Button, Checkbox, IconName, IndexPath, InputEvent, InputState, OnboardDiffList, ProfileRow,
+    ProfileTree, RowAction, Select, SelectEvent, SelectState, Switch, Tag, TagKind, TextInput,
+    TreeEvent, TreeItem, TreeState, split,
 };
 
 /// The link select's rows, in this order.
@@ -438,7 +441,7 @@ impl ProfilesPage {
     }
 
     /// The search, the tree and its note.
-    fn tree_column(&self, cx: &App) -> impl IntoElement + use<> {
+    fn tree_column(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         fn index(nodes: &[Node], out: &mut Vec<(String, ProfileRow)>) {
             for node in nodes {
                 let row = ProfileRow {
@@ -453,14 +456,20 @@ impl ProfilesPage {
         let p = cx.palette();
         let mut facts = Vec::new();
         index(&self.nodes(cx), &mut facts);
+        let page = cx.entity();
+        let act = Rc::new(
+            move |action, id: ProfileId, window: &mut Window, cx: &mut App| {
+                page.update(cx, |page, cx| match action {
+                    RowAction::NewChild => page.new_profile(Some(id), window, cx),
+                    RowAction::Unparent => page.unparent(id, window, cx),
+                });
+            },
+        );
+        // The panel's edge is the resize handle's hairline.
         div()
-            .w(px(280.))
-            .flex_none()
-            .h_full()
+            .size_full()
             .flex()
             .flex_col()
-            .border_r_1()
-            .border_color(p.border)
             .child(
                 div()
                     .id("profile-search")
@@ -480,11 +489,15 @@ impl ProfilesPage {
                     .min_h_0()
                     .py(px(7.))
                     .px(px(4.))
-                    .child(ProfileTree::new(&self.tree, move |entry, _, _| {
-                        let id = &entry.item().id;
-                        let found = facts.iter().find(|(of, _)| of == id.as_ref());
-                        found.map_or_else(ProfileRow::default, |(_, row)| *row)
-                    })),
+                    .child(ProfileTree::new(
+                        &self.tree,
+                        move |entry, _, _| {
+                            let id = &entry.item().id;
+                            let found = facts.iter().find(|(of, _)| of == id.as_ref());
+                            found.map_or_else(ProfileRow::default, |(_, row)| *row)
+                        },
+                        act,
+                    )),
             )
             .child(
                 div()
@@ -501,11 +514,22 @@ impl ProfilesPage {
             )
     }
 
-    fn new_profile(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// The New profile dialog, under `parent` (none: under `default`).
+    fn new_profile(
+        &mut self,
+        parent: Option<ProfileId>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.commit_name(window, cx);
-        let parent = self.selected.clone();
         let parent = parent.unwrap_or_else(ProfileId::default_id);
         new_profile::open(&self.session, parent, "", window, cx);
+    }
+
+    /// Inherits from nothing, not even `default`.
+    fn unparent(&mut self, profile: ProfileId, window: &mut Window, cx: &mut Context<Self>) {
+        self.commit_name(window, cx);
+        self.send(Request::Edit(Edit::MakeStandalone { profile }), window, cx);
     }
 
     fn scan_games(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -965,6 +989,10 @@ impl ProfilesPage {
                             .child(save_button(state, &self.session, id)),
                     ),
             )
+            .children(
+                (detail.reply.onboard_diff.as_ref())
+                    .map(|diff| OnboardDiffList::new(diff, SystemTime::now())),
+            )
     }
 
     fn detail(&self, columns: u16, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
@@ -1047,9 +1075,15 @@ impl Render for ProfilesPage {
             Button::new("scan-games", "Scan for games")
                 .on_click(cx.listener(|page, _, window, cx| page.scan_games(window, cx)))
                 .into_any_element(),
+            Button::new("new-child-profile", "+ New child profile")
+                .disabled(self.selected.is_none())
+                .on_click(cx.listener(|page, _, window, cx| {
+                    page.new_profile(page.selected.clone(), window, cx)
+                }))
+                .into_any_element(),
             Button::new("new-profile", "+ New profile")
                 .primary()
-                .on_click(cx.listener(|page, _, window, cx| page.new_profile(window, cx)))
+                .on_click(cx.listener(|page, _, window, cx| page.new_profile(None, window, cx)))
                 .into_any_element(),
         ];
         let line = self.active_line(cx);
@@ -1063,14 +1097,13 @@ impl Render for ProfilesPage {
             .text_size(px(13.))
             .line_height(px(18.))
             .child(header)
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .flex()
-                    .child(self.tree_column(cx))
-                    .children(detail),
-            )
+            .child(div().flex_1().min_h_0().child(split(
+                "profiles-split",
+                px(280.),
+                px(200.)..px(520.),
+                self.tree_column(cx),
+                div().size_full().flex().children(detail),
+            )))
     }
 }
 
@@ -1395,6 +1428,32 @@ mod tests {
         assert!(!page.labelled("Report rate · 1000 Hz", cx));
         page.click("show-inherited", cx);
         assert!(page.labelled("Report rate · 1000 Hz", cx));
+    }
+
+    #[gpui_kit::test]
+    fn the_diff_lists_what_changed_since_the_save(cx: &mut TestAppContext) {
+        let mut page = open(cx);
+        let row = |page: &Page, cx: &mut TestAppContext| {
+            cx.update_window(page.window, |_, window, cx| {
+                window.render_frame(cx);
+                window.try_find(("diff-row", 0usize)).is_some()
+            })
+            .unwrap()
+        };
+        assert!(page.shows("onboard-diff", cx));
+        assert!(page.shows("diff-matches", cx));
+        assert!(!row(&page, cx));
+        let rate = mouse("shooter", MouseSetting::ReportRate(Some(500)));
+        page.report(rate, cx);
+        assert!(!page.shows("diff-matches", cx));
+        assert!(row(&page, cx));
+    }
+
+    #[gpui_kit::test]
+    fn a_profile_with_no_slot_has_no_diff(cx: &mut TestAppContext) {
+        let page = open(cx);
+        page.click("profile-games", cx);
+        assert!(!page.shows("onboard-diff", cx));
     }
 
     #[gpui_kit::test]

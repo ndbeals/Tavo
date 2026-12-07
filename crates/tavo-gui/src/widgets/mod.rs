@@ -46,6 +46,7 @@ mod button;
 mod card;
 mod checkbox;
 mod colour_picker;
+mod context_menu;
 mod device;
 mod dialog;
 mod dimmed;
@@ -57,6 +58,7 @@ mod list;
 mod menu;
 mod notice;
 mod number;
+mod onboard_diff;
 mod popover;
 mod radio;
 mod rail;
@@ -66,6 +68,7 @@ mod setting_row;
 mod sidebar;
 mod slider;
 mod spinner;
+mod split;
 mod swatch;
 mod switch;
 mod tag;
@@ -80,13 +83,14 @@ pub use button::{Button, ButtonKind};
 pub use card::Card;
 pub use checkbox::Checkbox;
 pub use colour_picker::ColourPicker;
+pub use context_menu::{MenuEntry, with_context_menu};
 pub use device::{BatteryLine, DeviceBlock, DeviceDropdown, Tone};
 pub use dialog::{
     ConfirmSpec, DialogBody, DialogConfirm, DialogHandle, DialogLive, DialogNow, DialogSpec,
     close_dialogs, confirm, dialog_is_open, open_dialog,
 };
 pub use dimmed::Dimmed;
-pub use dpi_scale::{DpiScale, ScaleDot};
+pub use dpi_scale::{DpiScale, ScaleDot, ScaleState};
 pub use empty::EmptyState;
 pub use gpui_kit::assets::IconName;
 pub use popover::popover_surface;
@@ -105,6 +109,7 @@ pub use list::ListRow;
 pub use menu::{Menu, MenuAction};
 pub use notice::{NoticeKind, notice};
 pub use number::NumberField;
+pub use onboard_diff::OnboardDiffList;
 pub use popover::Popover;
 pub use radio::Radio;
 pub use rail::{Rail, RailItem};
@@ -114,12 +119,13 @@ pub use setting_row::SettingRow;
 pub use sidebar::{NavItem, Sidebar};
 pub use slider::Slider;
 pub use spinner::Spinner;
+pub use split::split;
 pub use swatch::Swatch;
 pub use switch::Switch;
 pub use tag::{Tag, TagKind};
 pub use title_bar::TitleBar;
 pub use tooltip::mono_tooltip;
-pub use tree::{ProfileRow, ProfileTree};
+pub use tree::{ProfileRow, ProfileTree, RowAction};
 
 /// The key bindings the widgets need. Call once, after `gpui_kit::init`.
 pub fn init(cx: &mut gpui_kit::App) {
