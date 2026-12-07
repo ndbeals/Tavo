@@ -1,13 +1,17 @@
 //! On-board memory: profiles compiled to the mouse's flash sectors.
 
 mod compile;
+mod diff;
 mod save;
 
 pub use compile::*;
+pub use diff::*;
 pub use save::*;
 
 #[cfg(test)]
 mod compile_tests;
+#[cfg(test)]
+mod diff_tests;
 
 /// When sector `sector` was last saved, in unix seconds: the newest `saved-sector<N>-<unix>` among
 /// `files`, which only a save that worked leaves ([`record_save`]). A sector with none, saved before
