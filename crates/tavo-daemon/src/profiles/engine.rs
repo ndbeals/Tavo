@@ -54,6 +54,8 @@ struct Flash {
     slot1: OnboardProfile,
     /// Slot 1's sector as read: what a save is compiled over.
     base: Vec<u8>,
+    /// The profile the mouse shipped with, from its ROM; `None` when it can't be read.
+    factory: Option<OnboardProfile>,
     sector_count: u8,
 }
 
@@ -307,6 +309,20 @@ impl ProfileEngine {
             (f.slot1.buttons.iter())
                 .map(|b| (format!("g{}", b.button), fallback_action(&b.binding)))
                 .filter_map(|(name, (action, is_macro))| (!is_macro).then_some((name, action)))
+                .collect()
+        };
+        flash.iter().map(|f| (f.key.clone(), buttons(f))).collect()
+    }
+
+    /// What each button did as the mouse left the factory, by model key, then button name: its ROM
+    /// profile's bindings. A button whose factory action the daemon has no name for (the G502's
+    /// battery indicator) is left out.
+    pub fn factory_defaults(&self) -> BTreeMap<String, BTreeMap<String, ButtonAction>> {
+        let flash = self.shared.lock().unwrap().flash.clone();
+        let buttons = |f: &Flash| {
+            let factory = f.factory.iter().flat_map(|p| p.buttons.iter());
+            (factory.map(|b| (format!("g{}", b.button), fallback_action(&b.binding).0)))
+                .filter(|(_, action)| *action != ButtonAction::Off)
                 .collect()
         };
         flash.iter().map(|f| (f.key.clone(), buttons(f))).collect()
@@ -878,9 +894,18 @@ impl Runner {
                 status.insert(id, state);
             }
         }
-        let mut s = self.shared.lock().unwrap();
-        s.onboard = status;
-        s.diffs = diffs;
+        let changed = {
+            let mut s = self.shared.lock().unwrap();
+            let changed = s.onboard != status || s.diffs != diffs;
+            s.onboard = status;
+            s.diffs = diffs;
+            changed
+        };
+        // A window fetches the profile on `ConfigChanged`, ahead of this pass: tell it to fetch again,
+        // or it keeps the old diff (and a "matches" that no longer holds).
+        if changed {
+            let _ = self.events.send(Event::ConfigChanged);
+        }
     }
 
     /// Chooses the active profile and writes what changed to each mouse.
@@ -1211,10 +1236,14 @@ async fn read_flash(devices: &DeviceManager, mouse: &DeviceInfo) -> Option<Flash
             return Ok(None);
         };
         let base = d.device.read_sector(sector).await?;
+        let factory = (d.device.factory_profile().await)
+            .inspect_err(|e| info!(id = %id.0, error = %e, "no factory profile in ROM"))
+            .ok();
         Ok(Some(Flash {
             id,
             key,
             slot1: decode::onboard_profile(sector, &base),
+            factory,
             directory,
             base,
             sector_count: d.device.sector_count().await?,
@@ -1326,5 +1355,10 @@ impl DpiSink for DeviceDpi {
             }
         });
         mice.push((id.clone(), tx));
+    }
+
+    fn show_battery(&self, id: &DeviceId, stage: usize) {
+        let (devices, mouse) = (self.devices.clone(), id.clone());
+        tokio::spawn(async move { devices.show_battery(&mouse, Some(stage)).await });
     }
 }

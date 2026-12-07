@@ -6,13 +6,13 @@ use std::time::Duration;
 use tavo_core::config::{
     ActiveProfile, ActiveReason, AppSettings, ButtonAction, Dpi, DpiAction, DpiOnSwitch, MacroDef,
     MouseButton, MouseSettings, Profile, ProfileAction, ProfileId, ProfileProblem, Settings, Step,
-    default_profile, parse_combo,
+    Tilt, default_profile, parse_combo,
 };
 use tavo_core::{Lighting, LightingEffect, OnboardDiff, Presence};
 use tavo_hidpp::fake::{Collection, FakeControl, scripted};
 use tavo_hidpp::fixtures::{
-    Exchange, MOUSE, SECTOR1, directory, g502_script, hex, profiles_descr, profiles_descr16, reply,
-    sector_reads,
+    Exchange, MOUSE, SECTOR_SIZE, SECTOR1, directory, g502_script, hex, profiles_descr,
+    profiles_descr16, reply, sector_reads,
 };
 use tavo_hidpp::{Connection, frame};
 use tavo_ipc::transport::Peer;
@@ -70,6 +70,34 @@ fn onboard_read() -> Vec<Exchange> {
     let mut s = vec![reply(0x09, 4, &[], &[0, 1]), profiles_descr()];
     s.extend(sector_reads(0, &directory()));
     s.extend(sector_reads(1, &hex(SECTOR1)));
+    s.extend(sector_reads(0x0101, &rom_profile()));
+    s
+}
+
+/// The G502 LIGHTSPEED's ROM profile (sector 0x0101, read from the mouse 2026-12-07): 1000 Hz,
+/// stages 400 to 6400, G1-G5 mouse buttons, G6 DPI shift, G7 previous DPI, G8 next DPI, G9 the
+/// battery indicator, G10 tilt right, G11 tilt left. Its CRC doesn't hold.
+fn rom_profile() -> Vec<u8> {
+    let mut s = vec![0xFF; SECTOR_SIZE];
+    s[..13].copy_from_slice(&[
+        1, 1, 1, 0x90, 0x01, 0x20, 0x03, 0x40, 0x06, 0x80, 0x0C, 0, 0x19,
+    ]);
+    let bindings: [[u8; 4]; 11] = [
+        [0x80, 1, 0, 1],
+        [0x80, 1, 0, 2],
+        [0x80, 1, 0, 4],
+        [0x80, 1, 0, 8],
+        [0x80, 1, 0, 0x10],
+        [0x90, 7, 0, 0],
+        [0x90, 4, 0, 0],
+        [0x90, 3, 0, 0],
+        [0x90, 0x0C, 0, 0],
+        [0x90, 2, 0, 0],
+        [0x90, 1, 0, 0],
+    ];
+    for (i, b) in bindings.iter().enumerate() {
+        s[32 + 4 * i..][..4].copy_from_slice(b);
+    }
     s
 }
 
@@ -762,6 +790,20 @@ async fn mouse_defaults_are_slot_1s_bindings() {
         buttons.get("g7"),
         Some(&ButtonAction::Dpi(DpiAction::Cycle))
     );
+
+    // The factory ones come from the ROM profile: G7 was DPI down, G9 the battery indicator.
+    let factory = rig.engine.factory_defaults();
+    let shipped = factory.values().next().expect("the ROM profile was read");
+    assert_eq!(
+        shipped.get("g6"),
+        Some(&ButtonAction::Dpi(DpiAction::Shift))
+    );
+    assert_eq!(
+        shipped.get("g7"),
+        Some(&ButtonAction::Dpi(DpiAction::Previous))
+    );
+    assert_eq!(shipped.get("g11"), Some(&ButtonAction::Tilt(Tilt::Left)));
+    assert_eq!(shipped.get("g9"), Some(&ButtonAction::Battery));
 }
 
 #[tokio::test(start_paused = true)]
@@ -1136,6 +1178,33 @@ async fn out_of_date_slot_has_rows() {
     assert_eq!(rows, [("DPI stage 2", "1300", "1200")], "{d:?}");
     assert!(!d.unread_bytes_differ);
     assert_eq!(reads(&ctl), before, "no sector was read again");
+}
+
+/// A window fetches the profile again on `ConfigChanged`: one must follow a new diff, or the
+/// window keeps the old one (a green "matches" after an edit).
+#[tokio::test(start_paused = true)]
+async fn a_new_diff_is_announced_once_stored() {
+    let cfg = config(vec![]);
+    let (mut rig, _ctl) = saved_default(&cfg);
+    default_becomes(&rig.engine, OnboardState::Saved).await;
+    while rig.events.try_recv().is_ok() {}
+
+    rig.config.send(with_default_stage_2(&cfg, 1300)).unwrap();
+    let engine = &rig.engine;
+    let events = &mut rig.events;
+    let announced = async {
+        loop {
+            let event = events.recv().await.expect("the bus stays open");
+            let rows = engine
+                .onboard_diff(&ProfileId::default_id())
+                .map(|d| d.rows.len());
+            if event == Event::ConfigChanged && rows == Some(1) {
+                break;
+            }
+        }
+    };
+    let waited = tokio::time::timeout(Duration::from_secs(30), announced).await;
+    assert!(waited.is_ok(), "no ConfigChanged followed the new diff");
 }
 
 /// Only the name differs, which the diff doesn't read: out of date, and the widget must not say
