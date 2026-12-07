@@ -8,10 +8,11 @@ use tavo_core::config::{
     MouseButton, MouseSettings, Profile, ProfileAction, ProfileId, ProfileProblem, Settings, Step,
     default_profile, parse_combo,
 };
-use tavo_core::{Lighting, LightingEffect, Presence};
+use tavo_core::{Lighting, LightingEffect, OnboardDiff, Presence};
 use tavo_hidpp::fake::{Collection, FakeControl, scripted};
 use tavo_hidpp::fixtures::{
-    Exchange, MOUSE, SECTOR1, directory, g502_script, hex, profiles_descr, reply, sector_reads,
+    Exchange, MOUSE, SECTOR1, directory, g502_script, hex, profiles_descr, profiles_descr16, reply,
+    sector_reads,
 };
 use tavo_hidpp::{Connection, frame};
 use tavo_ipc::transport::Peer;
@@ -742,6 +743,27 @@ async fn retry_resends_host_setup() {
     }
 }
 
+/// What the window shows for a button no profile sets: slot 1's binding, as read on connect.
+#[tokio::test(start_paused = true)]
+async fn mouse_defaults_are_slot_1s_bindings() {
+    let (opener, ctl) = g502_opener(host_script());
+    let rig = rig(opener, config(vec![]));
+    dpi_writes_reach(&ctl, 1).await;
+    let defaults = rig.engine.mouse_defaults();
+    let buttons = defaults
+        .values()
+        .next()
+        .expect("the mouse's slot 1 was read");
+    assert_eq!(
+        buttons.get("g1"),
+        Some(&ButtonAction::Mouse(MouseButton::Left))
+    );
+    assert_eq!(
+        buttons.get("g7"),
+        Some(&ButtonAction::Dpi(DpiAction::Cycle))
+    );
+}
+
 #[tokio::test(start_paused = true)]
 async fn software_bindings_reach_the_button_engine() {
     let (opener, ctl) = g502_opener(host_script());
@@ -1041,6 +1063,127 @@ async fn onboard_status_compares_with_the_mouse() {
     assert_eq!(ctl.writes().len(), before, "slot 1 was not read again");
 }
 
+/// A rig whose slot 1 holds what saving `cfg`'s `default` writes.
+fn saved_default(cfg: &Arc<Config>) -> (Rig, FakeControl) {
+    let saved = image(cfg, &ProfileId::default_id(), G502, 1, &hex(SECTOR1), 0).unwrap();
+    let mut script = vec![reply(0x09, 4, &[], &[0, 1]), profiles_descr()];
+    script.extend(sector_reads(0, &directory()));
+    script.extend(sector_reads(1, &saved.image.profile));
+    script.extend(host_setup());
+    script.extend(set_dpi(ONBOARD_DPI));
+    let (opener, ctl) = g502_opener(script);
+    (rig(opener, cfg.clone()), ctl)
+}
+
+/// `cfg` with default's stage 2 set to `dpi`.
+fn with_default_stage_2(cfg: &Arc<Config>, dpi: u16) -> Arc<Config> {
+    let mut changed = Arc::unwrap_or_clone(cfg.clone());
+    let default = changed.profiles.get_mut(&ProfileId::default_id()).unwrap();
+    default.mice.insert(
+        G502.to_owned(),
+        MouseSettings {
+            dpi: Dpi {
+                stages: BTreeMap::from([(2, dpi)]),
+                default_stage: None,
+                shift: None,
+            },
+            ..MouseSettings::default()
+        },
+    );
+    Arc::new(changed)
+}
+
+fn default_diff(engine: &ProfileEngine) -> OnboardDiff {
+    engine
+        .onboard_diff(&ProfileId::default_id())
+        .expect("a diff for default")
+}
+
+#[tokio::test(start_paused = true)]
+async fn saved_slot_has_no_rows() {
+    let (rig, _ctl) = saved_default(&config(vec![]));
+    default_becomes(&rig.engine, OnboardState::Saved).await;
+    let d = default_diff(&rig.engine);
+    assert_eq!((d.rows.len(), d.matching), (0, 24), "{d:?}");
+    assert_eq!(d.cannot_compare, None);
+    assert!(!d.unread_bytes_differ);
+    assert!(d.read_at.is_some_and(|t| t > 0), "{d:?}");
+}
+
+/// Slot 1 holds stage 2 as 1200; the profile now sets 1300. Nothing is read again.
+#[tokio::test(start_paused = true)]
+async fn out_of_date_slot_has_rows() {
+    let cfg = config(vec![]);
+    let (rig, ctl) = saved_default(&cfg);
+    default_becomes(&rig.engine, OnboardState::Saved).await;
+
+    let reads = |ctl: &FakeControl| {
+        ctl.writes()
+            .iter()
+            .filter(|w| w[2] == 0x09 && w[3] >> 4 == 5)
+            .count()
+    };
+    let before = reads(&ctl);
+    assert!(before > 0);
+    rig.config.send(with_default_stage_2(&cfg, 1300)).unwrap();
+    default_becomes(&rig.engine, OnboardState::OutOfDate).await;
+    let d = default_diff(&rig.engine);
+    let rows: Vec<_> = d
+        .rows
+        .iter()
+        .map(|r| (&*r.setting, &*r.profile, &*r.mouse))
+        .collect();
+    assert_eq!(rows, [("DPI stage 2", "1300", "1200")], "{d:?}");
+    assert!(!d.unread_bytes_differ);
+    assert_eq!(reads(&ctl), before, "no sector was read again");
+}
+
+/// Only the name differs, which the diff doesn't read: out of date, and the widget must not say
+/// "matches".
+#[tokio::test(start_paused = true)]
+async fn out_of_date_with_no_rows_flags_unread_bytes() {
+    let cfg = config(vec![]);
+    let (rig, _ctl) = saved_default(&cfg);
+    default_becomes(&rig.engine, OnboardState::Saved).await;
+
+    let mut renamed = Arc::unwrap_or_clone(cfg);
+    renamed
+        .profiles
+        .get_mut(&ProfileId::default_id())
+        .unwrap()
+        .name = "Renamed".into();
+    rig.config.send(Arc::new(renamed)).unwrap();
+    default_becomes(&rig.engine, OnboardState::OutOfDate).await;
+    let d = default_diff(&rig.engine);
+    assert_eq!(d.rows, []);
+    assert!(d.unread_bytes_differ, "{d:?}");
+    assert_eq!(d.cannot_compare, None);
+}
+
+/// Slot 1's G9 points at macro sector 6, which the mouse doesn't answer for.
+#[tokio::test(start_paused = true)]
+async fn unreadable_macro_sector_cannot_compare() {
+    let mut script = vec![reply(0x09, 4, &[], &[0, 1]), profiles_descr16()];
+    script.extend(sector_reads(0, &directory()));
+    script.extend(sector_reads(1, &hex(SECTOR1)));
+    script.extend(host_setup());
+    script.extend(set_dpi(ONBOARD_DPI));
+    let (opener, _ctl) = g502_opener(script);
+    let rig = rig(opener, config(vec![]));
+    default_becomes(&rig.engine, OnboardState::OutOfDate).await;
+    let d = default_diff(&rig.engine);
+    assert!(d.cannot_compare.is_some(), "{d:?}");
+    assert_eq!(d.rows, []);
+    assert!(!d.unread_bytes_differ);
+}
+
+#[tokio::test(start_paused = true)]
+async fn no_mouse_no_diff() {
+    let rig = rig(Arc::new(FakeOpener::default()), config(vec![]));
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(rig.engine.onboard_diff(&ProfileId::default_id()), None);
+}
+
 #[tokio::test(start_paused = true)]
 async fn switch_waits_the_configured_delay() {
     let mut cfg = Arc::unwrap_or_clone(config(vec![("cs2", profile(&["cs2.exe"], 2, 800))]));
@@ -1255,7 +1398,13 @@ fn red_logo(lights_off_on_lock: bool) -> Arc<Config> {
     let mut cfg = Arc::unwrap_or_clone(config(vec![]));
     cfg.settings.daemon.lights_off_on_lock = lights_off_on_lock;
     let g502 = MouseSettings {
-        lighting: BTreeMap::from([("logo".to_owned(), Lighting::Fixed { rgb: [255, 0, 0] })]),
+        lighting: BTreeMap::from([(
+            "logo".to_owned(),
+            Lighting::Fixed {
+                rgb: [255, 0, 0],
+                brightness: 100,
+            },
+        )]),
         ..MouseSettings::default()
     };
     let default = cfg.profiles.get_mut(&ProfileId::default_id()).unwrap();
