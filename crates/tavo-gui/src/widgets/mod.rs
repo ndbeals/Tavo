@@ -52,8 +52,10 @@ mod dialog;
 mod dimmed;
 mod dpi_scale;
 mod empty;
+mod grid;
 mod icon;
 mod input;
+mod layer_card;
 mod list;
 mod menu;
 mod notice;
@@ -93,6 +95,7 @@ pub use dimmed::Dimmed;
 pub use dpi_scale::{DpiScale, ScaleDot, ScaleState};
 pub use empty::EmptyState;
 pub use gpui_kit::assets::IconName;
+pub use grid::{Grid, GridSource};
 pub use popover::popover_surface;
 // The kit state the wrappers take, so pages need nothing from `gpui_kit::component`.
 pub use gpui_kit::component::IndexPath;
@@ -105,6 +108,7 @@ pub use icon::{Icon, set_material_icons};
 #[cfg(test)]
 pub use icon::{has_both_styles, icon_path, record_icons};
 pub use input::TextInput;
+pub use layer_card::LayerCard;
 pub use list::ListRow;
 pub use menu::{Menu, MenuAction};
 pub use notice::{NoticeKind, notice};

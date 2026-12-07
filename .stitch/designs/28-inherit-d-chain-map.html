@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>tavo — G502 LIGHTSPEED</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "amber-lantern": "#e0af68",
+            "on-error-container": "#ffdad6",
+            "dusk-highlight": "#2C3045",
+            "neon-rose": "#f7768e",
+            "tertiary-fixed-dim": "#f1c040",
+            "inverse-on-surface": "#2f3036",
+            "primary-container": "#7aa2f7",
+            "on-secondary": "#2b3044",
+            "on-tertiary-container": "#4a3700",
+            "moonlit-lavender": "#c0caf5",
+            "faded-comet": "#565f89",
+            "inverse-surface": "#e2e2e9",
+            "surface-container-highest": "#33353a",
+            "primary-fixed": "#d8e2ff",
+            "scroll-thumb": "#414868",
+            "tertiary": "#f1c040",
+            "glacier-cyan": "#7dcfff",
+            "outline": "#8d909d",
+            "on-secondary-container": "#b3b7d1",
+            "on-primary-fixed-variant": "#0c4393",
+            "on-error": "#690005",
+            "on-tertiary-fixed": "#251a00",
+            "surface": "#111318",
+            "surface-dim": "#111318",
+            "outline-variant": "#434751",
+            "tertiary-container": "#ca9d1c",
+            "surface-container": "#1e1f25",
+            "twilight-edge": "#3d4462",
+            "surface-container-lowest": "#0c0e13",
+            "on-tertiary-fixed-variant": "#5a4300",
+            "storm-slate": "#292e42",
+            "on-surface": "#e2e2e9",
+            "tertiary-fixed": "#ffdf98",
+            "on-primary": "#002e6b",
+            "on-secondary-fixed": "#161b2e",
+            "secondary-fixed-dim": "#c1c5df",
+            "on-primary-fixed": "#001a43",
+            "primary": "#aec6ff",
+            "deeper-night": "#161720",
+            "midnight-ink": "#1a1b26",
+            "spring-leaf": "#9ece6a",
+            "error-container": "#93000a",
+            "surface-container-high": "#282a2f",
+            "lifted-slate": "#2d3349",
+            "inverse-primary": "#305cac",
+            "secondary-fixed": "#dde1fc",
+            "secondary": "#c1c5df",
+            "on-primary-container": "#00367d",
+            "surface-variant": "#33353a",
+            "surface-tint": "#aec6ff",
+            "surface-bright": "#37393f",
+            "error": "#ffb4ab",
+            "on-tertiary": "#3f2e00",
+            "background": "#111318",
+            "periwinkle-signal": "#7aa2f7",
+            "primary-fixed-dim": "#aec6ff",
+            "on-secondary-fixed-variant": "#41465b",
+            "secondary-container": "#43485d",
+            "surface-container-low": "#1a1b21",
+            "on-surface-variant": "#c3c6d3",
+            "on-background": "#e2e2e9"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-xs": "4px",
+            "margin": "1rem",
+            "space-lg": "20px",
+            "space-sm": "8px",
+            "gutter": "1rem",
+            "space-xl": "24px",
+            "space-md": "16px"
+          },
+          "fontFamily": {
+            "headline-sm": ["Inter"],
+            "numeric-data": ["JetBrains Mono"],
+            "section-label": ["Inter"],
+            "numeric-display": ["JetBrains Mono"],
+            "button": ["Inter"],
+            "body": ["Inter"]
+          },
+          "fontSize": {
+            "headline-sm": ["15px", { "lineHeight": "20px", "fontWeight": "600" }],
+            "numeric-data": ["12px", { "lineHeight": "16px", "fontWeight": "400" }],
+            "section-label": ["11px", { "lineHeight": "14px", "letterSpacing": "0.05em", "fontWeight": "600" }],
+            "numeric-display": ["20px", { "lineHeight": "24px", "fontWeight": "500" }],
+            "button": ["13px", { "lineHeight": "18px", "fontWeight": "500" }],
+            "body": ["13px", { "lineHeight": "18px", "fontWeight": "400" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 300, 'GRAD' 0, 'opsz' 20;
+    }
+    body {
+      font-family: 'Inter', sans-serif;
+    }
+  </style>
+</head>
+<body class="bg-surface text-moonlit-lavender min-h-screen flex items-center justify-center p-space-sm select-none">
+<!-- Native Windows Desktop App Window (1280 x 760) -->
+<div class="w-[1280px] h-[760px] bg-midnight-ink border border-storm-slate rounded-xl overflow-hidden flex flex-col">
+<!-- 1. Title Bar (34px) -->
+<header class="bg-deeper-night dark:bg-deeper-night h-[34px] border-b border-storm-slate dark:border-storm-slate flex justify-between items-center w-full px-space-md shrink-0">
+<div class="flex items-center gap-space-sm">
+<span class="text-headline-sm font-headline-sm text-moonlit-lavender dark:text-moonlit-lavender tracking-tight">tavo</span>
+</div>
+<div class="flex items-center gap-space-xs">
+<button aria-label="minimize" class="w-7 h-7 flex items-center justify-center rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-dusk-highlight dark:hover:bg-dusk-highlight hover:text-moonlit-lavender dark:hover:text-moonlit-lavender transition-colors duration-150">
+<span class="material-symbols-outlined text-base" data-icon="minimize">minimize</span>
+</button>
+<button aria-label="maximize" class="w-7 h-7 flex items-center justify-center rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-dusk-highlight dark:hover:bg-dusk-highlight hover:text-moonlit-lavender dark:hover:text-moonlit-lavender transition-colors duration-150">
+<span class="material-symbols-outlined text-sm" data-icon="crop_square">crop_square</span>
+</button>
+<button aria-label="close" class="w-7 h-7 flex items-center justify-center rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-neon-rose/20 hover:text-neon-rose transition-colors duration-150">
+<span class="material-symbols-outlined text-base" data-icon="close">close</span>
+</button>
+</div>
+</header>
+<!-- Main Body -->
+<div class="flex flex-1 min-h-0">
+<!-- 2. Sidebar (200px, left) -->
+<aside class="bg-deeper-night dark:bg-deeper-night w-[200px] h-full border-r border-storm-slate dark:border-storm-slate flex flex-col p-space-sm shrink-0">
+<!-- Device Header -->
+<div class="px-space-sm py-space-sm mb-space-sm border-b border-storm-slate">
+<div class="text-headline-sm font-headline-sm text-moonlit-lavender dark:text-moonlit-lavender">G502 LIGHTSPEED</div>
+<div class="flex items-center gap-1.5 mt-space-xs text-numeric-data font-numeric-data">
+<span class="text-spring-leaf font-medium">78%</span>
+<span class="text-faded-comet">· Connected</span>
+</div>
+</div>
+<!-- Navigation -->
+<nav class="flex flex-col gap-space-xs flex-1">
+<a class="flex items-center gap-space-sm h-8 px-space-sm rounded-lg text-body font-body text-on-surface-variant dark:text-on-surface-variant hover:bg-dusk-highlight dark:hover:bg-dusk-highlight hover:text-moonlit-lavender dark:hover:text-moonlit-lavender transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[18px]" data-icon="mouse">mouse</span>
+<span>Buttons</span>
+</a>
+<a class="flex items-center gap-space-sm h-8 px-space-sm rounded-lg text-body font-body text-on-surface-variant dark:text-on-surface-variant hover:bg-dusk-highlight dark:hover:bg-dusk-highlight hover:text-moonlit-lavender dark:hover:text-moonlit-lavender transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[18px]" data-icon="speed">speed</span>
+<span>DPI &amp; Report rate</span>
+</a>
+<a class="flex items-center gap-space-sm h-8 px-space-sm rounded-lg text-body font-body text-on-surface-variant dark:text-on-surface-variant hover:bg-dusk-highlight dark:hover:bg-dusk-highlight hover:text-moonlit-lavender dark:hover:text-moonlit-lavender transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[18px]" data-icon="light_mode">light_mode</span>
+<span>Lighting</span>
+</a>
+<a class="flex items-center gap-space-sm h-8 px-space-sm rounded-lg text-body font-body text-on-surface-variant dark:text-on-surface-variant hover:bg-dusk-highlight dark:hover:bg-dusk-highlight hover:text-moonlit-lavender dark:hover:text-moonlit-lavender transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[18px]" data-icon="keyboard_command_key">keyboard_command_key</span>
+<span>Macros</span>
+</a>
+<a class="flex items-center gap-space-sm h-8 px-space-sm rounded-lg text-body font-body text-periwinkle-signal dark:text-periwinkle-signal border-l-2 border-periwinkle-signal dark:border-periwinkle-signal bg-dusk-highlight dark:bg-dusk-highlight transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[18px]" data-icon="account_tree">account_tree</span>
+<span>Profiles</span>
+</a>
+</nav>
+<!-- Sidebar Footer CTA -->
+<div class="pt-space-sm border-t border-storm-slate">
+<button class="w-full h-7 px-space-sm rounded-lg bg-storm-slate hover:bg-dusk-highlight text-moonlit-lavender text-button font-button transition-colors duration-150">
+            + New profile
+          </button>
+</div>
+</aside>
+<!-- Main Content Area -->
+<main class="flex-1 flex flex-col min-w-0 bg-midnight-ink">
+<!-- 3. Page Header -->
+<div class="px-space-md py-space-sm border-b border-storm-slate flex items-center justify-between shrink-0">
+<div>
+<h1 class="text-headline-sm font-headline-sm text-moonlit-lavender">Profiles</h1>
+<div class="flex items-center gap-1.5 mt-0.5 text-body font-body text-faded-comet">
+<span class="w-2 h-2 rounded-full bg-spring-leaf inline-block"></span>
+<span>Active now: <span class="text-moonlit-lavender">Shooter</span> <span class="font-numeric-data text-numeric-data">(ExampleShooter.exe in focus)</span></span>
+</div>
+</div>
+<div class="flex items-center gap-space-sm">
+<button class="h-7 px-space-sm rounded-lg bg-storm-slate hover:bg-dusk-highlight border border-storm-slate text-moonlit-lavender text-button font-button transition-colors duration-150">
+              Scan for games
+            </button>
+<button class="h-7 px-space-sm rounded-lg bg-periwinkle-signal hover:bg-primary text-on-primary text-button font-button transition-colors duration-150">
+              + New profile
+            </button>
+</div>
+</div>
+<!-- Split Workspace: Profile Tree (230px) + Detail Panel (~850px) -->
+<div class="flex flex-1 min-h-0">
+<!-- 4. Profile Tree Column (230px) -->
+<section class="w-[230px] border-r border-storm-slate flex flex-col p-space-sm shrink-0">
+<!-- Search Box -->
+<div class="relative mb-space-sm">
+<span class="material-symbols-outlined text-[16px] text-faded-comet absolute left-2 top-1.5 pointer-events-none" data-icon="search">search</span>
+<input class="w-full h-7 pl-7 pr-2 bg-deeper-night border border-storm-slate rounded-lg text-body font-body text-moonlit-lavender placeholder:text-faded-comet focus:outline-none focus:border-periwinkle-signal" placeholder="Search profiles or apps" type="text"/>
+</div>
+<!-- Hierarchical Tree -->
+<div class="flex flex-col gap-0.5 text-body font-body">
+<!-- Default -->
+<div class="flex items-center justify-between h-7 px-space-sm rounded-lg hover:bg-dusk-highlight cursor-pointer text-moonlit-lavender">
+<div class="flex items-center gap-1.5 truncate">
+<span class="text-faded-comet text-xs">▾</span>
+<span>Default</span>
+<span class="text-section-label font-section-label text-faded-comet bg-deeper-night px-1 rounded">fallback</span>
+</div>
+<span class="font-numeric-data text-numeric-data text-faded-comet">12 set</span>
+</div>
+<!-- Desktop -->
+<div class="flex items-center justify-between h-7 pl-5 pr-space-sm rounded-lg hover:bg-dusk-highlight cursor-pointer text-moonlit-lavender">
+<div class="flex items-center gap-1.5 truncate">
+<span class="text-faded-comet text-xs">▾</span>
+<span>Desktop</span>
+</div>
+<span class="font-numeric-data text-numeric-data text-faded-comet">4 set</span>
+</div>
+<!-- Browser -->
+<div class="flex items-center justify-between h-7 pl-9 pr-space-sm rounded-lg hover:bg-dusk-highlight cursor-pointer text-on-surface-variant">
+<span>Browser</span>
+<span class="font-numeric-data text-numeric-data text-faded-comet">2 set</span>
+</div>
+<!-- Games -->
+<div class="flex items-center justify-between h-7 pl-5 pr-space-sm rounded-lg hover:bg-dusk-highlight cursor-pointer text-moonlit-lavender">
+<div class="flex items-center gap-1.5 truncate">
+<span class="text-faded-comet text-xs">▾</span>
+<span>Games</span>
+</div>
+<span class="font-numeric-data text-numeric-data text-faded-comet">3 set</span>
+</div>
+<!-- Shooter (selected, green dot) -->
+<div class="flex items-center justify-between h-7 pl-9 pr-space-sm rounded-lg bg-dusk-highlight border-l-2 border-periwinkle-signal cursor-pointer text-moonlit-lavender">
+<div class="flex items-center gap-1.5">
+<span class="w-1.5 h-1.5 rounded-full bg-spring-leaf"></span>
+<span class="font-medium">Shooter</span>
+</div>
+<span class="font-numeric-data text-numeric-data text-periwinkle-signal">6 set</span>
+</div>
+<!-- Strategy -->
+<div class="flex items-center justify-between h-7 pl-9 pr-space-sm rounded-lg hover:bg-dusk-highlight cursor-pointer text-on-surface-variant">
+<span>Strategy</span>
+<span class="font-numeric-data text-numeric-data text-faded-comet">5 set</span>
+</div>
+<!-- Racing -->
+<div class="flex items-center justify-between h-7 pl-9 pr-space-sm rounded-lg hover:bg-dusk-highlight cursor-pointer text-on-surface-variant">
+<span>Racing</span>
+<span class="font-numeric-data text-numeric-data text-faded-comet">4 set</span>
+</div>
+</div>
+</section>
+<!-- 5. Detail Panel (~850px, right) -->
+<section class="flex-1 flex flex-col min-w-0">
+<!-- Top Row: Name, Inherits from, Delete -->
+<div class="px-space-md pt-space-sm pb-space-xs flex items-center justify-between gap-space-md shrink-0">
+<div class="flex items-center gap-space-md">
+<div class="flex items-center gap-space-sm">
+<label class="text-section-label font-section-label text-faded-comet uppercase">Name</label>
+<input class="h-7 w-40 px-space-sm bg-deeper-night border border-storm-slate rounded-lg text-body font-body text-moonlit-lavender focus:outline-none focus:border-periwinkle-signal" type="text" value="Shooter"/>
+</div>
+<div class="flex items-center gap-space-sm">
+<label class="text-section-label font-section-label text-faded-comet uppercase">Inherits from</label>
+<select class="h-7 w-36 px-space-sm bg-deeper-night border border-storm-slate rounded-lg text-body font-body text-moonlit-lavender focus:outline-none focus:border-periwinkle-signal">
+<option selected="">Games</option>
+<option>Default</option>
+<option>Desktop</option>
+</select>
+</div>
+</div>
+<button class="h-7 px-space-sm rounded-lg text-neon-rose hover:bg-neon-rose/10 text-button font-button transition-colors duration-150">
+                Delete
+              </button>
+</div>
+<!-- App Triggers Line -->
+<div class="px-space-md pb-space-sm border-b border-storm-slate flex items-center gap-space-sm text-body font-body text-faded-comet shrink-0">
+<span>Switches here for <span class="font-numeric-data text-numeric-data text-moonlit-lavender">ExampleShooter.exe</span> (in focus), <span class="font-numeric-data text-numeric-data text-moonlit-lavender">Arena\</span> (while running)</span>
+<button class="text-periwinkle-signal hover:underline text-button font-button">Edit</button>
+</div>
+<!-- Inheritance View (Chain Breadcrumb + Mouse Map) -->
+<div class="flex-1 flex flex-col p-space-md gap-space-sm min-h-0">
+<!-- Chain Breadcrumb -->
+<div class="shrink-0">
+<div class="flex items-center gap-space-sm">
+<button class="chain-card px-space-sm py-1.5 rounded-lg bg-deeper-night border border-storm-slate border-t-2 border-t-faded-comet hover:bg-dusk-highlight text-left transition-colors duration-150" data-chain="default">
+<div class="text-body font-body text-moonlit-lavender">Default <span class="text-faded-comet font-numeric-data text-numeric-data">· gives 9</span></div>
+</button>
+<span class="text-faded-comet">→</span>
+<button class="chain-card px-space-sm py-1.5 rounded-lg bg-deeper-night border border-storm-slate border-t-2 border-t-glacier-cyan hover:bg-dusk-highlight text-left transition-colors duration-150" data-chain="games">
+<div class="text-body font-body text-moonlit-lavender">Games <span class="text-glacier-cyan font-numeric-data text-numeric-data">· gives 2</span></div>
+</button>
+<span class="text-faded-comet">→</span>
+<button class="chain-card px-space-sm py-1.5 rounded-lg bg-dusk-highlight border border-storm-slate border-t-2 border-t-periwinkle-signal text-left transition-colors duration-150" data-chain="shooter">
+<div class="text-body font-body text-moonlit-lavender font-medium">Shooter <span class="text-periwinkle-signal font-numeric-data text-numeric-data">· sets 6</span></div>
+</button>
+</div>
+<div class="mt-1 text-section-label font-section-label text-faded-comet">Click a profile to highlight what it gives</div>
+</div>
+<!-- Two-Column Split: Mouse Map (~60%) + DPI/Rate/Lighting (~40%) -->
+<div class="flex-1 grid grid-cols-12 gap-space-md min-h-0">
+<!-- Left (~60% -> 7 cols): Mouse Line Drawing + 11 Callouts + Popover -->
+<div class="col-span-7 bg-deeper-night border border-storm-slate rounded-xl relative p-space-sm flex items-center justify-center overflow-hidden">
+<svg class="w-full h-full" viewbox="0 0 500 380">
+<!-- Mouse Body Outline (Top-Down G502) -->
+<path d="M210,65 C210,45 290,45 290,65 L302,140 C306,195 302,275 288,315 C275,342 225,342 212,315 C198,275 194,195 198,140 Z" fill="#1a1b26" stroke="#565f89" stroke-width="1.5"></path>
+<!-- Left & Right Click Split -->
+<line stroke="#565f89" stroke-width="1.2" x1="250" x2="250" y1="50" y2="145"></line>
+<path d="M200,145 Q250,152 300,145" fill="none" stroke="#565f89" stroke-width="1"></path>
+<!-- Scroll Wheel -->
+<rect fill="#292e42" height="34" rx="4" stroke="#7dcfff" stroke-width="1.2" width="14" x="243" y="82"></rect>
+<!-- G7 & G8 Buttons -->
+<rect fill="#292e42" height="18" rx="2" stroke="#565f89" stroke-width="1" width="12" x="212" y="75"></rect>
+<rect fill="#292e42" height="18" rx="2" stroke="#565f89" stroke-width="1" width="12" x="212" y="98"></rect>
+<!-- G9 Button -->
+<rect fill="#2C3045" height="14" rx="2" stroke="#7aa2f7" stroke-width="1.5" width="10" x="245" y="124"></rect>
+<!-- Side Thumb Rest & G4, G5, G6 -->
+<path d="M198,145 L186,185 L194,245 L202,265" fill="none" stroke="#565f89" stroke-width="1.2"></path>
+<rect fill="#292e42" height="20" rx="2" stroke="#565f89" stroke-width="1" width="8" x="192" y="155"></rect>
+<rect fill="#292e42" height="20" rx="2" stroke="#565f89" stroke-width="1" width="8" x="190" y="180"></rect>
+<rect fill="#2C3045" height="18" rx="2" stroke="#7aa2f7" stroke-width="1.5" width="9" x="187" y="210"></rect>
+<!-- G Logo -->
+<path d="M242,255 A12,12 0 1,0 258,255 L258,250 L250,250" fill="none" stroke="#7aa2f7" stroke-width="1.5"></path>
+<!-- Leader Lines -->
+<polyline fill="none" points="225,65 155,32 135,32" stroke="#565f89" stroke-width="1"></polyline>
+<polyline fill="none" points="275,65 345,32 365,32" stroke="#565f89" stroke-width="1"></polyline>
+<polyline fill="none" points="250,95 345,72 365,72" stroke="#565f89" stroke-width="1"></polyline>
+<polyline fill="none" points="257,100 345,112 365,112" stroke="#565f89" stroke-width="1"></polyline>
+<polyline fill="none" points="243,100 155,72 135,72" stroke="#565f89" stroke-width="1"></polyline>
+<polyline fill="none" points="212,84 155,112 135,112" stroke="#565f89" stroke-width="1"></polyline>
+<polyline fill="none" points="212,107 155,152 135,152" stroke="#565f89" stroke-width="1"></polyline>
+<polyline fill="none" points="250,131 345,152 365,152" stroke="#7aa2f7" stroke-width="1.2"></polyline>
+<polyline fill="none" points="192,165 155,192 135,192" stroke="#565f89" stroke-width="1"></polyline>
+<polyline fill="none" points="190,190 155,232 135,232" stroke="#565f89" stroke-width="1"></polyline>
+<polyline fill="none" points="187,219 155,272 135,272" stroke="#7aa2f7" stroke-width="1.2"></polyline>
+<!-- Left Callouts -->
+<g class="callout" data-source="default">
+<rect fill="#1a1b26" height="22" rx="4" stroke="#565f89" stroke-width="1" width="123" x="12" y="20"></rect>
+<text fill="#c0caf5" font-family="Inter" font-size="11" x="18" y="35">G1 Left click</text>
+</g>
+<g class="callout" data-source="default">
+<rect fill="#1a1b26" height="22" rx="4" stroke="#565f89" stroke-width="1" width="123" x="12" y="60"></rect>
+<text fill="#c0caf5" font-family="Inter" font-size="11" x="18" y="75">G11 Tilt left</text>
+</g>
+<g class="callout" data-source="default">
+<rect fill="#1a1b26" height="22" rx="4" stroke="#565f89" stroke-width="1" width="123" x="12" y="100"></rect>
+<text fill="#c0caf5" font-family="Inter" font-size="11" x="18" y="115">G7 DPI previous</text>
+</g>
+<g class="callout" data-source="default">
+<rect fill="#1a1b26" height="22" rx="4" stroke="#565f89" stroke-width="1" width="123" x="12" y="140"></rect>
+<text fill="#c0caf5" font-family="Inter" font-size="11" x="18" y="155">G8 DPI next</text>
+</g>
+<g class="callout" data-source="default">
+<rect fill="#1a1b26" height="22" rx="4" stroke="#565f89" stroke-width="1" width="123" x="12" y="180"></rect>
+<text fill="#c0caf5" font-family="Inter" font-size="11" x="18" y="195">G5 Forward</text>
+</g>
+<g class="callout" data-source="default">
+<rect fill="#1a1b26" height="22" rx="4" stroke="#565f89" stroke-width="1" width="123" x="12" y="220"></rect>
+<text fill="#c0caf5" font-family="Inter" font-size="11" x="18" y="235">G4 Back</text>
+</g>
+<!-- G6 (Periwinkle Bold) -->
+<g class="callout cursor-pointer" data-source="shooter" id="callout-g6">
+<rect fill="#2C3045" height="22" rx="4" stroke="#7aa2f7" stroke-width="1.5" width="123" x="12" y="260"></rect>
+<text fill="#7aa2f7" font-family="Inter" font-size="11" font-weight="600" x="18" y="275">G6 DPI shift 400</text>
+</g>
+<!-- Right Callouts -->
+<g class="callout" data-source="default">
+<rect fill="#1a1b26" height="22" rx="4" stroke="#565f89" stroke-width="1" width="123" x="365" y="20"></rect>
+<text fill="#c0caf5" font-family="Inter" font-size="11" x="371" y="35">G2 Right click</text>
+</g>
+<g class="callout" data-source="default">
+<rect fill="#1a1b26" height="22" rx="4" stroke="#565f89" stroke-width="1" width="123" x="365" y="60"></rect>
+<text fill="#c0caf5" font-family="Inter" font-size="11" x="371" y="75">G3 Middle click</text>
+</g>
+<g class="callout" data-source="default">
+<rect fill="#1a1b26" height="22" rx="4" stroke="#565f89" stroke-width="1" width="123" x="365" y="100"></rect>
+<text fill="#c0caf5" font-family="Inter" font-size="11" x="371" y="115">G10 Tilt right</text>
+</g>
+<!-- G9 (Periwinkle Bold) -->
+<g class="callout" data-source="shooter">
+<rect fill="#2C3045" height="22" rx="4" stroke="#7aa2f7" stroke-width="1.5" width="123" x="365" y="140"></rect>
+<text fill="#7aa2f7" font-family="Inter" font-size="11" font-weight="600" x="371" y="155">G9 Macro "Reload..."</text>
+</g>
+</svg>
+<!-- Open Popover Anchored on Callout G6 -->
+<div class="absolute bottom-3 left-3 w-64 bg-midnight-ink border border-periwinkle-signal rounded-xl p-space-sm shadow-lg z-10" id="g6-popover">
+<div class="text-body font-body text-moonlit-lavender font-medium">G6 · DPI shift 400 — <span class="text-periwinkle-signal">set by Shooter</span></div>
+<div class="text-numeric-data font-numeric-data text-faded-comet line-through mt-0.5">Games: DPI shift 800</div>
+<div class="mt-space-sm flex justify-end">
+<button class="h-7 px-space-sm rounded-lg bg-storm-slate hover:bg-dusk-highlight text-moonlit-lavender text-button font-button transition-colors duration-150" id="reset-g6-btn">
+                        Reset to Games
+                      </button>
+</div>
+</div>
+</div>
+<!-- Right (~40% -> 5 cols): Compact List DPI, RATE & LIGHTING -->
+<div class="col-span-5 bg-deeper-night border border-storm-slate rounded-xl p-space-sm flex flex-col justify-between overflow-hidden">
+<div>
+<div class="text-section-label font-section-label text-faded-comet uppercase mb-space-sm">DPI, RATE &amp; LIGHTING</div>
+<div class="flex flex-col divide-y divide-storm-slate">
+<!-- Row 1 -->
+<div class="py-2 flex flex-col gap-0.5" data-source="shooter">
+<div class="flex items-center justify-between gap-2">
+<span class="text-body font-body text-on-surface-variant">DPI stages</span>
+<span class="font-numeric-data text-numeric-data text-moonlit-lavender">800 / 1600 / 3200 / 6400 / 12000</span>
+</div>
+<div class="flex items-center justify-between">
+<span class="font-numeric-data text-numeric-data text-faded-comet line-through">was 400 / 800 / 1600</span>
+<span class="flex items-center gap-1 text-section-label font-section-label text-periwinkle-signal"><span class="w-1.5 h-1.5 rounded-full bg-periwinkle-signal"></span>Shooter</span>
+</div>
+</div>
+<!-- Row 2 -->
+<div class="py-2 flex items-center justify-between" data-source="shooter">
+<span class="text-body font-body text-on-surface-variant">Default DPI</span>
+<div class="flex items-center gap-2">
+<span class="font-numeric-data text-numeric-data text-moonlit-lavender">stage 2</span>
+<span class="flex items-center gap-1 text-section-label font-section-label text-periwinkle-signal"><span class="w-1.5 h-1.5 rounded-full bg-periwinkle-signal"></span>Shooter</span>
+</div>
+</div>
+<!-- Row 3 -->
+<div class="py-2 flex items-center justify-between" data-source="games">
+<span class="text-body font-body text-on-surface-variant">Report rate</span>
+<div class="flex items-center gap-2">
+<span class="font-numeric-data text-numeric-data text-moonlit-lavender">1000 Hz</span>
+<span class="flex items-center gap-1 text-section-label font-section-label text-glacier-cyan"><span class="w-1.5 h-1.5 rounded-full bg-glacier-cyan"></span>Games</span>
+</div>
+</div>
+<!-- Row 4 -->
+<div class="py-2 flex flex-col gap-0.5" data-source="shooter">
+<div class="flex items-center justify-between">
+<span class="text-body font-body text-on-surface-variant">Logo lighting</span>
+<span class="font-numeric-data text-numeric-data text-moonlit-lavender">Breathing #FF6B6B</span>
+</div>
+<div class="flex items-center justify-between">
+<span class="font-numeric-data text-numeric-data text-faded-comet line-through">was Fixed #7AA2F7</span>
+<span class="flex items-center gap-1 text-section-label font-section-label text-periwinkle-signal"><span class="w-1.5 h-1.5 rounded-full bg-periwinkle-signal"></span>Shooter</span>
+</div>
+</div>
+<!-- Row 5 -->
+<div class="py-2 flex items-center justify-between" data-source="games">
+<span class="text-body font-body text-on-surface-variant">DPI indicator lighting</span>
+<div class="flex items-center gap-2">
+<span class="font-numeric-data text-numeric-data text-moonlit-lavender">Cycle</span>
+<span class="flex items-center gap-1 text-section-label font-section-label text-glacier-cyan"><span class="w-1.5 h-1.5 rounded-full bg-glacier-cyan"></span>Games</span>
+</div>
+</div>
+<!-- Row 6 -->
+<div class="py-2 flex items-center justify-between" data-source="shooter">
+<span class="text-body font-body text-on-surface-variant">Lighting</span>
+<div class="flex items-center gap-2">
+<span class="font-numeric-data text-numeric-data text-moonlit-lavender">on</span>
+<span class="flex items-center gap-1 text-section-label font-section-label text-periwinkle-signal"><span class="w-1.5 h-1.5 rounded-full bg-periwinkle-signal"></span>Shooter</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Bottom Bar -->
+<div class="px-space-md py-space-sm border-t border-storm-slate flex items-center justify-between shrink-0 bg-deeper-night">
+<span class="font-numeric-data text-numeric-data text-faded-comet">On-board: slot 2 · saved 3 days ago</span>
+<button class="h-7 px-space-sm rounded-lg bg-storm-slate hover:bg-dusk-highlight text-moonlit-lavender text-button font-button flex items-center gap-1.5 transition-colors duration-150">
+<span class="material-symbols-outlined text-[16px] text-amber-lantern" data-icon="memory">memory</span>
+<span>Save to mouse</span>
+</button>
+</div>
+</section>
+</div>
+</main>
+</div>
+</div>
+<script>
+    const g6Callout = document.getElementById('callout-g6');
+    const g6Popover = document.getElementById('g6-popover');
+    const resetG6Btn = document.getElementById('reset-g6-btn');
+
+    g6Callout.addEventListener('click', () => {
+      g6Popover.classList.toggle('hidden');
+    });
+
+    resetG6Btn.addEventListener('click', () => {
+      g6Popover.classList.add('hidden');
+    });
+
+    const chainCards = document.querySelectorAll('.chain-card');
+    chainCards.forEach(card => {
+      card.addEventListener('click', () => {
+        chainCards.forEach(c => c.classList.remove('bg-dusk-highlight'));
+        card.classList.add('bg-dusk-highlight');
+      });
+    });
+  </script>
+</body></html>

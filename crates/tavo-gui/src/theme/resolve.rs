@@ -175,6 +175,16 @@ mod tests {
         ("diagram_line", "#565f89"),
         ("overlay", "#00000080"),
         ("shadow", "#00000073"),
+        ("chain_1", "#bb9af7"),
+        ("chain_2", "#ff9e64"),
+        ("chain_3", "#7dcfff"),
+        ("chain_4", "#1ba79f"),
+        ("chain_5", "#af8f15"),
+        ("chain_6", "#dd628e"),
+        ("chain_7", "#3c95f0"),
+        ("chain_8", "#feb8e6"),
+        ("chain_9", "#fdca3a"),
+        ("chain_10", "#0af2cd"),
     ];
 
     fn bytes(colour: Hsla) -> [u8; 4] {

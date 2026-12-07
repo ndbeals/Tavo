@@ -72,6 +72,29 @@ const SCREENS: &[Screen] = &[
         },
     },
     Screen {
+        id: "29-inherit-grouped",
+        // Tall enough to show the view under the switching section whole.
+        size: (1280., 1400.),
+        setup: |daemon| {
+            let profiles = Opening {
+                view: View::Profiles,
+                ..one_mouse(daemon)
+            };
+            dialog("29-inherit-grouped", profiles)
+        },
+    },
+    Screen {
+        id: "29-inherit-matrix",
+        size: (1280., 1200.),
+        setup: |daemon| {
+            let profiles = Opening {
+                view: View::Profiles,
+                ..one_mouse(daemon)
+            };
+            dialog("29-inherit-matrix", profiles)
+        },
+    },
+    Screen {
         id: "18-settings",
         // 18b's height, which shows every section.
         size: (1280., 1500.),
@@ -454,6 +477,13 @@ pub fn open_dialog(
             let games = seed::id("games");
             profiles.update(cx, |page, cx| page.show_profile(games.clone(), window, cx));
             delete_profile::open(session, games, window, cx);
+        }
+        // The grouped list with Games' card clicked, and the matrix.
+        "29-inherit-grouped" => profiles.update(cx, |page, cx| {
+            page.show_inheritance(false, Some(seed::id("games")), cx)
+        }),
+        "29-inherit-matrix" => {
+            profiles.update(cx, |page, cx| page.show_inheritance(true, None, cx))
         }
         "26-save" => save_to_mouse::open(session, shooter(), window, cx),
         "26-restore" => confirm::restore(&stamp(local(14, 20)), window, cx).detach(),
