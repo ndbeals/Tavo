@@ -53,6 +53,8 @@ pub struct ChangeRow {
     pub value: String,
     /// The colour its lighting shows, if it shows one.
     pub swatch: Option<[u8; 3]>,
+    /// The default stage's place among the DPI stages' values, from 0: numbers can have gaps.
+    pub default_at: Option<usize>,
     /// What gives the shown profile this value for its own.
     pub set: Vec<MouseSetting>,
     /// What inherits it again, if the shown profile sets it.
@@ -161,6 +163,7 @@ pub fn rows(detail: &ProfileDetail) -> Vec<ChangeRow> {
                 label,
                 value,
                 swatch: None,
+                default_at: None,
                 set,
                 reset,
                 from: from.clone(),
@@ -260,12 +263,21 @@ pub fn rows(detail: &ProfileDetail) -> Vec<ChangeRow> {
                 reset,
             );
         }
+        // After the last push, which holds `rows` until then.
+        let default = m.default_stage.as_ref().map(|s| s.value);
+        let at = default.and_then(|d| m.stages.keys().position(|&stage| stage == d));
+        let own =
+            |row: &&mut ChangeRow| row.label == "DPI stages" && row.mouse.as_ref() == Some(mouse);
+        if let Some(row) = rows.iter_mut().find(own) {
+            row.default_at = at;
+        }
     }
     let lit = |label: String, value: String, from: &ProfileId, set, reset| ChangeRow {
         group: Group::Lighting,
         label,
         value,
         swatch: None,
+        default_at: None,
         set: vec![set],
         reset: vec![reset],
         from: from.clone(),
@@ -798,6 +810,24 @@ mod tests {
         let found = cascade(&profiles_of(&daemon), &id("racing")).unwrap();
         let hit = found.settings.iter().find(|s| s.row.label == "DPI stages");
         assert_eq!(hit.unwrap().row.from, id("games"));
+    }
+
+    #[test]
+    fn the_default_stage_is_marked_by_its_place_not_its_number() {
+        let mut daemon = FakeDaemon::seeded();
+        // Stages 1 and 3 are left, and 3 is the default: the second of the two.
+        let gone = MouseSetting::DpiStage {
+            stage: 2,
+            dpi: None,
+        };
+        set(&mut daemon, "default", gone);
+        set(&mut daemon, "default", MouseSetting::DefaultStage(Some(3)));
+        let all = rows(&profiles_of(&daemon).details[&id("desktop")]);
+        let stages = all.iter().find(|r| r.label == "DPI stages").unwrap();
+        assert_eq!(
+            (stages.value.as_str(), stages.default_at),
+            ("400 / 1600", Some(1))
+        );
     }
 
     #[test]
