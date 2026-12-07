@@ -250,4 +250,3 @@ They need the user's OK and G HUB closed.
 - It doesn't cover lighting: a save writes no LED bytes and they aren't decoded, so a slot that differs only there shows "Differs in bytes tavo doesn't read".
 - It caches sectors until a save or a reconnect (as the state does). A change made behind the daemon's back (G HUB) shows only after one of those; the list says when the oldest sector it used was read.
 - A slot's LED-only difference has no test: for `default` the base is the slot itself, so only a renamed profile reaches "unread bytes" in the engine tests.
-- The diff doesn't compare the G-Shift layer (bytes 96..160), which the mouse does store (H4). A G-Shift-only change shows "Differs in bytes tavo doesn't read". Adding "G-Shift G{n}" rows needs the macro pointers in that layer followed too; the spec called it unstored, so the user decides.

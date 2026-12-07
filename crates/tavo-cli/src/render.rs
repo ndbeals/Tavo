@@ -392,9 +392,6 @@ pub fn render_save(r: &SaveReply) -> String {
     out
 }
 
-/// A profile's settings per mouse model, after its on-board slot if it has one. Inherited values
-/// end in `(from ID)` (dimmed when `color`); buttons end in how they run: `(native)`,
-/// `(software)` or `(not on-board)`.
 /// What a slot holds against what saving would write, one indented line each. Nothing for a slot
 /// that matches: the slot line says it is saved.
 fn render_diff(d: &tavo_core::OnboardDiff) -> String {
@@ -409,7 +406,11 @@ fn render_diff(d: &tavo_core::OnboardDiff) -> String {
         ));
     }
     if !d.rows.is_empty() && d.matching > 0 {
-        out.push_str(&format!("  {} more settings match\n", d.matching));
+        let (n, noun) = match d.matching {
+            1 => (1, "setting matches"),
+            n => (n, "settings match"),
+        };
+        out.push_str(&format!("  {n} more {noun}\n"));
     }
     if d.unread_bytes_differ && d.cannot_compare.is_none() && d.rows.is_empty() {
         out.push_str("  differs in bytes tavo doesn't read\n");
@@ -420,6 +421,9 @@ fn render_diff(d: &tavo_core::OnboardDiff) -> String {
     out
 }
 
+/// A profile's settings per mouse model, after its on-board slot if it has one. Inherited values
+/// end in `(from ID)` (dimmed when `color`); buttons end in how they run: `(native)`,
+/// `(software)` or `(not on-board)`.
 pub fn render_resolved(reply: &ProfileReply, color: bool) -> String {
     let r = &reply.resolved;
     let inherits: Vec<&str> = r.chain.iter().skip(1).map(ProfileId::as_str).collect();
@@ -1226,6 +1230,17 @@ mod tests {
 
     #[test]
     fn show_prints_nothing_new_without_a_diff() {
+    #[test]
+    fn show_says_one_more_setting_matches() {
+        let diff = tavo_core::OnboardDiff {
+            rows: vec![row("Report rate", "1000 Hz", "500 Hz")],
+            matching: 1,
+            ..Default::default()
+        };
+        let text = render_resolved(&slot_reply(Some(diff)), false);
+        assert!(text.contains("\n  1 more setting matches\n"), "{text}");
+    }
+
         let text = render_resolved(&slot_reply(None), false);
         assert!(text.ends_with("(out of date on the mouse)\n"), "{text}");
     }

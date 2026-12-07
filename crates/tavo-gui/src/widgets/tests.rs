@@ -1165,11 +1165,7 @@ fn the_list_says_in_words() {
     d.read_at = Some(1_000_000 - 3 * 60);
     assert_eq!(read_line(&d, now).as_deref(), Some("read 3 min ago"));
 
-    // The mouse does store a G-Shift layer (docs/protocol.md H4); the list just doesn't compare it.
-    assert_eq!(
-        NOT_STORED,
-        "Lighting isn't stored on the mouse, and the G-Shift layer isn't compared"
-    );
+    assert_eq!(NOT_STORED, "Lighting isn't stored on the mouse");
     d.not_stored = vec!["G5: it switches slots".into()];
     assert_eq!(notes(&d), ["G5: it switches slots", NOT_STORED]);
 }

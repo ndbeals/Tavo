@@ -1137,7 +1137,10 @@ fn with_default_stage_2(cfg: &Arc<Config>, dpi: u16) -> Arc<Config> {
 
 fn default_diff(engine: &ProfileEngine) -> OnboardDiff {
     engine
-        .onboard_diff(&ProfileId::default_id())
+        .onboard_view()
+        .1
+        .get(&ProfileId::default_id())
+        .cloned()
         .expect("a diff for default")
 }
 
@@ -1146,7 +1149,7 @@ async fn saved_slot_has_no_rows() {
     let (rig, _ctl) = saved_default(&config(vec![]));
     default_becomes(&rig.engine, OnboardState::Saved).await;
     let d = default_diff(&rig.engine);
-    assert_eq!((d.rows.len(), d.matching), (0, 24), "{d:?}");
+    assert_eq!((d.rows.len(), d.matching), (0, 40), "{d:?}");
     assert_eq!(d.cannot_compare, None);
     assert!(!d.unread_bytes_differ);
     assert!(d.read_at.is_some_and(|t| t > 0), "{d:?}");
@@ -1196,7 +1199,10 @@ async fn a_new_diff_is_announced_once_stored() {
         loop {
             let event = events.recv().await.expect("the bus stays open");
             let rows = engine
-                .onboard_diff(&ProfileId::default_id())
+                .onboard_view()
+                .1
+                .get(&ProfileId::default_id())
+                .cloned()
                 .map(|d| d.rows.len());
             if event == Event::ConfigChanged && rows == Some(1) {
                 break;
@@ -1205,6 +1211,17 @@ async fn a_new_diff_is_announced_once_stored() {
     };
     let waited = tokio::time::timeout(Duration::from_secs(30), announced).await;
     assert!(waited.is_ok(), "no ConfigChanged followed the new diff");
+}
+
+/// The state and the diff come from one lock, so a window never pairs a tag with another pass's diff.
+#[tokio::test(start_paused = true)]
+async fn the_state_and_the_diff_are_read_together() {
+    let (rig, _ctl) = saved_default(&config(vec![]));
+    default_becomes(&rig.engine, OnboardState::Saved).await;
+    let default = ProfileId::default_id();
+    let (status, diffs) = rig.engine.onboard_view();
+    assert_eq!(status.get(&default), Some(&OnboardState::Saved));
+    assert_eq!(diffs.get(&default), Some(&default_diff(&rig.engine)));
 }
 
 /// Only the name differs, which the diff doesn't read: out of date, and the widget must not say
@@ -1250,7 +1267,14 @@ async fn unreadable_macro_sector_cannot_compare() {
 async fn no_mouse_no_diff() {
     let rig = rig(Arc::new(FakeOpener::default()), config(vec![]));
     tokio::time::sleep(Duration::from_millis(100)).await;
-    assert_eq!(rig.engine.onboard_diff(&ProfileId::default_id()), None);
+    assert_eq!(
+        rig.engine
+            .onboard_view()
+            .1
+            .get(&ProfileId::default_id())
+            .cloned(),
+        None
+    );
 }
 
 #[tokio::test(start_paused = true)]

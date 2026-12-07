@@ -11,10 +11,8 @@ use crate::assets::MONO_FONT;
 use crate::model::ago;
 use crate::theme::ActivePalette as _;
 
-/// What the list leaves out, whatever the profile says: the slot holds no lighting; it does hold a
-/// G-Shift layer, which isn't decoded here.
-pub(crate) const NOT_STORED: &str =
-    "Lighting isn't stored on the mouse, and the G-Shift layer isn't compared";
+/// What the list leaves out, whatever the profile says: the slot holds no lighting.
+pub(crate) const NOT_STORED: &str = "Lighting isn't stored on the mouse";
 
 /// What the list is about, before it's drawn. "Matches" is the last thing to say: anything the
 /// daemon couldn't compare, and any bytes it doesn't read, come first.

@@ -848,32 +848,53 @@ mod tests {
         let saved = send(&mut daemon, Request::SaveToMouse(id("racing")));
         assert!(matches!(saved, Ok(Reply::Saved(_))), "{saved:?}");
         let d = diff(&daemon).unwrap();
-        assert_eq!((d.rows.len(), d.matching), (0, 24), "{d:?}");
+        assert_eq!((d.rows.len(), d.matching), (0, 40), "{d:?}");
         assert!(d.read_at.is_some());
         assert!(!d.unread_bytes_differ);
 
-        let stage = vec![MouseSetting::DpiStage {
-            stage: 2,
-            dpi: Some(1234),
-        }];
+        let stage = vec![
+            MouseSetting::DpiStage {
+                stage: 2,
+                dpi: Some(1234),
+            },
+            MouseSetting::Shift(Some(400)),
+        ];
         set(&mut daemon, "racing", stage);
         let d = diff(&daemon).unwrap();
         let rows: Vec<_> = d.rows.iter().map(|r| (&*r.setting, &*r.profile)).collect();
-        assert_eq!(rows, [("DPI stage 2", "1234")], "{d:?}");
-        assert_eq!(d.matching, 23);
+        // The shift is a DPI in the profile and a stage on the mouse, as the daemon words it.
+        assert_eq!(
+            rows,
+            [("DPI stage 2", "1234"), ("Shift DPI stage", "stage 1")],
+            "{d:?}"
+        );
+        assert_eq!(d.matching, 38);
         undo(&mut daemon);
         assert_eq!(diff(&daemon).unwrap().rows, []);
 
-        // Lighting isn't stored on the mouse: out of date, with nothing the list can name.
+        // A button changed under G-Shift is a row of its own.
+        let paste = tavo_core::config::parse_combo("ctrl+v").unwrap();
+        let shifted = vec![MouseSetting::Button {
+            button: 6,
+            gshift: true,
+            action: Some(tavo_core::config::ButtonAction::Key(paste)),
+        }];
+        set(&mut daemon, "racing", shifted);
+        let d = diff(&daemon).unwrap();
+        let rows: Vec<_> = d.rows.iter().map(|r| &*r.setting).collect();
+        assert_eq!(rows, ["G-Shift G6 button"], "{d:?}");
+        undo(&mut daemon);
+
+        // Lighting isn't stored on the mouse: the slot stays saved and matches, as the daemon's does.
         let off = vec![MouseSetting::LightingOff(Some(true))];
         set(&mut daemon, "racing", off);
         let d = diff(&daemon).unwrap();
         assert_eq!(
             detail(&daemon, "racing").reply.onboard.unwrap().state,
-            OnboardState::OutOfDate
+            OnboardState::Saved
         );
         assert_eq!(d.rows, []);
-        assert!(d.unread_bytes_differ, "{d:?}");
+        assert!(!d.unread_bytes_differ, "{d:?}");
     }
 
     #[test]

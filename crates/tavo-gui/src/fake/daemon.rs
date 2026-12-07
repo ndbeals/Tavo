@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 use std::time::SystemTime;
 
 use tavo_core::config::{
-    ActiveProfile, ActiveReason, ButtonAction, DpiAction, Profile, ProfileId, Resolved,
-    ResolvedMouse, Route, Sourced, action_text, model_key, onboard_slot, resolve,
+    ActiveProfile, ActiveReason, ButtonAction, DpiAction, MouseButton, Profile, ProfileId,
+    Resolved, ResolvedMouse, Route, Sourced, Tilt, action_text, model_key, onboard_slot, resolve,
 };
 use tavo_core::{DiffRow, OnboardDiff};
 use tavo_ipc::{
@@ -40,6 +40,16 @@ type Content = (
     BTreeMap<String, Sourced<ZoneLighting>>,
     Option<Sourced<bool>>,
 );
+
+/// `resolved` as a slot stores it: without lighting.
+fn without_lighting(resolved: &Resolved) -> Resolved {
+    let mut stored = resolved.clone();
+    for mouse in stored.mice.values_mut() {
+        mouse.lighting.clear();
+        mouse.lighting_off = None;
+    }
+    stored
+}
 
 /// A profile's last save to the mouse.
 struct Written {
@@ -324,8 +334,9 @@ impl FakeDaemon {
         } else {
             onboard_slot(&self.profiles, id)?
         };
-        let held = self.written.get(id).map(|w| &w.content);
-        let state = if held == Some(&self.content(id)) {
+        // What a slot stores: lighting isn't, so a lighting change leaves it saved.
+        let held = self.written.get(id).map(|w| without_lighting(&w.content.0));
+        let state = if held == Some(without_lighting(&self.content(id).0)) {
             OnboardState::Saved
         } else {
             OnboardState::OutOfDate
@@ -379,20 +390,30 @@ impl FakeDaemon {
         let default =
             |m: &ResolvedMouse| (m.default_stage.as_ref()).map(|d| format!("stage {}", d.value));
         compare("Default DPI stage".into(), default(new), default(old));
-        let shift = |m: &ResolvedMouse| m.shift.as_ref().map(|s| format!("{} DPI", s.value));
+        // A stage on the mouse, as the daemon words it; a DPI no stage has can't be stored.
+        let shift = |m: &ResolvedMouse| {
+            let dpi = m.shift.as_ref()?.value;
+            let stage = m.stages.iter().find(|(_, d)| d.value == dpi);
+            Some(stage.map_or_else(|| format!("{dpi} DPI"), |(n, _)| format!("stage {n}")))
+        };
         compare("Shift DPI stage".into(), shift(new), shift(old));
-        for n in 1..=16 {
-            let button = |m: &ResolvedMouse| {
-                (m.buttons.get(&format!("g{n}"))).map(|b| action_text(&b.value))
-            };
-            compare(format!("G{n} button"), button(new), button(old));
+        // The G-Shift layer is a button's own G-Shift setting, else the normal one.
+        for (prefix, shifted) in [("", false), ("G-Shift ", true)] {
+            for n in 1..=16 {
+                let name = format!("g{n}");
+                let button = |m: &ResolvedMouse| {
+                    let own = shifted.then(|| m.gshift.get(&name)).flatten();
+                    own.or(m.buttons.get(&name)).map(|b| action_text(&b.value))
+                };
+                compare(format!("{prefix}G{n} button"), button(new), button(old));
+            }
         }
 
         let read_at = (held.and_then(|w| w.at))
             .and_then(|at| at.duration_since(SystemTime::UNIX_EPOCH).ok())
             .map(|at| at.as_secs());
         Some(OnboardDiff {
-            matching: 24 - rows.len() as u32,
+            matching: 40 - rows.len() as u32,
             unread_bytes_differ: status.state == OnboardState::OutOfDate && rows.is_empty(),
             rows,
             read_at,

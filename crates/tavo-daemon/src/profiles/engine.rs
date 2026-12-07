@@ -247,10 +247,15 @@ impl ProfileEngine {
         self.shared.lock().unwrap().onboard.clone()
     }
 
-    /// What `id`'s slot holds against what saving would write; `None` for a profile with no slot,
-    /// or with no mouse that has on-board profiles.
-    pub fn onboard_diff(&self, id: &ProfileId) -> Option<OnboardDiff> {
-        self.shared.lock().unwrap().diffs.get(id).cloned()
+    /// Each on-board profile's state and diff as one pass left them, under one lock.
+    pub fn onboard_view(
+        &self,
+    ) -> (
+        BTreeMap<ProfileId, OnboardState>,
+        BTreeMap<ProfileId, OnboardDiff>,
+    ) {
+        let s = self.shared.lock().unwrap();
+        (s.onboard.clone(), s.diffs.clone())
     }
 
     /// How each button `resolved` sets runs, by model key, then button name (G-Shift ones as

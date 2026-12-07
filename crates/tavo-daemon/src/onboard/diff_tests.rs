@@ -144,7 +144,7 @@ fn report_rate_and_stage_differ() {
             ("DPI stage 3", "1600", "1200")
         ]
     );
-    assert_eq!(d.matching, 22);
+    assert_eq!(d.matching, 38);
 }
 
 #[test]
@@ -178,7 +178,32 @@ fn a_button_row_names_the_button() {
         profile: Some(edited(&base, |b| b[52..56].fill(0xFF))),
         macros: BTreeMap::new(),
     };
-    assert_eq!(rows(&run(&held, &c)), [("G6 button", "Ctrl+V", "unset")]);
+    // The G-Shift layer follows a button that has no G-Shift setting of its own.
+    let want = [
+        ("G6 button", "Ctrl+V", "Off"),
+        ("G-Shift G6 button", "Ctrl+V", "F16"),
+    ];
+    assert_eq!(rows(&run(&held, &c)), want);
+}
+
+/// 0 and 1 both read as 1000 Hz, but a save writes 1: the byte differs, and the row says why.
+#[test]
+fn a_report_rate_stored_as_zero_is_a_difference() {
+    let base = plain_base();
+    let m = ResolvedMouse {
+        report_rate: Some(src(1000)),
+        ..ResolvedMouse::default()
+    };
+    let c = compile_over(&base, &resolved(m, Vec::new()));
+    let held = HeldSlot {
+        profile: Some(edited(&base, |b| b[0] = 0)),
+        macros: BTreeMap::new(),
+    };
+    let d = run(&held, &c);
+    assert_eq!(
+        rows(&d),
+        [("Report rate", "1000 Hz", "1000 Hz (stored as 0)")]
+    );
 }
 
 #[test]
@@ -195,7 +220,9 @@ fn macro_steps_are_compared() {
             .collect(),
     };
     let d = run(&held, &c);
-    assert_eq!(d.rows.len(), 1, "{:?}", d.rows);
+    // G9 compiles into both layers, so both of its macros differ.
+    let settings: Vec<_> = d.rows.iter().map(|r| r.setting.as_str()).collect();
+    assert_eq!(settings, ["G9 macro", "G-Shift G9 macro"], "{:?}", d.rows);
     assert_eq!(d.rows[0].setting, "G9 macro");
     assert_ne!(d.rows[0].profile, d.rows[0].mouse);
     assert!(d.rows[0].profile.contains("50"), "{:?}", d.rows[0]);
@@ -215,7 +242,8 @@ fn a_macro_moved_with_the_same_steps_is_no_difference() {
     let bytes = binding_bytes(&Binding::Macro { sector, offset: 1 });
     let held = HeldSlot {
         profile: Some(edited(&c.image.profile, |b| {
-            b[32 + 32..32 + 36].copy_from_slice(&bytes)
+            b[64..68].copy_from_slice(&bytes);
+            b[128..132].copy_from_slice(&bytes)
         })),
         macros: BTreeMap::from([(sector, Some(moved))]),
     };
@@ -229,7 +257,10 @@ fn a_pointer_outside_the_slots_macro_sectors_differs() {
         sector: 9,
         offset: 0,
     });
-    let profile = edited(&c.image.profile, |b| b[64..68].copy_from_slice(&outside));
+    let profile = edited(&c.image.profile, |b| {
+        b[64..68].copy_from_slice(&outside);
+        b[128..132].copy_from_slice(&outside);
+    });
     assert_eq!(
         pointed_macro_sectors(&profile, SLOT, SECTORS),
         Vec::<u16>::new()
@@ -240,9 +271,12 @@ fn a_pointer_outside_the_slots_macro_sectors_differs() {
     };
     let d = run(&held, &c);
     assert_eq!(d.cannot_compare, None);
-    assert_eq!(d.rows.len(), 1, "{:?}", d.rows);
-    assert_eq!(d.rows[0].setting, "G9 button");
-    assert_eq!(d.rows[0].mouse, "macro outside this slot");
+    let rows: Vec<_> = d.rows.iter().map(|r| (&*r.setting, &*r.mouse)).collect();
+    let outside = "macro outside this slot";
+    assert_eq!(
+        rows,
+        [("G9 button", outside), ("G-Shift G9 button", outside)]
+    );
 }
 
 #[test]
@@ -327,4 +361,69 @@ fn not_stored_lists_not_onboard_problems() {
     });
     let d = run(&held_from(&c.image), &c);
     assert_eq!(d.not_stored, ["G5: profile buttons would switch slots"]);
+}
+
+#[test]
+fn gshift_buttons_are_compared() {
+    let base = plain_base();
+    let m = ResolvedMouse {
+        gshift: BTreeMap::from([("g4".to_owned(), src(ButtonAction::Key(key("ctrl+v"))))]),
+        ..ResolvedMouse::default()
+    };
+    let c = compile_over(&base, &resolved(m, Vec::new()));
+    let held = HeldSlot {
+        profile: Some(base),
+        macros: BTreeMap::new(),
+    };
+    let d = run(&held, &c);
+    assert_eq!(d.rows.len(), 1, "{:?}", d.rows);
+    assert_eq!(d.rows[0].setting, "G-Shift G4 button");
+    assert_eq!(d.rows[0].profile, "Ctrl+V");
+    assert_ne!(d.rows[0].mouse, "Ctrl+V");
+    assert_eq!(d.matching, 39);
+}
+
+#[test]
+fn gshift_macro_steps_are_compared() {
+    let gshift_macro = |wait| {
+        let m = ResolvedMouse {
+            gshift: BTreeMap::from([("g9".to_owned(), src(ButtonAction::Macro("m".to_owned())))]),
+            ..ResolvedMouse::default()
+        };
+        let macros = vec![("m", once(vec![Step::Wait(wait)]))];
+        compile_over(&plain_base(), &resolved(m, macros))
+    };
+    let (c, other) = (gshift_macro(50), gshift_macro(60));
+    let held = HeldSlot {
+        profile: Some(c.image.profile.clone()),
+        macros: other
+            .image
+            .macros
+            .iter()
+            .map(|(s, b)| (*s, Some(b.clone())))
+            .collect(),
+    };
+    assert_eq!(pointed_macro_sectors(&c.image.profile, SLOT, SECTORS), [6]);
+    let d = run(&held, &c);
+    assert_eq!(d.rows.len(), 1, "{:?}", d.rows);
+    assert_eq!(d.rows[0].setting, "G-Shift G9 macro");
+    // A G-Shift macro whose sector can't be read is no match either.
+    let held = HeldSlot {
+        profile: Some(c.image.profile.clone()),
+        macros: BTreeMap::from([(6, None)]),
+    };
+    assert!(run(&held, &c).cannot_compare.is_some());
+}
+
+#[test]
+fn pointed_sectors_include_the_gshift_layer() {
+    let c = g9_macro(vec![Step::Wait(50)]);
+    let profile = edited(&c.image.profile, |b| {
+        let stop = binding_bytes(&Binding::StopMacro {
+            sector: 11,
+            offset: 0,
+        });
+        b[96..100].copy_from_slice(&stop);
+    });
+    assert_eq!(pointed_macro_sectors(&profile, SLOT, SECTORS), [6, 11]);
 }
