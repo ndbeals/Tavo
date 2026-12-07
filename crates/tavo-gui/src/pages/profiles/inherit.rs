@@ -426,13 +426,6 @@ impl ProfilesPage {
             );
         let pills = stages.then(|| {
             height += STAGES_LINE;
-            let default = shown
-                .cascade
-                .settings
-                .iter()
-                .find(|s| s.row.label == "Default DPI" && s.row.mouse == setting.row.mouse);
-            let default = default.and_then(|s| s.row.value.strip_prefix("stage "));
-            let default = default.and_then(|n| n.parse::<usize>().ok());
             let pills = setting.row.value.split(" / ").enumerate().map(|(n, dpi)| {
                 div()
                     .px(px(6.))
@@ -441,13 +434,13 @@ impl ProfilesPage {
                     .items_center()
                     .gap(px(4.))
                     .border_1()
-                    .border_color(if default == Some(n + 1) {
+                    .border_color(if setting.row.default_at == Some(n) {
                         colour
                     } else {
                         p.border
                     })
                     .rounded(px(4.))
-                    .when(default == Some(n + 1), |pill| {
+                    .when(setting.row.default_at == Some(n), |pill| {
                         pill.child(div().size(px(6.)).rounded_full().bg(colour))
                     })
                     .child(dpi.to_owned())
