@@ -4,9 +4,10 @@ use std::collections::BTreeMap;
 use std::time::SystemTime;
 
 use tavo_core::config::{
-    ActiveProfile, ActiveReason, ButtonAction, DpiAction, Profile, ProfileId, Resolved, Route,
-    Sourced, model_key, onboard_slot, resolve,
+    ActiveProfile, ActiveReason, ButtonAction, DpiAction, Profile, ProfileId, Resolved,
+    ResolvedMouse, Route, Sourced, action_text, model_key, onboard_slot, resolve,
 };
+use tavo_core::{DiffRow, OnboardDiff};
 use tavo_ipc::{
     ConfigStatus, ErrorCode, HistoryStatus, OnboardState, OnboardStatus, ProfileReply,
     ProfileSummary, SaveReply,
@@ -339,6 +340,66 @@ impl FakeDaemon {
         })
     }
 
+    /// What the slot holds against what a save would write now: the settings a slot stores
+    /// (report rate, DPI stages, default and shift, G1-G16) that differ from the last save, each by
+    /// its value; a profile never saved holds nothing. Lighting isn't stored, so a change to it only
+    /// makes the state out of date.
+    fn onboard_diff(&self, id: &ProfileId) -> Option<OnboardDiff> {
+        let status = self.onboard(id)?;
+        let (now, ..) = self.content(id);
+        let held = self.written.get(id);
+        // shortcut: the first mouse; the fake has one until D5
+        let mouse = |r: &Resolved| r.mice.keys().next().cloned();
+        let key = mouse(&now).or_else(|| held.and_then(|w| mouse(&w.content.0)))?;
+        let empty = ResolvedMouse::default();
+        let (new, old) = (
+            now.mice.get(&key).unwrap_or(&empty),
+            held.and_then(|w| w.content.0.mice.get(&key))
+                .unwrap_or(&empty),
+        );
+
+        let mut rows = Vec::new();
+        let mut compare = |setting: String, new: Option<String>, old: Option<String>| {
+            if new != old {
+                let text = |t: Option<String>| t.unwrap_or_else(|| "unset".to_owned());
+                let (profile, mouse) = (text(new), text(old));
+                rows.push(DiffRow {
+                    setting,
+                    profile,
+                    mouse,
+                });
+            }
+        };
+        let hz = |m: &ResolvedMouse| m.report_rate.as_ref().map(|r| format!("{} Hz", r.value));
+        compare("Report rate".into(), hz(new), hz(old));
+        for stage in 1..=5 {
+            let dpi = |m: &ResolvedMouse| m.stages.get(&stage).map(|d| d.value.to_string());
+            compare(format!("DPI stage {stage}"), dpi(new), dpi(old));
+        }
+        let default =
+            |m: &ResolvedMouse| (m.default_stage.as_ref()).map(|d| format!("stage {}", d.value));
+        compare("Default DPI stage".into(), default(new), default(old));
+        let shift = |m: &ResolvedMouse| m.shift.as_ref().map(|s| format!("{} DPI", s.value));
+        compare("Shift DPI stage".into(), shift(new), shift(old));
+        for n in 1..=16 {
+            let button = |m: &ResolvedMouse| {
+                (m.buttons.get(&format!("g{n}"))).map(|b| action_text(&b.value))
+            };
+            compare(format!("G{n} button"), button(new), button(old));
+        }
+
+        let read_at = (held.and_then(|w| w.at))
+            .and_then(|at| at.duration_since(SystemTime::UNIX_EPOCH).ok())
+            .map(|at| at.as_secs());
+        Some(OnboardDiff {
+            matching: 24 - rows.len() as u32,
+            unread_bytes_differ: status.state == OnboardState::OutOfDate && rows.is_empty(),
+            rows,
+            read_at,
+            ..OnboardDiff::default()
+        })
+    }
+
     fn detail(&self, id: &ProfileId) -> ProfileDetail {
         let (resolved, lighting, lighting_off) = self.content(id);
         // Macros need the daemon; the mouse does the rest itself.
@@ -369,10 +430,10 @@ impl FakeDaemon {
                 routes: routes.collect(),
                 mouse_defaults: mouse_defaults.collect(),
                 onboard: self.onboard(id),
+                onboard_diff: self.onboard_diff(id),
                 resolved,
                 // The pages read `lighting`, which the fake keeps as the window's own type.
                 unlocked_lighting: BTreeMap::new(),
-                onboard_diff: None,
             },
             lighting,
             lighting_off,
