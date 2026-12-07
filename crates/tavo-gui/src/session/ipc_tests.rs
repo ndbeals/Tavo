@@ -74,7 +74,9 @@ fn profile_reply(profile: ProfileId) -> ProfileReply {
         },
         routes: BTreeMap::new(),
         onboard: None,
+        mouse_defaults: BTreeMap::new(),
         unlocked_lighting: BTreeMap::new(),
+        onboard_diff: None,
     }
 }
 
@@ -109,6 +111,7 @@ impl Daemon for FakeLink {
                 id: id("default"),
                 name: "Default".into(),
                 parent: None,
+                standalone: false,
                 apps: Vec::new(),
                 running_apps: Vec::new(),
                 auto_switch: true,

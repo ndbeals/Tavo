@@ -5,9 +5,12 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::SystemTime;
 
-use tavo_core::config::{ActiveProfile, ProfileId, Resolved, Route, Settings, Sourced};
+use tavo_core::config::{
+    ActiveProfile, ButtonAction, ProfileId, Resolved, Route, Settings, Sourced,
+};
 use tavo_core::{
-    Battery, DeviceId, DeviceInfo, DeviceKind, Lighting, OnboardProfile, Presence, ProfileSlot,
+    Battery, DeviceId, DeviceInfo, DeviceKind, Lighting, OnboardDiff, OnboardProfile, Presence,
+    ProfileSlot,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -73,6 +76,9 @@ pub struct ProfileSummary {
     pub name: String,
     /// The profile it inherits from; `default` when none is set.
     pub parent: Option<ProfileId>,
+    /// It inherits from nothing, not even `default`.
+    #[serde(default)]
+    pub standalone: bool,
     /// The apps that switch to it when they have focus.
     pub apps: Vec<String>,
     /// The apps that switch to it while they run.
@@ -117,9 +123,16 @@ pub struct ProfileReply {
     pub routes: BTreeMap<String, BTreeMap<String, Route>>,
     /// Its on-board slot and state; `None` for a host-mode profile.
     pub onboard: Option<OnboardStatus>,
+    /// What each button does when no profile sets it: the mouse's own slot 1, by mouse model key,
+    /// then button name (`g7`). A button holding a firmware macro, or with slot 1 unread, is absent.
+    #[serde(default)]
+    pub mouse_defaults: BTreeMap<String, BTreeMap<String, ButtonAction>>,
     /// Its own and inherited lighting by mouse model key, without the app-wide lighting lock that
     /// `resolved` applies.
     pub unlocked_lighting: BTreeMap<String, MouseLighting>,
+    /// What its on-board slot holds against what saving would write; `None` without a slot or a mouse.
+    #[serde(default)]
+    pub onboard_diff: Option<OnboardDiff>,
 }
 
 /// One mouse model's resolved lighting.
@@ -300,8 +313,9 @@ pub enum Event {
         /// What `config.problems` returns now.
         status: ConfigStatus,
     },
-    /// A profile or a setting changed, by an edit or by hand: read them again (also sent as the
-    /// `profiles` snapshot).
+    /// A profile or a setting changed, by an edit or by hand, or the daemon read a mouse's flash
+    /// (which fills in what unset buttons do): read the profiles again (also sent as the `profiles`
+    /// snapshot).
     ConfigChanged,
     /// Whether there is something to undo or redo changed (also sent as the `profiles` snapshot).
     History {

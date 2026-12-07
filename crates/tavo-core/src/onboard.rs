@@ -63,3 +63,31 @@ pub struct ProfileSlot {
     pub sector: u16,
     pub enabled: bool,
 }
+
+/// One setting where a profile differs from what its on-board slot holds.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct DiffRow {
+    /// The window's own label, e.g. "DPI stage 3".
+    pub setting: String,
+    /// What saving the profile would write.
+    pub profile: String,
+    /// What the slot holds now.
+    pub mouse: String,
+}
+
+/// What a slot holds against what saving would write.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct OnboardDiff {
+    /// Differing settings only, in window order: report rate, DPI stages 1-5, default stage, shift stage, G1-G16, macros.
+    pub rows: Vec<DiffRow>,
+    /// How many compared settings are the same.
+    pub matching: u32,
+    /// Why nothing could be compared; then `rows` is empty.
+    pub cannot_compare: Option<String>,
+    /// The slot differs in bytes tavo doesn't read.
+    pub unread_bytes_differ: bool,
+    /// Settings a slot can't hold for this profile, one line each.
+    pub not_stored: Vec<String>,
+    /// Unix seconds the slot was last read from the mouse.
+    pub read_at: Option<u64>,
+}

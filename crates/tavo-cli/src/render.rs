@@ -279,10 +279,11 @@ pub fn unlink_candidates(path: &str, is_dir: impl Fn(&str) -> bool) -> Vec<Strin
     out
 }
 
-/// A profile's parent as the tree sees it: `default` when none is set or the parent doesn't exist.
+/// A profile's parent as the tree sees it: `default` when none is set or the parent doesn't exist,
+/// none for `default` and for a standalone profile (a root of its own).
 fn tree_parent<'a>(reply: &'a ProfilesReply, p: &'a ProfileSummary) -> Option<&'a ProfileId> {
     let default = ProfileId::default_id();
-    if p.id == default {
+    if p.id == default || p.standalone {
         return None;
     }
     p.parent
@@ -297,7 +298,7 @@ fn tree_parent<'a>(reply: &'a ProfilesReply, p: &'a ProfileSummary) -> Option<&'
         })
 }
 
-/// The profiles as a tree from `default`, two spaces per level, `*` before the active one.
+/// The profiles as a tree from `default` (and from each standalone profile), two spaces per level, `*` before the active one.
 /// `filter` keeps profiles whose id, name or an app contains it (ignoring case), and their parents.
 pub fn render_profile_tree(reply: &ProfilesReply, filter: Option<&str>) -> String {
     let needle = filter.map(str::to_lowercase);
@@ -397,11 +398,11 @@ pub fn render_save(r: &SaveReply) -> String {
 pub fn render_resolved(reply: &ProfileReply, color: bool) -> String {
     let r = &reply.resolved;
     let inherits: Vec<&str> = r.chain.iter().skip(1).map(ProfileId::as_str).collect();
-    let mut out = format!(
-        "profile {} (inherits: {})\n",
-        r.profile,
-        inherits.join(" > ")
-    );
+    let inherits = match inherits.is_empty() {
+        true => "nothing".to_owned(),
+        false => inherits.join(" > "),
+    };
+    let mut out = format!("profile {} (inherits: {inherits})\n", r.profile);
     if let Some(s) = reply.onboard {
         let state = match s.state {
             OnboardState::Saved => " (saved on the mouse)",
@@ -449,7 +450,11 @@ pub fn render_resolved(reply: &ProfileReply, color: bool) -> String {
         for (zone, s) in &m.lighting {
             let v = match &s.value {
                 Lighting::Off => "off".to_owned(),
-                Lighting::Fixed { rgb } => to_hex(rgb),
+                Lighting::Fixed {
+                    rgb,
+                    brightness: 100,
+                } => to_hex(rgb),
+                Lighting::Fixed { rgb, brightness } => format!("{} {brightness}%", to_hex(rgb)),
                 Lighting::Cycle {
                     period_ms,
                     brightness,
@@ -528,6 +533,9 @@ fn problem_text(p: &ProfileProblem) -> String {
             dpi,
         } => {
             format!("{profile} sets {dpi} DPI, which {mouse} can't take")
+        }
+        ProfileProblem::StagesNotAscending { profile, mouse } => {
+            format!("{profile}'s DPI stages for {mouse} don't rise with their number")
         }
         ProfileProblem::MissingMacro {
             profile,
@@ -793,6 +801,7 @@ mod tests {
             id: ProfileId::new(id).unwrap(),
             name: id.to_uppercase(),
             parent: parent.map(|p| ProfileId::new(p).unwrap()),
+            standalone: false,
             apps: apps.iter().map(|a| a.to_string()).collect(),
             running_apps: Vec::new(),
             auto_switch: true,
@@ -823,6 +832,25 @@ mod tests {
             render_profile_tree(&profiles(), None),
             "default  DEFAULT\n  fps  FPS\n    * (app) cs2  CS2  [cs2.exe]\n  other  OTHER  [notepad.exe]\n"
         );
+    }
+
+    #[test]
+    fn a_standalone_profile_is_a_root_of_its_own() {
+        let mut reply = profiles();
+        for p in &mut reply.profiles {
+            p.standalone = p.id.as_str() == "fps";
+        }
+        let tree = render_profile_tree(&reply, None);
+        let lines: Vec<_> = tree
+            .lines()
+            .map(|l| l.trim_start_matches(['*', ' ']))
+            .collect();
+        let indent = |name: &str| {
+            let line = tree.lines().find(|l| l.contains(name)).unwrap();
+            line.len() - line.trim_start().len()
+        };
+        assert_eq!(indent("FPS"), 0, "{lines:?}");
+        assert_eq!(indent("CS2"), 2, "{lines:?}");
     }
 
     #[test]
@@ -911,7 +939,9 @@ mod tests {
             resolved,
             routes: [("g502-lightspeed".to_owned(), routes)].into(),
             onboard: None,
+            mouse_defaults: Default::default(),
             unlocked_lighting: Default::default(),
+            onboard_diff: None,
         };
         let plain = render_resolved(&r, false);
         assert!(plain.contains("stage 1: 400 (from default)\n"), "{plain}");
