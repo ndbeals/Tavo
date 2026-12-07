@@ -128,7 +128,7 @@ With G HUB closed, and only with the user's OK to run the default instance:
 | An elevated process ignores `TAVO_TRAY_PATH` **and** `TAVO_GUI_PATH` and uses only the sibling exe | Both are user-writable, and both would run as admin | The user decided to keep both (2026-12-04). Cost: someone who starts a non-default instance as admin by hand has to put the exe next to `tavod.exe` |
 | `tavo daemon start` prints the not-admin hint. Switching to an out-of-date on-board profile logs a warning | The spec says so; the plan left both out | One line each |
 | Slot select comes after onboard mode, both when switching to an on-board profile and at shutdown. A host-mode "slot 0" read doesn't count as the mouse having moved slots | Hardware check 2026-12-05: the mouse refuses setCurrentProfile in host mode (error 0x02) and reports slot 0 there. The spec's order was slot, then mode | Unverified: switching to a real on-board profile in slots 2–5, since no profile uses one yet |
-| The DPI LED indicator is not built | The spec left it to the builder | None |
+| The DPI LED indicator is built (D10, `dpi_lights`) but untried on a mouse | The spec left it to the builder | Whether the lights go back to normal by themselves |
 
 ### State of the mouse after the hardware checks
 
@@ -234,7 +234,7 @@ They need the user's OK and G HUB closed.
 
 - Cycle lighting and "disable lighting" on the mouse (cycle is tested only against `protocol.md`).
 - Breathing: find its bytes in RAM only; until then it is stored and never sent.
-- DPI lights (D10, not built): confirm `LED_CONTROL` 0x1300 fn 5 writes RAM only before any code.
+- DPI lights (D10, built, untried): turn on "Show the DPI level…", press the DPI button, and check the lights show the stage, RAM only, and go back to normal (else send `01 00 01` ~3 s later).
 - Button tester: with only G1 left in the table, every other button is silent, wheel tilt included. A daemon crash
   during a test leaves them dead until a power cycle.
 - "Couldn't apply" notices rely on a link-down report never seen on the G502: switch profiles while it sleeps.
@@ -243,3 +243,10 @@ They need the user's OK and G HUB closed.
 - "Quit G HUB" has never ended a real process; a non-elevated daemon may be refused.
 - Game scan has never read real stores.
 - Save an empty repeating macro on-board; check "saved ago" after a real save.
+
+## On-board diff (built 2026-12-07)
+
+- Not tried on a real mouse: the list is checked only against fixtures and the fake device. Open the Profiles page on a slot 2-5 profile with a known difference and compare by hand (needs the user's OK and G HUB closed). Reads only.
+- It doesn't cover lighting: a save writes no LED bytes and they aren't decoded, so a slot that differs only there shows "Differs in bytes tavo doesn't read".
+- It caches sectors until a save or a reconnect (as the state does). A change made behind the daemon's back (G HUB) shows only after one of those; the list says when the oldest sector it used was read.
+- A slot's LED-only difference has no test: for `default` the base is the slot itself, so only a renamed profile reaches "unread bytes" in the engine tests.

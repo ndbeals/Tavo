@@ -214,7 +214,9 @@ fn a_macro_moved_with_the_same_steps_is_no_difference() {
     };
     let bytes = binding_bytes(&Binding::Macro { sector, offset: 1 });
     let held = HeldSlot {
-        profile: Some(edited(&c.image.profile, |b| b[32 + 32..32 + 36].copy_from_slice(&bytes))),
+        profile: Some(edited(&c.image.profile, |b| {
+            b[32 + 32..32 + 36].copy_from_slice(&bytes)
+        })),
         macros: BTreeMap::from([(sector, Some(moved))]),
     };
     assert_eq!(run(&held, &c).rows, []);
@@ -228,7 +230,10 @@ fn a_pointer_outside_the_slots_macro_sectors_differs() {
         offset: 0,
     });
     let profile = edited(&c.image.profile, |b| b[64..68].copy_from_slice(&outside));
-    assert_eq!(pointed_macro_sectors(&profile, SLOT, SECTORS), Vec::<u16>::new());
+    assert_eq!(
+        pointed_macro_sectors(&profile, SLOT, SECTORS),
+        Vec::<u16>::new()
+    );
     let held = HeldSlot {
         profile: Some(profile),
         macros: BTreeMap::new(),
@@ -244,9 +249,15 @@ fn a_pointer_outside_the_slots_macro_sectors_differs() {
 fn pointed_sectors_are_the_slots_own_and_sorted() {
     let c = g9_macro(vec![Step::Wait(50)]);
     let profile = edited(&c.image.profile, |b| {
-        let two = binding_bytes(&Binding::StopMacro { sector: 11, offset: 0 });
+        let two = binding_bytes(&Binding::StopMacro {
+            sector: 11,
+            offset: 0,
+        });
         b[32..36].copy_from_slice(&two);
-        let other = binding_bytes(&Binding::Macro { sector: 7, offset: 0 }); // slot 2's
+        let other = binding_bytes(&Binding::Macro {
+            sector: 7,
+            offset: 0,
+        }); // slot 2's
         b[36..40].copy_from_slice(&other);
     });
     assert_eq!(pointed_macro_sectors(&profile, SLOT, SECTORS), [6, 11]);
