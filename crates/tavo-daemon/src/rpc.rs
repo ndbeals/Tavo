@@ -275,7 +275,7 @@ impl TavoApiServer for DaemonRpc {
             routes: self.engine.routes(&resolved),
             mouse_defaults: self.engine.mouse_defaults(),
             onboard: self.onboard(&config).remove(&id),
-            onboard_diff: None,
+            onboard_diff: self.engine.onboard_diff(&id),
             resolved,
         })
     }
@@ -470,7 +470,7 @@ pub fn module(rpc: DaemonRpc) -> RpcModule<()> {
 mod tests {
     use std::time::Duration;
 
-    use tavo_hidpp::fixtures::reply;
+    use tavo_hidpp::fixtures::{SECTOR1, directory, hex, profiles_descr, reply, sector_reads};
     use tavo_hidpp::frame;
     use tavo_ipc::{ConfigSeverity, ConfigStatus, Event, HistoryStatus, Paths};
     use serde_json::{Value, json};
@@ -479,8 +479,8 @@ mod tests {
     use super::*;
     use crate::buttons::ButtonEngine;
     use crate::config::StorePaths;
-    use crate::devices::NoDevices;
     use crate::devices::testing::*;
+    use crate::devices::{NoDevices, Opener};
     use crate::input::NoTyper;
     use crate::profiles::DeviceDpi;
 
@@ -551,11 +551,15 @@ mod tests {
     }
 
     async fn profiles_rig() -> ProfilesRig {
+        profiles_rig_on(Arc::new(NoDevices)).await
+    }
+
+    async fn profiles_rig_on(opener: Arc<dyn Opener>) -> ProfilesRig {
         let dir = tempfile::tempdir().unwrap();
         let store = ConfigStore::start(StorePaths::under(dir.path())).await;
         let events = broadcast::channel(64).0;
         let paths = Paths::for_dir(dir.path().join("data"));
-        let devices = DeviceManager::start(Arc::new(NoDevices), events.clone(), &paths, |_| None);
+        let devices = DeviceManager::start(opener, events.clone(), &paths, |_| None);
         let (focus, app) = watch::channel(None);
         let buttons = no_buttons(&devices, &events);
         let engine = ProfileEngine::start(store.config(), app, devices.clone(), events, buttons);
@@ -921,11 +925,36 @@ mod tests {
             "{response}"
         );
         assert_eq!(reply["onboard"], json!({"slot": 1, "state": "unknown"}));
+        assert_eq!(reply["onboard_diff"], Value::Null, "no mouse, no diff");
         let response = request(&rig.module, "profiles.list", json!([])).await;
         assert_eq!(
             response["result"]["profiles"][0]["onboard"],
             json!({"slot": 1, "state": "unknown"})
         );
+        rig.store.shutdown().await;
+    }
+
+    /// `profile.get` carries the engine's list of what slot 1 holds against what a save writes: here
+    /// G9 of the captured sector, a firmware macro a save would clear (the mouse reports no macro
+    /// sectors, so the pointer lies outside the slot's).
+    #[tokio::test(start_paused = true)]
+    async fn profile_get_returns_the_diff() {
+        let mut script = vec![reply(0x09, 4, &[], &[0, 1]), profiles_descr()];
+        script.extend(sector_reads(0, &directory()));
+        script.extend(sector_reads(1, &hex(SECTOR1)));
+        let (opener, _ctl) = g502_opener(script);
+        let rig = profiles_rig_on(opener).await;
+        let mut diff = Value::Null;
+        for _ in 0..500 {
+            let response = request(&rig.module, "profile.get", json!(["default"])).await;
+            diff = response["result"]["onboard_diff"].clone();
+            if !diff.is_null() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(diff["rows"][0]["setting"], "G9 button", "{diff}");
+        assert_eq!(diff["cannot_compare"], Value::Null, "{diff}");
         rig.store.shutdown().await;
     }
 
