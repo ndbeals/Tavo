@@ -29,3 +29,13 @@ tavo.pressed_fill
 tavo.diagram_line
 tavo.overlay
 tavo.shadow
+tavo.chain_1
+tavo.chain_2
+tavo.chain_3
+tavo.chain_4
+tavo.chain_5
+tavo.chain_6
+tavo.chain_7
+tavo.chain_8
+tavo.chain_9
+tavo.chain_10

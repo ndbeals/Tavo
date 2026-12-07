@@ -60,6 +60,16 @@ palette!(
     diagram_line,
     overlay,
     shadow,
+    chain_1,
+    chain_2,
+    chain_3,
+    chain_4,
+    chain_5,
+    chain_6,
+    chain_7,
+    chain_8,
+    chain_9,
+    chain_10,
 );
 
 impl Global for Palette {}
@@ -76,6 +86,27 @@ impl ActivePalette for App {
 }
 
 impl Palette {
+    /// The colour of a profile `depth` steps up the shown one's inheritance: green for the shown
+    /// one, then the ten, over again past them.
+    pub fn chain(&self, depth: usize) -> Hsla {
+        let ancestors = [
+            self.chain_1,
+            self.chain_2,
+            self.chain_3,
+            self.chain_4,
+            self.chain_5,
+            self.chain_6,
+            self.chain_7,
+            self.chain_8,
+            self.chain_9,
+            self.chain_10,
+        ];
+        match depth {
+            0 => self.green,
+            depth => ancestors[(depth - 1) % ancestors.len()],
+        }
+    }
+
     /// Writes the palette into the kit's slots, so kit components draw with it too.
     pub(super) fn write_to(&self, c: &mut ThemeColor) {
         c.background = self.background;
@@ -100,6 +131,15 @@ impl Palette {
         c.accent = self.selected;
         c.sidebar_accent = self.selected;
         c.tab_active = self.selected;
+
+        c.table = self.frame;
+        c.table_even = self.frame;
+        c.table_head = self.frame;
+        c.table_head_foreground = self.muted_text;
+        c.table_hover = self.selected;
+        c.table_active = self.selected;
+        c.table_active_border = self.accent;
+        c.table_row_border = self.border;
 
         c.window_border = self.strong_border;
         c.scrollbar_thumb = self.scroll_thumb;
@@ -144,5 +184,20 @@ impl Palette {
         c.button_secondary_hover = c.secondary_hover;
         c.button_secondary_active = c.secondary_active;
         c.button_secondary_foreground = c.secondary_foreground;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Palette;
+    use crate::theme::controller::builtin;
+
+    #[test]
+    fn a_chain_is_green_then_ten_colours_over_again() {
+        let p: Palette = builtin();
+        assert_eq!(p.chain(0), p.green);
+        assert_eq!(p.chain(1), p.chain_1);
+        assert_eq!(p.chain(10), p.chain_10);
+        assert_eq!(p.chain(11), p.chain_1);
     }
 }

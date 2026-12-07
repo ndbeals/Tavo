@@ -364,7 +364,7 @@ mod tests {
                     "lock-lighting".into(),
                     "disable-lighting".into(),
                     ("reset", 0usize).into(),
-                    "show-inherited".into(),
+                    ("override", 13usize).into(),
                 ],
                 5,
             ),

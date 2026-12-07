@@ -8,7 +8,7 @@ use tavo_core::config::{ButtonAction, DpiAction, ProfileId};
 
 use super::buttons_vm::{binding_label, reset_settings};
 use super::lighting_vm::{effect_label, fields_for, hex_text, zone_title};
-use crate::model::{ActiveReason, ProfileSummary, ago};
+use crate::model::{ActiveReason, ProfileSummary, ago, name_of};
 use crate::protocol::{LinkWhen, MouseSetting, ProfileDetail, Profiles};
 
 /// One profile in the tree.
@@ -22,12 +22,39 @@ pub struct Node {
     pub children: Vec<Node>,
 }
 
+/// Which card of the grouped list a setting is in, in the order they come.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Group {
+    Buttons,
+    GShift,
+    Dpi,
+    Lighting,
+}
+
+impl Group {
+    pub const ALL: [Group; 4] = [Group::Buttons, Group::GShift, Group::Dpi, Group::Lighting];
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Group::Buttons => "BUTTONS",
+            Group::GShift => "G-SHIFT",
+            Group::Dpi => "DPI & REPORT RATE",
+            Group::Lighting => "LIGHTING",
+        }
+    }
+}
+
 /// One setting a profile resolves.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ChangeRow {
+    pub group: Group,
     pub label: String,
     /// Empty for none.
     pub value: String,
+    /// The colour its lighting shows, if it shows one.
+    pub swatch: Option<[u8; 3]>,
+    /// What gives the shown profile this value for its own.
+    pub set: Vec<MouseSetting>,
     /// What inherits it again, if the shown profile sets it.
     pub reset: Vec<MouseSetting>,
     /// The profile that sets it.
@@ -125,19 +152,23 @@ fn action_text(action: &ButtonAction, shift: Option<u16>) -> String {
 /// rate, then lighting. A DPI-shift button's row has the shift value.
 pub fn rows(detail: &ProfileDetail) -> Vec<ChangeRow> {
     let id = &detail.reply.resolved.profile;
+    let chain = &detail.reply.resolved.chain;
     let mut rows = Vec::new();
     for (mouse, m) in &detail.reply.resolved.mice {
-        let mut push = |label: String, value: String, from: &ProfileId, reset| {
+        let mut push = |group, label: String, value: String, from: &ProfileId, set, reset| {
             rows.push(ChangeRow {
+                group,
                 label,
                 value,
+                swatch: None,
+                set,
                 reset,
                 from: from.clone(),
                 mouse: Some(mouse.clone()),
             });
         };
         let shift = m.shift.as_ref();
-        // Whether a button's row already says what the shift value's owner set.
+        // Whether a button's row already says the shift value, from where the button is from.
         let mut shift_said = false;
         for (gshift, set) in [(false, &m.buttons), (true, &m.gshift)] {
             let numbered = set.iter().filter_map(|(key, bound)| {
@@ -148,18 +179,30 @@ pub fn rows(detail: &ProfileDetail) -> Vec<ChangeRow> {
             numbered.sort_by_key(|(button, _)| *button);
             for (button, bound) in numbered {
                 if bound.value == ButtonAction::Dpi(DpiAction::Shift) {
-                    shift_said |= shift.is_some_and(|s| s.from != *id || bound.from == *id);
+                    shift_said |= shift.is_some_and(|s| s.from == bound.from);
                 }
-                let layer = if gshift { "G-Shift " } else { "" };
+                let (group, layer) = match gshift {
+                    true => (Group::GShift, "G-Shift "),
+                    false => (Group::Buttons, ""),
+                };
+                let own = MouseSetting::Button {
+                    button,
+                    gshift,
+                    action: Some(bound.value.clone()),
+                };
                 push(
+                    group,
                     format!("{layer}G{button}"),
                     action_text(&bound.value, shift.map(|s| s.value)),
                     &bound.from,
+                    vec![own],
                     reset_settings(detail, mouse, button, gshift),
                 );
             }
         }
         if let Some(first) = m.stages.values().next() {
+            // The nearest profile of the chain that sets any stage.
+            let nearest = (chain.iter()).find(|p| m.stages.values().any(|s| s.from == **p));
             let own: Vec<u8> = (m.stages.iter())
                 .filter(|(_, s)| s.from == *id)
                 .map(|(&stage, _)| stage)
@@ -167,57 +210,92 @@ pub fn rows(detail: &ProfileDetail) -> Vec<ChangeRow> {
             let values: Vec<String> = m.stages.values().map(|s| s.value.to_string()).collect();
             let reset = own.iter();
             let reset = reset.map(|&stage| MouseSetting::DpiStage { stage, dpi: None });
-            let from = if own.is_empty() { &first.from } else { id };
+            let set = m.stages.iter().map(|(&stage, s)| MouseSetting::DpiStage {
+                stage,
+                dpi: Some(s.value),
+            });
             push(
+                Group::Dpi,
                 "DPI stages".into(),
                 values.join(" / "),
-                from,
+                nearest.unwrap_or(&first.from),
+                set.collect(),
                 reset.collect(),
             );
         }
         if let Some(stage) = &m.default_stage {
             let reset = vec![MouseSetting::DefaultStage(None)];
             let value = format!("stage {}", stage.value);
-            push("Default DPI".into(), value, &stage.from, reset);
+            let set = vec![MouseSetting::DefaultStage(Some(stage.value))];
+            push(
+                Group::Dpi,
+                "Default DPI".into(),
+                value,
+                &stage.from,
+                set,
+                reset,
+            );
         }
         if let Some(shift) = shift.filter(|_| !shift_said) {
             let reset = vec![MouseSetting::Shift(None)];
             push(
+                Group::Dpi,
                 "DPI shift".into(),
                 shift.value.to_string(),
                 &shift.from,
+                vec![MouseSetting::Shift(Some(shift.value))],
                 reset,
             );
         }
         if let Some(rate) = &m.report_rate {
             let reset = vec![MouseSetting::ReportRate(None)];
             let value = format!("{} Hz", rate.value);
-            push("Report rate".into(), value, &rate.from, reset);
+            let set = vec![MouseSetting::ReportRate(Some(rate.value))];
+            push(
+                Group::Dpi,
+                "Report rate".into(),
+                value,
+                &rate.from,
+                set,
+                reset,
+            );
         }
     }
-    let lit = |label: String, value: String, from: &ProfileId, reset| ChangeRow {
+    let lit = |label: String, value: String, from: &ProfileId, set, reset| ChangeRow {
+        group: Group::Lighting,
         label,
         value,
+        swatch: None,
+        set: vec![set],
         reset: vec![reset],
         from: from.clone(),
         mouse: None,
     };
     for (zone, lighting) in &detail.lighting {
         let mut value = effect_label(lighting.value.effect).to_owned();
-        if fields_for(lighting.value.effect).colour {
+        let colour = fields_for(lighting.value.effect).colour;
+        if colour {
             value = format!("{value} {}", hex_text(lighting.value.rgb));
         }
+        let set = MouseSetting::Lighting {
+            zone: zone.clone(),
+            lighting: Some(lighting.value),
+        };
         let reset = MouseSetting::Lighting {
             zone: zone.clone(),
             lighting: None,
         };
         let label = format!("{} lighting", zone_title(zone));
-        rows.push(lit(label, value, &lighting.from, reset));
+        rows.push(ChangeRow {
+            swatch: colour.then_some(lighting.value.rgb),
+            ..lit(label, value, &lighting.from, set, reset)
+        });
     }
     if let Some(off) = &detail.lighting_off {
         let value = if off.value { "off" } else { "on" };
+        let set = MouseSetting::LightingOff(Some(off.value));
         let reset = MouseSetting::LightingOff(None);
-        rows.push(lit("Lighting".into(), value.into(), &off.from, reset));
+        rows.push(lit("Lighting".into(), value.into(), &off.from, set, reset));
     }
     rows
 }
@@ -228,6 +306,74 @@ pub fn changes(detail: &ProfileDetail) -> Vec<ChangeRow> {
     let mut rows = rows(detail);
     rows.retain(|row| row.from == *id);
     rows
+}
+
+/// One profile of the shown one's chain.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Layer {
+    pub id: ProfileId,
+    pub name: String,
+    /// How many of the shown profile's settings come from it.
+    pub gives: usize,
+}
+
+/// A setting of the shown profile, and what each profile of its chain sets for it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Setting {
+    pub row: ChangeRow,
+    /// One per layer.
+    pub own: Vec<Option<String>>,
+}
+
+/// The shown profile's settings against its chain, itself first.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Cascade {
+    pub layers: Vec<Layer>,
+    pub settings: Vec<Setting>,
+}
+
+impl Cascade {
+    /// The layer that gives the setting; none for a profile outside the chain.
+    pub fn source(&self, setting: &Setting) -> Option<usize> {
+        (self.layers.iter()).position(|layer| layer.id == setting.row.from)
+    }
+
+    /// The nearest value under the one that counts, and its layer.
+    pub fn replaced<'a>(&self, setting: &'a Setting) -> Option<(usize, &'a str)> {
+        let under = self.source(setting)? + 1;
+        let own = setting.own.iter().enumerate().skip(under);
+        own.filter_map(|(i, value)| Some((i, value.as_deref()?)))
+            .next()
+    }
+}
+
+pub fn cascade(profiles: &Profiles, id: &ProfileId) -> Option<Cascade> {
+    let detail = profiles.details.get(id)?;
+    let chain = &detail.reply.resolved.chain;
+    let rows = rows(detail);
+    let layers = chain.iter().map(|layer| Layer {
+        id: layer.clone(),
+        name: name_of(&profiles.list, layer),
+        gives: rows.iter().filter(|row| row.from == *layer).count(),
+    });
+    let layers: Vec<Layer> = layers.collect();
+    let own: Vec<Vec<ChangeRow>> = (chain.iter())
+        .map(|layer| profiles.details.get(layer).map(changes).unwrap_or_default())
+        .collect();
+    let settings = rows.into_iter().map(|row| {
+        let same = |other: &&ChangeRow| other.mouse == row.mouse && other.label == row.label;
+        let own = own
+            .iter()
+            .map(|rows| rows.iter().find(same).map(|other| other.value.clone()));
+        Setting {
+            own: own.collect(),
+            row,
+        }
+    });
+    Some(Cascade {
+        settings: settings.collect(),
+        layers,
+    })
 }
 
 /// "On-board: slot 2 · saved 3 days ago", or "Not on the mouse".
@@ -298,8 +444,8 @@ mod tests {
     use std::time::{Duration, SystemTime};
 
     use super::{
-        ChangeRow, Node, changes, lighting_off_setting, links, matches, parent_choices, pruned,
-        slot_line, tree,
+        ChangeRow, Group, Node, cascade, changes, lighting_off_setting, links, matches,
+        parent_choices, pruned, rows, slot_line, tree,
     };
     use crate::fake::FakeDaemon;
     use crate::model::{OnboardState, OnboardStatus, ProfileId};
@@ -550,6 +696,118 @@ mod tests {
         let rows = changes(&profiles_of(&daemon).details[&id("strategy")]);
         assert_eq!(rows.len(), 6);
         assert!(texts(&rows).contains(&"DPI shift · 600".to_owned()));
+    }
+
+    fn set(daemon: &mut FakeDaemon, profile: &str, setting: MouseSetting) {
+        daemon.handle(Request::Edit(Edit::SetMouse {
+            profile: id(profile),
+            mouse: "g502-lightspeed".into(),
+            settings: vec![setting],
+        }));
+    }
+
+    #[test]
+    fn a_cascade_is_the_chain_and_what_each_gives() {
+        let found = cascade(&seeded(), &id("shooter")).unwrap();
+        let layers: Vec<_> = (found.layers.iter())
+            .map(|l| (l.name.as_str(), l.gives))
+            .collect();
+        assert_eq!(layers, [("Shooter", 6), ("Games", 2), ("Default", 9)]);
+        assert_eq!(found.settings.len(), 17);
+        let count = |group| {
+            found
+                .settings
+                .iter()
+                .filter(|s| s.row.group == group)
+                .count()
+        };
+        assert_eq!(
+            [Group::Buttons, Group::GShift, Group::Dpi, Group::Lighting].map(count),
+            [11, 0, 3, 3]
+        );
+    }
+
+    #[test]
+    fn a_setting_knows_what_each_profile_sets_and_what_it_replaces() {
+        let found = cascade(&seeded(), &id("shooter")).unwrap();
+        let of = |label: &str| {
+            let hit = found.settings.iter().find(|s| s.row.label == label);
+            hit.expect(label)
+        };
+        let g6 = of("G6");
+        assert_eq!(
+            g6.own,
+            [
+                Some("DPI shift 400".to_owned()),
+                Some("DPI shift 800".to_owned()),
+                None
+            ]
+        );
+        assert_eq!(found.source(g6), Some(0));
+        assert_eq!(found.replaced(g6), Some((1, "DPI shift 800")));
+        // The nearest value below, past a profile that says nothing.
+        assert_eq!(
+            found.replaced(of("DPI stages")),
+            Some((2, "400 / 800 / 1600"))
+        );
+        let g1 = of("G1");
+        assert_eq!(g1.own, [None, None, Some("Left click".to_owned())]);
+        assert_eq!((found.source(g1), found.replaced(g1)), (Some(2), None));
+    }
+
+    #[test]
+    fn overriding_copies_the_value_it_has_now() {
+        let all = seeded();
+        let shooter = rows(&all.details[&id("shooter")]);
+        let set_of = |label: &str| {
+            let hit = shooter.iter().find(|r| r.label == label);
+            hit.expect(label).set.clone()
+        };
+        assert_eq!(
+            set_of("Report rate"),
+            [MouseSetting::ReportRate(Some(1000))]
+        );
+        assert!(matches!(
+            set_of("G1")[..],
+            [MouseSetting::Button {
+                button: 1,
+                gshift: false,
+                action: Some(_)
+            }]
+        ));
+        assert!(matches!(
+            set_of("DPI indicator lighting")[..],
+            [MouseSetting::Lighting {
+                lighting: Some(_),
+                ..
+            }]
+        ));
+        assert_eq!(set_of("DPI stages").len(), 5);
+        assert_eq!(set_of("Default DPI"), [MouseSetting::DefaultStage(Some(2))]);
+        assert_eq!(set_of("Lighting"), [MouseSetting::LightingOff(Some(false))]);
+    }
+
+    #[test]
+    fn stages_come_from_the_nearest_profile_that_sets_one() {
+        let mut daemon = FakeDaemon::seeded();
+        let stage = MouseSetting::DpiStage {
+            stage: 2,
+            dpi: Some(900),
+        };
+        set(&mut daemon, "games", stage);
+        let found = cascade(&profiles_of(&daemon), &id("racing")).unwrap();
+        let hit = found.settings.iter().find(|s| s.row.label == "DPI stages");
+        assert_eq!(hit.unwrap().row.from, id("games"));
+    }
+
+    #[test]
+    fn a_shift_value_from_elsewhere_than_its_button_is_a_row() {
+        let mut daemon = FakeDaemon::seeded();
+        // Shooter keeps its own G6 and takes the shift value from Games again.
+        set(&mut daemon, "shooter", MouseSetting::Shift(None));
+        let all = rows(&profiles_of(&daemon).details[&id("shooter")]);
+        let shift = all.iter().find(|r| r.label == "DPI shift").unwrap();
+        assert_eq!((shift.value.as_str(), &shift.from), ("800", &id("games")));
     }
 
     #[test]

@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>tavo — G502 LIGHTSPEED</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-surface": "#e2e2e9",
+            "spring-leaf": "#9ece6a",
+            "dusk-highlight": "#2C3045",
+            "scroll-thumb": "#414868",
+            "on-tertiary-fixed-variant": "#5a4300",
+            "on-secondary-fixed-variant": "#41465b",
+            "lifted-slate": "#2d3349",
+            "on-tertiary": "#3f2e00",
+            "outline": "#8d909d",
+            "storm-slate": "#292e42",
+            "on-error-container": "#ffdad6",
+            "on-secondary-container": "#b3b7d1",
+            "tertiary-fixed": "#ffdf98",
+            "surface": "#111318",
+            "error": "#ffb4ab",
+            "deeper-night": "#161720",
+            "surface-tint": "#aec6ff",
+            "tertiary-container": "#ca9d1c",
+            "secondary-fixed-dim": "#c1c5df",
+            "midnight-ink": "#1a1b26",
+            "surface-container-low": "#1a1b21",
+            "on-background": "#e2e2e9",
+            "outline-variant": "#434751",
+            "background": "#111318",
+            "neon-rose": "#f7768e",
+            "amber-lantern": "#e0af68",
+            "surface-bright": "#37393f",
+            "primary-container": "#7aa2f7",
+            "periwinkle-signal": "#7aa2f7",
+            "error-container": "#93000a",
+            "on-primary": "#002e6b",
+            "surface-variant": "#33353a",
+            "surface-container-lowest": "#0c0e13",
+            "moonlit-lavender": "#c0caf5",
+            "inverse-surface": "#e2e2e9",
+            "on-primary-container": "#00367d",
+            "primary-fixed": "#d8e2ff",
+            "on-secondary-fixed": "#161b2e",
+            "surface-container": "#1e1f25",
+            "twilight-edge": "#3d4462",
+            "inverse-primary": "#305cac",
+            "on-tertiary-container": "#4a3700",
+            "tertiary": "#f1c040",
+            "inverse-on-surface": "#2f3036",
+            "glacier-cyan": "#7dcfff",
+            "on-primary-fixed": "#001a43",
+            "tertiary-fixed-dim": "#f1c040",
+            "secondary-fixed": "#dde1fc",
+            "on-error": "#690005",
+            "on-primary-fixed-variant": "#0c4393",
+            "faded-comet": "#565f89",
+            "surface-container-high": "#282a2f",
+            "surface-container-highest": "#33353a",
+            "on-tertiary-fixed": "#251a00",
+            "on-secondary": "#2b3044",
+            "primary": "#aec6ff",
+            "on-surface-variant": "#c3c6d3",
+            "secondary": "#c1c5df",
+            "secondary-container": "#43485d",
+            "primary-fixed-dim": "#aec6ff",
+            "surface-dim": "#111318"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-sm": "8px",
+            "gutter": "1rem",
+            "space-lg": "20px",
+            "space-md": "16px",
+            "space-xl": "24px",
+            "space-xs": "4px",
+            "margin": "1rem"
+          },
+          "fontFamily": {
+            "section-label": ["Inter"],
+            "numeric-display": ["JetBrains Mono"],
+            "headline-sm": ["Inter"],
+            "body": ["Inter"],
+            "numeric-data": ["JetBrains Mono"],
+            "button": ["Inter"]
+          },
+          "fontSize": {
+            "section-label": ["11px", { "lineHeight": "14px", "letterSpacing": "0.05em", "fontWeight": "600" }],
+            "numeric-display": ["20px", { "lineHeight": "24px", "fontWeight": "500" }],
+            "headline-sm": ["15px", { "lineHeight": "20px", "fontWeight": "600" }],
+            "body": ["13px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "numeric-data": ["12px", { "lineHeight": "16px", "fontWeight": "400" }],
+            "button": ["13px", { "lineHeight": "18px", "fontWeight": "500" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+    }
+  </style>
+</head>
+<body class="bg-surface-container-lowest text-moonlit-lavender font-body text-body antialiased flex items-center justify-center min-h-screen overflow-hidden select-none">
+<!-- Native Windows Desktop App Window (1280 x 760) -->
+<div class="w-[1280px] h-[760px] bg-midnight-ink border border-storm-slate flex flex-col overflow-hidden">
+<!-- 1. Title Bar (34px) -->
+<header class="bg-deeper-night dark:bg-deeper-night h-[34px] border-b border-storm-slate dark:border-storm-slate flex justify-between items-center w-full px-space-md shrink-0">
+<div class="flex items-center gap-space-sm">
+<span class="text-headline-sm font-headline-sm text-moonlit-lavender dark:text-moonlit-lavender tracking-tight">tavo</span>
+</div>
+<div class="flex items-center h-full -mr-space-md">
+<button aria-label="Minimize" class="h-full px-3 flex items-center justify-center text-on-surface-variant hover:bg-dusk-highlight hover:text-moonlit-lavender transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[16px]" data-icon="minimize">minimize</span>
+</button>
+<button aria-label="Maximize" class="h-full px-3 flex items-center justify-center text-on-surface-variant hover:bg-dusk-highlight hover:text-moonlit-lavender transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[14px]" data-icon="crop_square">crop_square</span>
+</button>
+<button aria-label="Close" class="h-full px-3 flex items-center justify-center text-on-surface-variant hover:bg-neon-rose/20 hover:text-neon-rose transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[16px]" data-icon="close">close</span>
+</button>
+</div>
+</header>
+<!-- Main Body (726px) -->
+<div class="flex flex-1 h-[726px] overflow-hidden">
+<!-- 2. Sidebar (200px) -->
+<aside class="bg-deeper-night dark:bg-deeper-night w-[200px] h-full border-r border-storm-slate dark:border-storm-slate flex flex-col p-space-sm shrink-0">
+<!-- Device Header -->
+<div class="px-space-sm py-space-sm mb-space-sm border-b border-storm-slate">
+<div class="text-headline-sm font-headline-sm text-moonlit-lavender dark:text-moonlit-lavender tracking-tight">G502 LIGHTSPEED</div>
+<div class="flex items-center gap-1.5 mt-1 text-numeric-data font-numeric-data">
+<span class="text-spring-leaf font-medium">78%</span>
+<span class="text-faded-comet">· Connected</span>
+</div>
+</div>
+<!-- Navigation List -->
+<nav class="flex flex-col gap-0.5 flex-1">
+<a class="h-[30px] px-space-sm rounded-[6px] flex items-center gap-2.5 text-on-surface-variant dark:text-on-surface-variant hover:bg-dusk-highlight dark:hover:bg-dusk-highlight hover:text-moonlit-lavender dark:hover:text-moonlit-lavender transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[16px]" data-icon="mouse">mouse</span>
+<span class="text-body font-body">Buttons</span>
+</a>
+<a class="h-[30px] px-space-sm rounded-[6px] flex items-center gap-2.5 text-on-surface-variant dark:text-on-surface-variant hover:bg-dusk-highlight dark:hover:bg-dusk-highlight hover:text-moonlit-lavender dark:hover:text-moonlit-lavender transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[16px]" data-icon="speed">speed</span>
+<span class="text-body font-body">DPI &amp; Report rate</span>
+</a>
+<a class="h-[30px] px-space-sm rounded-[6px] flex items-center gap-2.5 text-on-surface-variant dark:text-on-surface-variant hover:bg-dusk-highlight dark:hover:bg-dusk-highlight hover:text-moonlit-lavender dark:hover:text-moonlit-lavender transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[16px]" data-icon="light_mode">light_mode</span>
+<span class="text-body font-body">Lighting</span>
+</a>
+<a class="h-[30px] px-space-sm rounded-[6px] flex items-center gap-2.5 text-on-surface-variant dark:text-on-surface-variant hover:bg-dusk-highlight dark:hover:bg-dusk-highlight hover:text-moonlit-lavender dark:hover:text-moonlit-lavender transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[16px]" data-icon="keyboard_command_key">keyboard_command_key</span>
+<span class="text-body font-body">Macros</span>
+</a>
+<a class="h-[30px] px-space-sm rounded-r-[6px] flex items-center gap-2.5 text-periwinkle-signal dark:text-periwinkle-signal border-l-2 border-periwinkle-signal dark:border-periwinkle-signal bg-dusk-highlight dark:bg-dusk-highlight transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[16px]" data-icon="folder_managed">folder_managed</span>
+<span class="text-body font-body font-medium">Profiles</span>
+</a>
+</nav>
+</aside>
+<!-- Main Content Area (1080px) -->
+<main class="flex-1 flex flex-col bg-midnight-ink overflow-hidden">
+<!-- 3. Page Header -->
+<div class="px-space-md py-2.5 border-b border-storm-slate flex items-center justify-between shrink-0">
+<div>
+<h1 class="text-headline-sm font-headline-sm text-moonlit-lavender">Profiles</h1>
+<div class="flex items-center gap-1.5 mt-0.5 text-numeric-data font-numeric-data text-faded-comet">
+<span class="w-2 h-2 rounded-full bg-spring-leaf inline-block shrink-0"></span>
+<span>Active now: <span class="text-moonlit-lavender">Shooter</span> (<span class="text-on-surface-variant">ExampleShooter.exe</span> in focus)</span>
+</div>
+</div>
+<div class="flex items-center gap-space-sm">
+<button class="h-[28px] px-3 rounded-[6px] bg-storm-slate hover:bg-lifted-slate text-moonlit-lavender text-button font-button transition-colors duration-150" type="button">
+              Scan for games
+            </button>
+<button class="h-[28px] px-3 rounded-[6px] bg-periwinkle-signal hover:bg-primary text-on-primary text-button font-button font-medium transition-colors duration-150" type="button">
+              + New profile
+            </button>
+</div>
+</div>
+<!-- Content Split: Profile Tree (230px) + Detail Panel (~850px) -->
+<div class="flex flex-1 overflow-hidden">
+<!-- 4. Profile Tree Column (230px) -->
+<section class="w-[230px] border-r border-storm-slate flex flex-col p-space-sm shrink-0 bg-deeper-night/50">
+<div class="relative mb-space-sm">
+<span class="material-symbols-outlined text-[15px] text-faded-comet absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" data-icon="search">search</span>
+<input class="w-full h-[28px] pl-7 pr-2 rounded-[6px] bg-midnight-ink border border-storm-slate text-body font-body text-moonlit-lavender placeholder:text-faded-comet focus:outline-none focus:border-periwinkle-signal" placeholder="Search profiles or apps" type="text"/>
+</div>
+<div class="flex flex-col gap-0.5 text-body font-body">
+<!-- Default -->
+<div class="h-[28px] px-2 rounded-[6px] flex items-center justify-between hover:bg-dusk-highlight/60 cursor-pointer transition-colors">
+<div class="flex items-center gap-1.5 min-w-0">
+<span class="text-moonlit-lavender truncate">Default</span>
+<span class="px-1.5 py-0.2 rounded-[4px] bg-storm-slate text-faded-comet text-[10px] font-medium">fallback</span>
+</div>
+<span class="text-numeric-data font-numeric-data text-faded-comet">12 set</span>
+</div>
+<!-- Desktop -->
+<div class="h-[28px] px-2 rounded-[6px] flex items-center justify-between hover:bg-dusk-highlight/60 cursor-pointer transition-colors">
+<span class="text-moonlit-lavender truncate">Desktop</span>
+<span class="text-numeric-data font-numeric-data text-faded-comet">4 set</span>
+</div>
+<!-- Browser (child of Desktop) -->
+<div class="h-[28px] pl-5 pr-2 rounded-[6px] flex items-center justify-between hover:bg-dusk-highlight/60 cursor-pointer transition-colors">
+<span class="text-on-surface-variant truncate">Browser</span>
+<span class="text-numeric-data font-numeric-data text-faded-comet">2 set</span>
+</div>
+<!-- Games -->
+<div class="h-[28px] px-2 rounded-[6px] flex items-center justify-between hover:bg-dusk-highlight/60 cursor-pointer transition-colors">
+<span class="text-glacier-cyan truncate">Games</span>
+<span class="text-numeric-data font-numeric-data text-faded-comet">3 set</span>
+</div>
+<!-- Shooter (child of Games, selected in Dusk Highlight, green dot) -->
+<div class="h-[28px] pl-5 pr-2 rounded-r-[6px] bg-dusk-highlight border-l-2 border-periwinkle-signal flex items-center justify-between cursor-pointer">
+<div class="flex items-center gap-1.5 min-w-0">
+<span class="w-1.5 h-1.5 rounded-full bg-spring-leaf shrink-0"></span>
+<span class="text-moonlit-lavender font-medium truncate">Shooter</span>
+</div>
+<span class="text-numeric-data font-numeric-data text-periwinkle-signal">6 set</span>
+</div>
+<!-- Strategy -->
+<div class="h-[28px] px-2 rounded-[6px] flex items-center justify-between hover:bg-dusk-highlight/60 cursor-pointer transition-colors">
+<span class="text-moonlit-lavender truncate">Strategy</span>
+<span class="text-numeric-data font-numeric-data text-faded-comet">5 set</span>
+</div>
+<!-- Racing -->
+<div class="h-[28px] px-2 rounded-[6px] flex items-center justify-between hover:bg-dusk-highlight/60 cursor-pointer transition-colors">
+<span class="text-moonlit-lavender truncate">Racing</span>
+<span class="text-numeric-data font-numeric-data text-faded-comet">4 set</span>
+</div>
+</div>
+</section>
+<!-- 5. Detail Panel (~850px) -->
+<section class="flex-1 flex flex-col overflow-hidden">
+<!-- Detail Body -->
+<div class="flex-1 p-space-md flex flex-col gap-2.5 overflow-hidden">
+<!-- Top Row: Name, Inherits from, Delete -->
+<div class="flex items-center justify-between gap-space-md shrink-0">
+<div class="flex items-center gap-space-md">
+<div class="flex items-center gap-2">
+<label class="text-section-label font-section-label text-faded-comet uppercase">Name</label>
+<input class="h-[28px] w-[160px] px-2.5 rounded-[6px] bg-deeper-night border border-storm-slate text-body font-body text-moonlit-lavender focus:outline-none focus:border-periwinkle-signal" type="text" value="Shooter"/>
+</div>
+<div class="flex items-center gap-2">
+<label class="text-section-label font-section-label text-faded-comet uppercase">Inherits from</label>
+<select class="h-[28px] w-[140px] px-2 rounded-[6px] bg-deeper-night border border-storm-slate text-body font-body text-glacier-cyan focus:outline-none focus:border-periwinkle-signal">
+<option selected="" value="Games">Games</option>
+<option value="Default">Default</option>
+</select>
+</div>
+</div>
+<button class="h-[28px] px-2.5 rounded-[6px] text-neon-rose hover:bg-neon-rose/10 text-button font-button transition-colors duration-150" type="button">
+                  Delete
+                </button>
+</div>
+<!-- Compact App Association Line -->
+<div class="flex items-center justify-between px-2.5 py-1.5 rounded-[6px] bg-deeper-night border border-storm-slate text-numeric-data font-numeric-data shrink-0">
+<span class="text-on-surface-variant">
+                  Switches here for <span class="text-moonlit-lavender">ExampleShooter.exe</span> (in focus), <span class="text-moonlit-lavender">Arena\</span> (while running)
+                </span>
+<button class="text-periwinkle-signal hover:underline text-button font-button" type="button">Edit</button>
+</div>
+<!-- Proportion Bar + Legend + Segmented Control -->
+<div class="flex items-center justify-between gap-space-md shrink-0">
+<div class="flex-1 flex flex-col gap-1">
+<div class="h-1.5 w-full rounded-full overflow-hidden flex bg-storm-slate">
+<div class="h-full bg-periwinkle-signal" style="width: 35.3%"></div>
+<div class="h-full bg-glacier-cyan" style="width: 11.8%"></div>
+<div class="h-full bg-faded-comet" style="width: 52.9%"></div>
+</div>
+<div class="flex items-center gap-3 text-numeric-data font-numeric-data">
+<span class="flex items-center gap-1.5 text-periwinkle-signal"><span class="w-2 h-2 rounded-full bg-periwinkle-signal"></span>Shooter 6</span>
+<span class="flex items-center gap-1.5 text-glacier-cyan"><span class="w-2 h-2 rounded-full bg-glacier-cyan"></span>Games 2</span>
+<span class="flex items-center gap-1.5 text-faded-comet"><span class="w-2 h-2 rounded-full bg-faded-comet"></span>Default 9</span>
+</div>
+</div>
+<!-- Segmented Control -->
+<div class="inline-flex p-0.5 rounded-[6px] bg-deeper-night border border-storm-slate shrink-0" id="filter-segmented">
+<button class="filter-btn h-[24px] px-2.5 rounded-[4px] bg-dusk-highlight text-moonlit-lavender text-numeric-data font-numeric-data font-medium transition-colors" data-filter="all" type="button">All</button>
+<button class="filter-btn h-[24px] px-2.5 rounded-[4px] text-faded-comet hover:text-moonlit-lavender text-numeric-data font-numeric-data transition-colors" data-filter="shooter" type="button">Set here</button>
+<button class="filter-btn h-[24px] px-2.5 rounded-[4px] text-faded-comet hover:text-moonlit-lavender text-numeric-data font-numeric-data transition-colors" data-filter="inherited" type="button">Inherited</button>
+</div>
+</div>
+<!-- Three Cards in Two Columns -->
+<div class="grid grid-cols-2 gap-space-md flex-1 min-h-0">
+<!-- Left Column: BUTTONS -->
+<div class="bg-deeper-night border border-storm-slate rounded-[6px] flex flex-col overflow-hidden">
+<div class="px-3 py-1.5 border-b border-storm-slate text-section-label font-section-label text-faded-comet uppercase shrink-0">
+                    BUTTONS
+                  </div>
+<div class="flex-1 flex flex-col divide-y divide-storm-slate/60 overflow-hidden">
+<!-- G1 -->
+<div class="setting-row px-3 py-1 flex items-center justify-between text-numeric-data font-numeric-data" data-source="default">
+<span class="text-faded-comet w-10">G1</span>
+<span class="text-on-surface-variant flex-1">Left click</span>
+<span class="text-faded-comet text-[11px]">Default</span>
+</div>
+<!-- G2 -->
+<div class="setting-row px-3 py-1 flex items-center justify-between text-numeric-data font-numeric-data" data-source="default">
+<span class="text-faded-comet w-10">G2</span>
+<span class="text-on-surface-variant flex-1">Right click</span>
+<span class="text-faded-comet text-[11px]">Default</span>
+</div>
+<!-- G3 -->
+<div class="setting-row px-3 py-1 flex items-center justify-between text-numeric-data font-numeric-data" data-source="default">
+<span class="text-faded-comet w-10">G3</span>
+<span class="text-on-surface-variant flex-1">Middle click</span>
+<span class="text-faded-comet text-[11px]">Default</span>
+</div>
+<!-- G4 -->
+<div class="setting-row px-3 py-1 flex items-center justify-between text-numeric-data font-numeric-data" data-source="default">
+<span class="text-faded-comet w-10">G4</span>
+<span class="text-on-surface-variant flex-1">Back</span>
+<span class="text-faded-comet text-[11px]">Default</span>
+</div>
+<!-- G5 -->
+<div class="setting-row px-3 py-1 flex items-center justify-between text-numeric-data font-numeric-data" data-source="default">
+<span class="text-faded-comet w-10">G5</span>
+<span class="text-on-surface-variant flex-1">Forward</span>
+<span class="text-faded-comet text-[11px]">Default</span>
+</div>
+<!-- G6 (Shooter override) -->
+<div class="setting-row px-3 py-1.5 border-l-2 border-periwinkle-signal bg-dusk-highlight/35 flex flex-col justify-center" data-source="shooter">
+<div class="flex items-center justify-between text-numeric-data font-numeric-data">
+<span class="text-moonlit-lavender font-medium w-10">G6</span>
+<span class="text-moonlit-lavender font-medium flex-1">DPI shift 400</span>
+<div class="flex items-center gap-1.5">
+<button class="text-faded-comet hover:text-moonlit-lavender flex items-center" title="Reset to parent" type="button">
+<span class="material-symbols-outlined text-[14px]" data-icon="undo">undo</span>
+</button>
+<span class="text-periwinkle-signal text-[11px] font-medium">Shooter</span>
+</div>
+</div>
+<div class="pl-10 text-[11px] font-numeric-data text-faded-comet">
+                        replaces Games: <span class="line-through">DPI shift 800</span>
+</div>
+</div>
+<!-- G7 (Hovered with Override here button) -->
+<div class="setting-row px-3 py-1 bg-dusk-highlight/60 flex items-center justify-between text-numeric-data font-numeric-data" data-source="default">
+<span class="text-moonlit-lavender w-10">G7</span>
+<span class="text-moonlit-lavender flex-1">DPI previous</span>
+<div class="flex items-center gap-2">
+<button class="px-1.5 py-0.5 rounded-[4px] bg-storm-slate hover:bg-lifted-slate text-periwinkle-signal text-[11px] font-button" type="button">Override here</button>
+<span class="text-faded-comet text-[11px]">Default</span>
+</div>
+</div>
+<!-- G8 -->
+<div class="setting-row px-3 py-1 flex items-center justify-between text-numeric-data font-numeric-data" data-source="default">
+<span class="text-faded-comet w-10">G8</span>
+<span class="text-on-surface-variant flex-1">DPI next</span>
+<span class="text-faded-comet text-[11px]">Default</span>
+</div>
+<!-- G9 (Shooter override) -->
+<div class="setting-row px-3 py-1 border-l-2 border-periwinkle-signal bg-dusk-highlight/35 flex items-center justify-between text-numeric-data font-numeric-data" data-source="shooter">
+<span class="text-moonlit-lavender font-medium w-10">G9</span>
+<span class="text-moonlit-lavender font-medium flex-1">Macro "Reload burst"</span>
+<div class="flex items-center gap-1.5">
+<button class="text-faded-comet hover:text-moonlit-lavender flex items-center" title="Reset to parent" type="button">
+<span class="material-symbols-outlined text-[14px]" data-icon="undo">undo</span>
+</button>
+<span class="text-periwinkle-signal text-[11px] font-medium">Shooter</span>
+</div>
+</div>
+<!-- G10 -->
+<div class="setting-row px-3 py-1 flex items-center justify-between text-numeric-data font-numeric-data" data-source="default">
+<span class="text-faded-comet w-10">G10</span>
+<span class="text-on-surface-variant flex-1">Tilt right</span>
+<span class="text-faded-comet text-[11px]">Default</span>
+</div>
+<!-- G11 -->
+<div class="setting-row px-3 py-1 flex items-center justify-between text-numeric-data font-numeric-data" data-source="default">
+<span class="text-faded-comet w-10">G11</span>
+<span class="text-on-surface-variant flex-1">Tilt left</span>
+<span class="text-faded-comet text-[11px]">Default</span>
+</div>
+</div>
+</div>
+<!-- Right Column: DPI & REPORT RATE + LIGHTING -->
+<div class="flex flex-col gap-space-md min-h-0">
+<!-- DPI & REPORT RATE -->
+<div class="bg-deeper-night border border-storm-slate rounded-[6px] flex flex-col overflow-hidden">
+<div class="px-3 py-1.5 border-b border-storm-slate text-section-label font-section-label text-faded-comet uppercase">
+                      DPI &amp; REPORT RATE
+                    </div>
+<div class="flex flex-col divide-y divide-storm-slate/60">
+<!-- DPI stages -->
+<div class="setting-row px-3 py-2 border-l-2 border-periwinkle-signal bg-dusk-highlight/35 flex flex-col gap-1" data-source="shooter">
+<div class="flex items-center justify-between text-numeric-data font-numeric-data">
+<span class="text-moonlit-lavender font-medium">DPI stages</span>
+<div class="flex items-center gap-1.5">
+<button class="text-faded-comet hover:text-moonlit-lavender flex items-center" title="Reset to parent" type="button">
+<span class="material-symbols-outlined text-[14px]" data-icon="undo">undo</span>
+</button>
+<span class="text-periwinkle-signal text-[11px] font-medium">Shooter</span>
+</div>
+</div>
+<div class="flex items-center gap-1.5 font-numeric-data text-[11px]">
+<span class="px-1.5 py-0.5 rounded-[4px] bg-midnight-ink border border-storm-slate text-on-surface-variant">800</span>
+<span class="px-1.5 py-0.5 rounded-[4px] bg-dusk-highlight border border-periwinkle-signal text-moonlit-lavender flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-periwinkle-signal"></span>1600
+                          </span>
+<span class="px-1.5 py-0.5 rounded-[4px] bg-midnight-ink border border-storm-slate text-on-surface-variant">3200</span>
+<span class="px-1.5 py-0.5 rounded-[4px] bg-midnight-ink border border-storm-slate text-on-surface-variant">6400</span>
+<span class="px-1.5 py-0.5 rounded-[4px] bg-midnight-ink border border-storm-slate text-on-surface-variant">12000</span>
+</div>
+<div class="text-[11px] font-numeric-data text-faded-comet">
+                          replaces Default: <span class="line-through">400 / 800 / 1600</span>
+</div>
+</div>
+<!-- Default DPI -->
+<div class="setting-row px-3 py-1.5 border-l-2 border-periwinkle-signal bg-dusk-highlight/35 flex items-center justify-between text-numeric-data font-numeric-data" data-source="shooter">
+<span class="text-moonlit-lavender font-medium">Default DPI</span>
+<span class="text-moonlit-lavender font-medium">stage 2</span>
+<div class="flex items-center gap-1.5">
+<button class="text-faded-comet hover:text-moonlit-lavender flex items-center" title="Reset to parent" type="button">
+<span class="material-symbols-outlined text-[14px]" data-icon="undo">undo</span>
+</button>
+<span class="text-periwinkle-signal text-[11px] font-medium">Shooter</span>
+</div>
+</div>
+<!-- Report rate -->
+<div class="setting-row px-3 py-1.5 flex items-center justify-between text-numeric-data font-numeric-data" data-source="games">
+<span class="text-on-surface-variant">Report rate</span>
+<span class="text-on-surface-variant">1000 Hz</span>
+<span class="text-glacier-cyan text-[11px]">Games</span>
+</div>
+</div>
+</div>
+<!-- LIGHTING -->
+<div class="bg-deeper-night border border-storm-slate rounded-[6px] flex flex-col overflow-hidden">
+<div class="px-3 py-1.5 border-b border-storm-slate text-section-label font-section-label text-faded-comet uppercase">
+                      LIGHTING
+                    </div>
+<div class="flex flex-col divide-y divide-storm-slate/60">
+<!-- Logo lighting -->
+<div class="setting-row px-3 py-1.5 border-l-2 border-periwinkle-signal bg-dusk-highlight/35 flex flex-col gap-0.5" data-source="shooter">
+<div class="flex items-center justify-between text-numeric-data font-numeric-data">
+<span class="text-moonlit-lavender font-medium">Logo lighting</span>
+<span class="text-moonlit-lavender font-medium flex items-center gap-1.5">
+<span class="w-2.5 h-2.5 rounded-[2px] bg-neon-rose inline-block"></span>
+                            Breathing #FF6B6B
+                          </span>
+<div class="flex items-center gap-1.5">
+<button class="text-faded-comet hover:text-moonlit-lavender flex items-center" title="Reset to parent" type="button">
+<span class="material-symbols-outlined text-[14px]" data-icon="undo">undo</span>
+</button>
+<span class="text-periwinkle-signal text-[11px] font-medium">Shooter</span>
+</div>
+</div>
+<div class="text-[11px] font-numeric-data text-faded-comet">
+                          replaces Default: <span class="line-through">Fixed #7AA2F7</span>
+</div>
+</div>
+<!-- Lighting -->
+<div class="setting-row px-3 py-1.5 border-l-2 border-periwinkle-signal bg-dusk-highlight/35 flex items-center justify-between text-numeric-data font-numeric-data" data-source="shooter">
+<span class="text-moonlit-lavender font-medium">Lighting</span>
+<span class="text-moonlit-lavender font-medium">on</span>
+<div class="flex items-center gap-1.5">
+<button class="text-faded-comet hover:text-moonlit-lavender flex items-center" title="Reset to parent" type="button">
+<span class="material-symbols-outlined text-[14px]" data-icon="undo">undo</span>
+</button>
+<span class="text-periwinkle-signal text-[11px] font-medium">Shooter</span>
+</div>
+</div>
+<!-- DPI indicator lighting -->
+<div class="setting-row px-3 py-1.5 flex items-center justify-between text-numeric-data font-numeric-data" data-source="games">
+<span class="text-on-surface-variant">DPI indicator lighting</span>
+<span class="text-on-surface-variant">Cycle</span>
+<span class="text-glacier-cyan text-[11px]">Games</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Bottom Bar -->
+<footer class="h-[44px] px-space-md border-t border-storm-slate bg-deeper-night flex items-center justify-between shrink-0">
+<span class="text-numeric-data font-numeric-data text-faded-comet">On-board: slot 2 · saved 3 days ago</span>
+<button class="h-[28px] px-3 rounded-[6px] bg-storm-slate hover:bg-lifted-slate text-moonlit-lavender text-button font-button flex items-center gap-1.5 transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[15px] text-amber-lantern" data-icon="memory">memory</span>
+<span>Save to mouse</span>
+</button>
+</footer>
+</section>
+</div>
+</main>
+</div>
+</div>
+<script>
+    const filterButtons = document.querySelectorAll('.filter-btn');
+    const settingRows = document.querySelectorAll('.setting-row');
+
+    filterButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        filterButtons.forEach(b => {
+          b.classList.remove('bg-dusk-highlight', 'text-moonlit-lavender', 'font-medium');
+          b.classList.add('text-faded-comet');
+        });
+        btn.classList.add('bg-dusk-highlight', 'text-moonlit-lavender', 'font-medium');
+        btn.classList.remove('text-faded-comet');
+
+        const filter = btn.dataset.filter;
+        settingRows.forEach(row => {
+          const source = row.dataset.source;
+          if (filter === 'all') {
+            row.style.display = '';
+          } else if (filter === 'shooter') {
+            row.style.display = source === 'shooter' ? '' : 'none';
+          } else if (filter === 'inherited') {
+            row.style.display = source !== 'shooter' ? '' : 'none';
+          }
+        });
+      });
+    });
+  </script>
+</body></html>

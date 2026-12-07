@@ -47,7 +47,17 @@
         "base.cyan": "#7dcfff",
         "info.background": "#7dcfff",
         "overlay": "#00000080",
-        "tavo.shadow": "#00000073"
+        "tavo.shadow": "#00000073",
+        "tavo.chain_1": "#bb9af7",
+        "tavo.chain_2": "#ff9e64",
+        "tavo.chain_3": "#7dcfff",
+        "tavo.chain_4": "#1ba79f",
+        "tavo.chain_5": "#af8f15",
+        "tavo.chain_6": "#dd628e",
+        "tavo.chain_7": "#3c95f0",
+        "tavo.chain_8": "#feb8e6",
+        "tavo.chain_9": "#fdca3a",
+        "tavo.chain_10": "#0af2cd"
       }
     }
   ]

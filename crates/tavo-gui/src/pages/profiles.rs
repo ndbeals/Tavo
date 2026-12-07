@@ -1,5 +1,5 @@
 //! The Profiles page: the profile tree and its search, and the selected profile's name, parent,
-//! links, switches, changes and on-board slot.
+//! links, switches, inheritance view and on-board slot.
 
 use std::collections::BTreeSet;
 use std::time::SystemTime;
@@ -13,8 +13,8 @@ use super::header::{
     page_header, page_state, read_only_banner, read_only_body, refuses_edits, save_button,
 };
 use super::profiles_vm::{
-    ChangeRow, Node, active_reason, lighting_off_setting, links, matches, parent_choices, pruned,
-    rows, slot_line, tree,
+    Node, active_reason, lighting_off_setting, links, matches, parent_choices, pruned, slot_line,
+    tree,
 };
 use crate::assets::MONO_FONT;
 use crate::dialogs::add_app::{self, AddTo};
@@ -22,14 +22,16 @@ use crate::dialogs::{delete_profile, new_profile, scan_games};
 use crate::model::{
     Edit, OnboardState, ProfileId, ProfileSummary, model_key, name_of, profile_labels,
 };
-use crate::protocol::{DeviceKind, LinkWhen, ProfileDetail, Profiles, Request};
+use crate::protocol::{DeviceKind, LinkWhen, MouseSetting, ProfileDetail, Profiles, Request};
 use crate::session::Session;
 use crate::theme::ActivePalette as _;
 use crate::widgets::{
-    Button, Checkbox, IconName, IndexPath, InputEvent, InputState, OnboardDiffList, ProfileRow,
-    ProfileTree, RowAction, Select, SelectEvent, SelectState, Switch, Tag, TagKind, TextInput,
-    TreeEvent, TreeItem, TreeState, split,
+    Button, IconName, IndexPath, InputEvent, InputState, OnboardDiffList, ProfileRow, ProfileTree,
+    RowAction, Select, SelectEvent, SelectState, Switch, Tag, TagKind, TextInput, TreeEvent,
+    TreeItem, TreeState, split,
 };
+
+mod inherit;
 
 /// The link select's rows, in this order.
 const WHEN: [(LinkWhen, &str); 2] = [
@@ -37,7 +39,7 @@ const WHEN: [(LinkWhen, &str); 2] = [
     (LinkWhen::Running, "while running"),
 ];
 
-/// A window narrower than this lists the changes in one column: two would cut them short.
+/// A window narrower than this lists the settings in one column: two would cut them short.
 const ONE_COLUMN_BELOW: f32 = 1100.;
 
 type Rows = SelectState<Vec<SharedString>>;
@@ -80,8 +82,7 @@ pub struct ProfilesPage {
     links: Vec<Link>,
     /// The profile whose links those are.
     linked: Option<ProfileId>,
-    /// "Show inherited settings too".
-    inherited: bool,
+    inherit: inherit::Inheritance,
     _subscriptions: [Subscription; 6],
 }
 
@@ -92,6 +93,7 @@ impl ProfilesPage {
             cx.new(|cx| InputState::new(window, cx).placeholder("Search profiles or apps"));
         let name = cx.new(|cx| InputState::new(window, cx));
         let parent = cx.new(|cx| Rows::new(Vec::new(), None, window, cx));
+        let inherit = inherit::Inheritance::new(window, cx);
         let subscriptions = [
             cx.observe_in(&session, window, |this, _, window, cx| {
                 this.sync(window, cx);
@@ -146,7 +148,7 @@ impl ProfilesPage {
             parents: None,
             links: Vec::new(),
             linked: None,
-            inherited: false,
+            inherit,
             _subscriptions: subscriptions,
         };
         page.sync(window, cx);
@@ -187,6 +189,7 @@ impl ProfilesPage {
         self.sync_name(window, cx);
         self.sync_parent(window, cx);
         self.sync_links(window, cx);
+        self.fill_matrix(cx);
     }
 
     /// The tree's nodes, as the search leaves them.
@@ -341,6 +344,7 @@ impl ProfilesPage {
         // A name still being typed goes to the profile it was typed for.
         self.commit_name(window, cx);
         self.selected = Some(id);
+        self.inherit.forget();
         self.sync(window, cx);
         cx.notify();
     }
@@ -396,8 +400,14 @@ impl ProfilesPage {
         }
     }
 
-    fn reset(&mut self, row: &ChangeRow, window: &mut Window, cx: &mut Context<Self>) {
-        let (mouse, settings) = (row.mouse.clone(), row.reset.clone());
+    /// Sets or resets what a row of the inheritance view is.
+    fn change_row(
+        &mut self,
+        mouse: Option<String>,
+        settings: Vec<MouseSetting>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let request = |this: &Self, profile, cx: &App| {
             let mouse = mouse.or_else(|| this.mouse(cx))?;
             Some(Request::Edit(Edit::SetMouse {
@@ -771,163 +781,6 @@ impl ProfilesPage {
             )
     }
 
-    /// "What X changes": a row per setting, and the inherited ones if asked.
-    fn what_changes(
-        &self,
-        summary: &ProfileSummary,
-        detail: &ProfileDetail,
-        read_only: bool,
-        columns: u16,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
-        let p = cx.palette().clone();
-        let all = rows(detail);
-        let own = all.iter().filter(|row| row.from == summary.id).count();
-        let count = format!("{own} of {} settings", all.len());
-        let list = self.profiles(cx).map(|profiles| profiles.list.as_slice());
-        let shown = all
-            .into_iter()
-            .filter(|row| self.inherited || row.from == summary.id);
-        let cells: Vec<AnyElement> = shown
-            .enumerate()
-            .map(|(i, row)| {
-                let here = row.from == summary.id;
-                let text = match row.value.is_empty() {
-                    true => row.label.clone(),
-                    false => format!("{} · {}", row.label, row.value),
-                };
-                let end = match here {
-                    true => {
-                        let row = row.clone();
-                        Button::new(("reset", i), "reset")
-                            .quiet()
-                            .mono()
-                            .disabled(read_only)
-                            .on_click(cx.listener(move |page, _, window, cx| {
-                                page.reset(&row, window, cx);
-                            }))
-                            .into_any_element()
-                    }
-                    false => {
-                        let from = list.map(|list| name_of(list, &row.from));
-                        div()
-                            .flex_none()
-                            .font_family(MONO_FONT)
-                            .text_size(px(12.))
-                            .text_color(p.muted_text)
-                            .child(format!("from {}", from.unwrap_or_default()))
-                            .into_any_element()
-                    }
-                };
-                div()
-                    .h(px(28.))
-                    .min_w_0()
-                    .px(px(10.))
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(8.))
-                    .border_1()
-                    .border_color(p.border)
-                    .rounded(px(4.))
-                    .bg(p.frame)
-                    .child(
-                        div()
-                            .id(("change", i))
-                            .test_support()
-                            .role(Role::Label)
-                            .aria_label(SharedString::from(text))
-                            .flex()
-                            .flex_1()
-                            .min_w_0()
-                            .items_center()
-                            .gap(px(4.))
-                            .when(!here, |text| text.text_color(p.muted_text))
-                            .child(div().flex_none().child(row.label))
-                            .child(div().flex_none().child("·"))
-                            .child(
-                                div()
-                                    .min_w_0()
-                                    .truncate()
-                                    .font_family(MONO_FONT)
-                                    .text_size(px(12.))
-                                    .when(here, |value| value.text_color(p.list_text))
-                                    .child(row.value),
-                            ),
-                    )
-                    .child(end)
-                    .into_any_element()
-            })
-            .collect();
-        let nothing = cells
-            .is_empty()
-            .then(|| div().text_color(p.muted_text).child("Nothing of its own."));
-        let chip = div()
-            .px(px(6.))
-            .py(px(2.))
-            .rounded(px(4.))
-            .bg(p.panel)
-            .font_family(MONO_FONT)
-            .text_size(px(12.))
-            .line_height(px(16.))
-            .text_color(p.muted_text)
-            .child(count);
-        let heading = format!("WHAT {} CHANGES", summary.name.to_uppercase());
-        let inherited = Checkbox::new("show-inherited", self.inherited)
-            .label("Show inherited settings too")
-            .disabled(read_only)
-            .on_change(cx.listener(|page, &on: &bool, _, cx| {
-                page.inherited = on;
-                cx.notify();
-            }));
-        div()
-            .flex_none()
-            .flex()
-            .flex_col()
-            .gap(px(8.))
-            .pt(px(12.))
-            .border_t_1()
-            .border_color(p.border)
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .child(section_label(heading, cx))
-                    .child(chip),
-            )
-            .child(
-                div()
-                    .grid()
-                    .grid_cols(columns)
-                    .gap_x(px(20.))
-                    .gap_y(px(6.))
-                    .children(cells),
-            )
-            .children(nothing)
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap(px(12.))
-                    .pt(px(4.))
-                    .child(inherited)
-                    .child(
-                        div()
-                            // So that it wraps in a narrow window.
-                            .min_w_0()
-                            .font_family(MONO_FONT)
-                            .text_size(px(12.))
-                            .line_height(px(16.))
-                            .text_color(p.muted_text)
-                            .child(
-                                "Inherited settings appear dimmed with the profile they come from.",
-                            ),
-                    ),
-            )
-    }
-
     /// "On the mouse": the slot, whether it's out of date, and "Save to mouse".
     fn on_the_mouse(&self, detail: &ProfileDetail, cx: &App) -> impl IntoElement + use<> {
         let p = cx.palette();
@@ -995,7 +848,7 @@ impl ProfilesPage {
             )
     }
 
-    fn detail(&self, columns: u16, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+    fn detail(&self, narrow: bool, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let (summary, detail) = self.shown(cx)?;
         let (summary, detail) = (summary.clone(), detail.clone());
         let session = self.session.read(cx);
@@ -1003,7 +856,7 @@ impl ProfilesPage {
         let banner = read_only_banner(session.state(), &summary.id);
         let title = self.title_row(read_only, cx);
         let switching = self.switching(&summary, &detail, read_only, cx);
-        let what = self.what_changes(&summary, &detail, read_only, columns, cx);
+        let what = self.inheritance(narrow, cx);
         let mouse = self.on_the_mouse(&detail, cx);
         Some(
             div()
@@ -1089,7 +942,7 @@ impl Render for ProfilesPage {
         let line = self.active_line(cx);
         let header = page_header("Profiles", line, actions, cx);
         let narrow = window.viewport_size().width < px(ONE_COLUMN_BELOW);
-        let detail = self.detail(if narrow { 1 } else { 2 }, cx);
+        let detail = self.detail(narrow, cx);
         div()
             .size_full()
             .flex()
@@ -1110,8 +963,10 @@ impl Render for ProfilesPage {
 #[cfg(test)]
 mod tests {
     // Not `super::*`: the module's `gpui_kit::*` would shadow `#[test]`.
+    use std::sync::Arc;
+
     use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
-    use gpui_kit::{AnyWindowHandle, AppContext as _, Role, TestAppContext};
+    use gpui_kit::{AnyWindowHandle, AppContext as _, ElementId, Role, TestAppContext};
     use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
     use crate::fake::FakeDaemon;
@@ -1119,8 +974,9 @@ mod tests {
     use crate::pages::testing::{self, click, leave_field, press, sent, type_over};
     use crate::protocol::{Envelope, Inbound, LinkWhen, MouseSetting, Request};
 
-    /// Clicks a row's control, whose id is its name and index.
-    fn click_row(window: AnyWindowHandle, row: (&'static str, usize), cx: &mut TestAppContext) {
+    /// Clicks a control whose id is more than a name: a row's, or a segment's.
+    fn click_row(window: AnyWindowHandle, row: impl Into<ElementId>, cx: &mut TestAppContext) {
+        let row = row.into();
         cx.update_window(window, |_, window, cx| window.click(row, cx))
             .unwrap();
         cx.run_until_parked();
@@ -1422,12 +1278,83 @@ mod tests {
         assert_eq!(page.sent(), [change(never)]);
     }
 
+    fn segment(control: &str, label: &str) -> ElementId {
+        ElementId::NamedChild(Arc::new(control.to_owned().into()), label.to_owned().into())
+    }
+
+    fn there(page: &Page, element: impl Into<ElementId>, cx: &mut TestAppContext) -> bool {
+        let element = element.into();
+        cx.update_window(page.window, |_, window, cx| {
+            window.render_frame(cx);
+            window.try_find(element).is_some()
+        })
+        .unwrap()
+    }
+
     #[gpui_kit::test]
-    fn inherited_rows_show_when_asked(cx: &mut TestAppContext) {
+    fn the_cards_follow_the_chain(cx: &mut TestAppContext) {
         let page = open(cx);
-        assert!(!page.labelled("Report rate · 1000 Hz", cx));
-        page.click("show-inherited", cx);
-        assert!(page.labelled("Report rate · 1000 Hz", cx));
+        for label in ["Shooter · sets 6", "Games · gives 2", "Default · gives 9"] {
+            assert!(page.labelled(label, cx), "{label}");
+        }
+    }
+
+    #[gpui_kit::test]
+    fn a_card_lights_what_comes_from_its_profile(cx: &mut TestAppContext) {
+        let page = open(cx);
+        // Report rate is the 14th setting, and Games'.
+        assert!(!there(&page, ("lit", 13usize), cx));
+        click_row(page.window, ("layer", 1usize), cx);
+        assert!(there(&page, ("lit", 13usize), cx));
+        assert!(!there(&page, ("lit", 0usize), cx));
+        click_row(page.window, ("layer", 1usize), cx);
+        assert!(!there(&page, ("lit", 13usize), cx));
+    }
+
+    #[gpui_kit::test]
+    fn the_filter_keeps_what_is_set_here_or_inherited(cx: &mut TestAppContext) {
+        let page = open(cx);
+        let [rate, own] = ["Report rate · 1000 Hz", "G9 · Macro Reload burst"];
+        assert!(page.labelled(rate, cx) && page.labelled(own, cx));
+        click_row(page.window, segment("inherit-filter", "Set here"), cx);
+        assert!(!page.labelled(rate, cx) && page.labelled(own, cx));
+        click_row(page.window, segment("inherit-filter", "Inherited"), cx);
+        assert!(page.labelled(rate, cx) && !page.labelled(own, cx));
+    }
+
+    #[gpui_kit::test]
+    fn the_matrix_follows_the_selected_profile(cx: &mut TestAppContext) {
+        let page = open(cx);
+        click_row(page.window, segment("inherit-view", "Matrix"), cx);
+        assert!(page.labelled("G6 · DPI shift 400", cx));
+        page.click("profile-games", cx);
+        assert!(page.labelled("G6 · DPI shift 800", cx));
+        assert!(!page.labelled("G6 · DPI shift 400", cx));
+    }
+
+    #[gpui_kit::test]
+    fn override_copies_the_inherited_value_here(cx: &mut TestAppContext) {
+        let mut page = open(cx);
+        click_row(page.window, ("override", 13usize), cx);
+        let rate = mouse("shooter", MouseSetting::ReportRate(Some(1000)));
+        assert_eq!(page.sent(), [rate]);
+    }
+
+    #[gpui_kit::test]
+    fn the_matrix_shows_the_same_settings_and_acts_on_them(cx: &mut TestAppContext) {
+        let mut page = open(cx);
+        assert!(!page.shows("matrix", cx));
+        click_row(page.window, segment("inherit-view", "Matrix"), cx);
+        assert!(page.shows("matrix", cx));
+        assert!(!there(&page, ("layer", 0usize), cx));
+        // G9 is the second setting Shooter sets itself.
+        click_row(page.window, ("reset", 1usize), cx);
+        let g9 = MouseSetting::Button {
+            button: 9,
+            gshift: false,
+            action: None,
+        };
+        assert_eq!(page.sent(), [mouse("shooter", g9)]);
     }
 
     #[gpui_kit::test]

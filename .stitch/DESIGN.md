@@ -51,6 +51,32 @@ Colours come from the app's theme file. Each name in brackets is the theme key i
 Lighting colours the user picks are shown as true-colour swatches, never tinted by the theme.
 They are the only saturated colour blocks in the window.
 
+### Profile identity colours (Profiles page, inheritance view)
+Colour goes by position in the shown profile's chain. The shown (selected) profile is always Spring
+Leaf green; its ancestors take these in order, parent first (after the tenth the list starts again):
+1. #bb9af7
+2. #ff9e64
+3. #7dcfff
+4. #1ba79f
+5. #af8f15
+6. #dd628e
+7. #3c95f0
+8. #feb8e6
+9. #fdca3a
+10. #0af2cd
+
+Checked on #1a1b26 for contrast (3:1 or better) and for neighbouring pairs, colour-blind vision included.
+A profile name is always shown with its colour (card, column header, row, hover popover).
+
+The view (approved screens `designs/29-inherit-*`):
+- A **Grouped list / Matrix** switcher, with All / Set here / Inherited beside it. The "Switch to this
+  profile when" section stays above.
+- **Grouped list:** one card per profile in the chain, selected profile leftmost, arrows pointing left
+  (parent to child). Clicking a card highlights the settings that come from it and dims the rest.
+- **Matrix:** columns Final (pinned: every setting, coloured by its source), selected profile, then
+  ancestors. Scrolls both ways with scrollbars. Replaced values are struck through.
+- Hovering a coloured value shows a popover naming its profile. All columns are resizable.
+
 ## 3. Typography Rules
 
 - **UI font:** Inter (stands in for the system UI font).

@@ -14,7 +14,9 @@ compared against the design by Claude only; the user has not seen them.
 | `13-dpi` | 13-dpi | stage 3 active | 12 | [x] |
 | `14-lighting` | 14-lighting | logo breathing, DPI lights inherited | 13 | [x] |
 | `15-macros` | 15-macros | "Reload burst" | 14 | [x] |
-| `16-profiles` | 16-profiles | Shooter selected | 15 | [x] |
+| `16-profiles` | 16-profiles | Shooter selected; its "What changes" list is superseded by `29-inherit-*` | 15 | [x] |
+| `29-inherit-grouped` | 29-inherit-grouped | Shooter's inheritance as the grouped list, Games' card clicked | inheritance view | [ ] not seen by the user |
+| `29-inherit-matrix` | 29-inherit-matrix | the same as the matrix | inheritance view | [ ] not seen by the user |
 | `17-rail` | 17-buttons-rail | three devices | 6 (sidebar), 11 | [x] |
 | `18-settings` | 18-settings, 18b-settings-full (window 1280x1500) | | 16 | [x] |
 | `19-tester` | 19-button-tester | G4 and G6 held | 17 | [ ] checked by Claude, review waived |
