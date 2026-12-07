@@ -41,13 +41,29 @@ pub fn binding_bytes(b: &Binding) -> [u8; 4] {
 /// One step of an on-board macro (opcodes from docs/protocol.md).
 #[derive(Debug, Clone, PartialEq)]
 pub enum MacroOp {
-    Key { down: bool, mods: u8, usage: u8 },
-    Mouse { down: bool, mask: u16 },
-    Consumer { down: bool, usage: u16 },
+    Key {
+        down: bool,
+        mods: u8,
+        usage: u8,
+    },
+    Mouse {
+        down: bool,
+        mask: u16,
+    },
+    Consumer {
+        down: bool,
+        usage: u16,
+    },
     Delay(u16),
     WaitRelease,
     RepeatWhileHeld,
     RepeatUntilCancelled,
+    /// Opcode `60`: jump to a macro sector and offset; kept as a step, never followed.
+    Jump {
+        sector_offset: u16,
+    },
+    /// An opcode this code doesn't know, one byte; whatever follows decodes as steps of its own.
+    Unknown(u8),
     End,
 }
 
@@ -73,6 +89,11 @@ pub fn macro_bytes(ops: &[MacroOp]) -> Vec<u8> {
             MacroOp::WaitRelease => out.push(0x01),
             MacroOp::RepeatWhileHeld => out.push(0x02),
             MacroOp::RepeatUntilCancelled => out.push(0x03),
+            MacroOp::Jump { sector_offset } => {
+                out.push(0x60);
+                out.extend(sector_offset.to_be_bytes());
+            }
+            MacroOp::Unknown(op) => out.push(op),
             MacroOp::End => out.push(0xFF),
         }
     }

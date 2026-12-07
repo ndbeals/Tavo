@@ -1,5 +1,6 @@
 //! Decoders for HID++ payloads and onboard-profile sectors.
 
+use crate::encode::MacroOp;
 use tavo_core::{
     Battery, Binding, ButtonBinding, ChargeStatus, OnboardProfile, ProfileSlot, SpecialAction,
 };
@@ -183,6 +184,62 @@ pub fn battery(p: &[u8]) -> Battery {
     }
 }
 
+/// The steps of a macro body, up to `FF` (kept as `End`) or the end of the bytes: the inverse of
+/// `macro_bytes`. A multi-byte opcode cut short by the end of the bytes becomes `Unknown`.
+pub fn macro_ops(body: &[u8]) -> Vec<MacroOp> {
+    let mut ops = Vec::new();
+    let mut rest = body;
+    while let Some((&op, tail)) = rest.split_first() {
+        let step = match (op, tail) {
+            (0xFF, _) => {
+                ops.push(MacroOp::End);
+                break;
+            }
+            (0x01, _) => (MacroOp::WaitRelease, 0),
+            (0x02, _) => (MacroOp::RepeatWhileHeld, 0),
+            (0x03, _) => (MacroOp::RepeatUntilCancelled, 0),
+            (0x40, [a, b, ..]) => (MacroOp::Delay(u16::from_be_bytes([*a, *b])), 2),
+            (0x41 | 0x42, [a, b, ..]) => (
+                MacroOp::Mouse {
+                    down: op == 0x41,
+                    mask: u16::from_be_bytes([*a, *b]),
+                },
+                2,
+            ),
+            (0x43 | 0x44, [mods, usage, ..]) => (
+                MacroOp::Key {
+                    down: op == 0x43,
+                    mods: *mods,
+                    usage: *usage,
+                },
+                2,
+            ),
+            (0x45 | 0x46, [a, b, ..]) => (
+                MacroOp::Consumer {
+                    down: op == 0x45,
+                    usage: u16::from_be_bytes([*a, *b]),
+                },
+                2,
+            ),
+            (0x60, [a, b, ..]) => (
+                MacroOp::Jump {
+                    sector_offset: u16::from_be_bytes([*a, *b]),
+                },
+                2,
+            ),
+            // A known 3-byte opcode with its arguments cut off: nothing after it can be trusted.
+            (0x40..=0x46 | 0x60, _) => {
+                ops.push(MacroOp::Unknown(op));
+                break;
+            }
+            _ => (MacroOp::Unknown(op), 0),
+        };
+        ops.push(step.0);
+        rest = &tail[step.1..];
+    }
+    ops
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -298,5 +355,68 @@ mod tests {
         );
         assert_eq!(battery(&[0x10, 0x1E, 0x81]).status, ChargeStatus::Full);
         assert!(battery(&[0x10, 0x1E, 0x20]).critical);
+    }
+
+    #[test]
+    fn macro_ops_decode_the_proven_macro() {
+        use crate::encode::MacroOp::*;
+        let body = [
+            0x43, 0, 4, 0x40, 0, 0x32, 0x44, 0, 4, 0x40, 0, 0x32, 0x02, 0xFF,
+        ];
+        assert_eq!(
+            macro_ops(&body),
+            [
+                Key {
+                    down: true,
+                    mods: 0,
+                    usage: 4
+                },
+                Delay(50),
+                Key {
+                    down: false,
+                    mods: 0,
+                    usage: 4
+                },
+                Delay(50),
+                RepeatWhileHeld,
+                End
+            ]
+        );
+    }
+
+    #[test]
+    fn macro_ops_stop_at_end_or_sector_end() {
+        use crate::encode::MacroOp::*;
+        assert_eq!(macro_ops(&[0x01, 0xFF, 0x43, 0, 4]), [WaitRelease, End]);
+        // No FF, and the last 3-byte op is cut short: what came before it, then the cut opcode.
+        assert_eq!(
+            macro_ops(&[0x40, 0, 0x32, 0x43, 0]),
+            [Delay(50), Unknown(0x43)]
+        );
+        assert_eq!(macro_ops(&[0x01, 0x02]), [WaitRelease, RepeatWhileHeld]);
+    }
+
+    #[test]
+    fn macro_ops_round_trip() {
+        use crate::encode::{MacroOp::*, macro_bytes};
+        for body in [
+            &[
+                0x43, 0, 4, 0x40, 0, 0x32, 0x44, 0, 4, 0x40, 0, 0x32, 0x02, 0xFF,
+            ][..],
+            &[0x01, 0x43, 0x02, 4, 0x44, 0x02, 4, 0x03, 0xFF],
+            &[
+                0x41, 0, 1, 0x42, 0, 1, 0x45, 0x00, 0xE9, 0x46, 0x00, 0xE9, 0xFF,
+            ],
+            &[0x60, 0x01, 0x23, 0xFF],
+            &[0x7E, 0xFF],
+        ] {
+            assert_eq!(macro_bytes(&macro_ops(body)), body, "{body:02x?}");
+        }
+        assert_eq!(
+            macro_ops(&[0x60, 1, 0x23]),
+            [Jump {
+                sector_offset: 0x0123
+            }]
+        );
     }
 }
