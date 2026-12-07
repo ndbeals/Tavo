@@ -227,8 +227,9 @@ pub fn macro_ops(body: &[u8]) -> Vec<MacroOp> {
                 },
                 2,
             ),
-            // A known 3-byte opcode with its arguments cut off: nothing after it can be trusted.
-            (0x40..=0x46 | 0x60, _) => {
+            (0x47..=0x5F, [a, b, ..]) => (MacroOp::UnknownWide { op, args: [*a, *b] }, 2),
+            // A 3-byte opcode with its arguments cut off: nothing after it can be trusted.
+            (0x40..=0x60, _) => {
                 ops.push(MacroOp::Unknown(op));
                 break;
             }
@@ -396,6 +397,19 @@ mod tests {
         assert_eq!(macro_ops(&[0x01, 0x02]), [WaitRelease, RepeatWhileHeld]);
     }
 
+    /// `40`-`5F` take two argument bytes whatever they mean: an `FF` argument is no end.
+    #[test]
+    fn macro_ops_keep_the_arguments_of_unknown_wide_opcodes() {
+        use crate::encode::MacroOp::*;
+        let wide = UnknownWide {
+            op: 0x50,
+            args: [0xFF, 0x02],
+        };
+        assert_eq!(macro_ops(&[0x50, 0xFF, 0x02, 0xFF]), [wide, End]);
+        // Cut short: the opcode alone, then nothing is trusted.
+        assert_eq!(macro_ops(&[0x01, 0x50, 0xFF]), [WaitRelease, Unknown(0x50)]);
+    }
+
     #[test]
     fn macro_ops_round_trip() {
         use crate::encode::{MacroOp::*, macro_bytes};
@@ -409,6 +423,7 @@ mod tests {
             ],
             &[0x60, 0x01, 0x23, 0xFF],
             &[0x7E, 0xFF],
+            &[0x50, 0xFF, 0x02, 0xFF],
         ] {
             assert_eq!(macro_bytes(&macro_ops(body)), body, "{body:02x?}");
         }

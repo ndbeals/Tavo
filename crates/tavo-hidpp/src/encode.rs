@@ -62,7 +62,13 @@ pub enum MacroOp {
     Jump {
         sector_offset: u16,
     },
-    /// An opcode this code doesn't know, one byte; whatever follows decodes as steps of its own.
+    /// An opcode `47`-`5F`, which takes two argument bytes like the rest of `40`-`5F`; what it does is unknown.
+    UnknownWide {
+        op: u8,
+        args: [u8; 2],
+    },
+    /// Any other opcode this code doesn't know, one byte; whatever follows decodes as steps of its own.
+    /// Also a `40`-`5F` or `60` opcode cut short by the end of the bytes.
     Unknown(u8),
     End,
 }
@@ -92,6 +98,10 @@ pub fn macro_bytes(ops: &[MacroOp]) -> Vec<u8> {
             MacroOp::Jump { sector_offset } => {
                 out.push(0x60);
                 out.extend(sector_offset.to_be_bytes());
+            }
+            MacroOp::UnknownWide { op, args } => {
+                out.push(op);
+                out.extend(args);
             }
             MacroOp::Unknown(op) => out.push(op),
             MacroOp::End => out.push(0xFF),

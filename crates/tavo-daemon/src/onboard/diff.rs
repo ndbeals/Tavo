@@ -6,16 +6,30 @@
 use std::collections::BTreeMap;
 
 use tavo_core::config::{KeyCombo, Media, MouseButton, ProfileProblem, combo_text, media_name};
-use tavo_core::{Binding, DiffRow, OnboardDiff, OnboardProfile, SpecialAction};
-use tavo_hidpp::decode::{crc_ok, macro_ops, onboard_profile};
+use tavo_core::{Binding, ButtonBinding, DiffRow, OnboardDiff, SpecialAction};
+use tavo_hidpp::decode::{binding, crc_ok, macro_ops, onboard_profile};
 use tavo_hidpp::encode::MacroOp;
 
 use super::{Compiled, macro_sectors};
 
 /// `onboard_profile` reads up to the name, which ends at byte 208.
 const PROFILE_MIN: usize = 208;
-/// Report rate, five DPI stages, default and shift stage, G1 to G16.
-const SETTINGS: u32 = 1 + 5 + 2 + 16;
+/// Report rate, five DPI stages, default and shift stage, G1 to G16, and G1 to G16 under G-Shift.
+const SETTINGS: u32 = 1 + 5 + 2 + 16 + 16;
+/// Where a profile sector's two layers of 16 four-byte bindings start: normal, then G-Shift.
+const LAYERS: [(&str, usize); 2] = [("", 32), ("G-Shift ", 96)];
+
+/// One layer's 16 bindings (`from` is its first byte). An `FF` entry is `Disabled`: the button does
+/// nothing, whether a profile turned it off or never set it.
+fn layer(sector: &[u8], from: usize) -> Vec<ButtonBinding> {
+    let entries = sector[from..from + 64].chunks(4).enumerate();
+    entries
+        .map(|(i, b)| ButtonBinding {
+            button: i as u8 + 1,
+            binding: binding(b),
+        })
+        .collect()
+}
 const OUTSIDE: &str = "macro outside this slot";
 
 /// What the mouse holds for one slot: its profile sector and each macro sector read, by number
@@ -32,9 +46,8 @@ pub fn pointed_macro_sectors(profile: &[u8], slot: u8, sector_count: u8) -> Vec<
         return Vec::new();
     }
     let own = macro_sectors(slot, sector_count);
-    let mut sectors: Vec<u16> = onboard_profile(0, profile)
-        .buttons
-        .iter()
+    let bindings = LAYERS.iter().flat_map(|&(_, from)| layer(profile, from));
+    let mut sectors: Vec<u16> = bindings
         .filter_map(|b| match b.binding {
             Binding::Macro { sector, .. } | Binding::StopMacro { sector, .. } => Some(sector),
             _ => None,
@@ -122,12 +135,18 @@ fn compare(
             mouse,
         });
     };
-    if p.report_rate_hz != m.report_rate_hz {
-        row(
-            "Report rate".into(),
+    // The stored byte, not the rate it reads as: 0 and 1 both read as 1000 Hz.
+    let (raw_p, raw_m) = (compiled.image.profile[0], held_profile[0]);
+    if raw_p != raw_m {
+        let (hz_p, hz_m) = (
             format!("{} Hz", p.report_rate_hz),
             format!("{} Hz", m.report_rate_hz),
         );
+        let mouse = match hz_p == hz_m {
+            true => format!("{hz_m} (stored as {raw_m})"),
+            false => hz_m,
+        };
+        row("Report rate".into(), hz_p, mouse);
     }
     for (i, (a, b)) in p.dpi_stages.iter().zip(&m.dpi_stages).enumerate() {
         if a != b {
@@ -150,56 +169,65 @@ fn compare(
         );
     }
     let mut macro_rows = Vec::new();
-    for n in 1..=16u8 {
-        let (a, b) = (button(&p, n), button(&m, n));
-        if let (
-            Some(Binding::Macro {
-                sector: sa,
-                offset: oa,
-            }),
-            Some(Binding::Macro {
-                sector: sb,
-                offset: ob,
-            }),
-        )
-        | (
-            Some(Binding::StopMacro {
-                sector: sa,
-                offset: oa,
-            }),
-            Some(Binding::StopMacro {
-                sector: sb,
-                offset: ob,
-            }),
-        ) = (a, b)
-            && let (Ok(x), Ok(y)) = (profile.steps(*sa, *oa), mouse.steps(*sb, *ob))
-        {
-            if x != y {
-                macro_rows.push(DiffRow {
-                    setting: format!("G{n} macro"),
-                    profile: steps_text(&x),
-                    mouse: steps_text(&y),
-                });
-            }
-            continue;
-        }
-        // A macro that can't be followed always differs: only the steps can say it's the same.
-        let unfollowable = |side: &Side, b: Option<&Binding>| match b {
-            Some(Binding::Macro { sector, offset } | Binding::StopMacro { sector, offset }) => {
-                side.steps(*sector, *offset).is_err()
-            }
-            _ => false,
+    for (prefix, from) in LAYERS {
+        let (mine, theirs) = (
+            layer(&compiled.image.profile, from),
+            layer(held_profile, from),
+        );
+        let find = |layer: &[ButtonBinding], n: u8| {
+            layer
+                .iter()
+                .find(|b| b.button == n)
+                .map(|b| b.binding.clone())
         };
-        if a != b || unfollowable(&profile, a) || unfollowable(&mouse, b) {
-            row(format!("G{n} button"), profile.text(a), mouse.text(b));
+        for n in 1..=16u8 {
+            let (a, b) = (find(&mine, n), find(&theirs, n));
+            if let (
+                Some(Binding::Macro {
+                    sector: sa,
+                    offset: oa,
+                }),
+                Some(Binding::Macro {
+                    sector: sb,
+                    offset: ob,
+                }),
+            )
+            | (
+                Some(Binding::StopMacro {
+                    sector: sa,
+                    offset: oa,
+                }),
+                Some(Binding::StopMacro {
+                    sector: sb,
+                    offset: ob,
+                }),
+            ) = (&a, &b)
+                && let (Ok(x), Ok(y)) = (profile.steps(*sa, *oa), mouse.steps(*sb, *ob))
+            {
+                if x != y {
+                    macro_rows.push(DiffRow {
+                        setting: format!("{prefix}G{n} macro"),
+                        profile: steps_text(&x),
+                        mouse: steps_text(&y),
+                    });
+                }
+                continue;
+            }
+            // A macro that can't be followed always differs: only the steps can say it's the same.
+            let unfollowable = |side: &Side, b: &Option<Binding>| match b {
+                Some(Binding::Macro { sector, offset } | Binding::StopMacro { sector, offset }) => {
+                    side.steps(*sector, *offset).is_err()
+                }
+                _ => false,
+            };
+            if a != b || unfollowable(&profile, &a) || unfollowable(&mouse, &b) {
+                let (text_p, text_m) = (profile.text(a.as_ref()), mouse.text(b.as_ref()));
+                row(format!("{prefix}G{n} button"), text_p, text_m);
+            }
         }
     }
     rows.extend(macro_rows);
     Ok(rows)
-}
-
-fn button(p: &OnboardProfile, n: u8) -> Option<&Binding> {
-    p.buttons.iter().find(|b| b.button == n).map(|b| &b.binding)
 }
 
 /// A sector with at least `min` bytes and a good CRC.
@@ -342,6 +370,7 @@ fn op_text(op: &MacroOp) -> String {
         MacroOp::RepeatWhileHeld => "repeat while held".into(),
         MacroOp::RepeatUntilCancelled => "repeat until stopped".into(),
         MacroOp::Jump { sector_offset } => format!("jump to 0x{sector_offset:04x}"),
+        MacroOp::UnknownWide { op, args } => format!("unknown 0x{op:02x} {args:02x?}"),
         MacroOp::Unknown(op) => format!("unknown 0x{op:02x}"),
         MacroOp::End => "end".into(),
     }

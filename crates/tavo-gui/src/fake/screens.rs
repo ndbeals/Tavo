@@ -625,7 +625,14 @@ mod tests {
         let detail = found.expect("profiles").details[&seed::id("shooter")].clone();
         let diff = detail.reply.onboard_diff.expect("shooter has a slot");
         let settings: Vec<_> = diff.rows.iter().map(|r| r.setting.as_str()).collect();
-        assert_eq!(settings, ["Report rate", "DPI stage 2", "G6 button"]);
+        // G6 has no G-Shift setting of its own, so it follows into that layer.
+        let want = [
+            "Report rate",
+            "DPI stage 2",
+            "G6 button",
+            "G-Shift G6 button",
+        ];
+        assert_eq!(settings, want);
     }
 
     #[gpui_kit::test]

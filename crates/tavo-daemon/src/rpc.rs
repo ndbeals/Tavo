@@ -61,8 +61,11 @@ impl DaemonRpc {
 
 impl DaemonRpc {
     /// Each on-board profile's slot, its state (unknown until read) and when it was last saved.
-    fn onboard(&self, config: &Config) -> BTreeMap<ProfileId, OnboardStatus> {
-        let status = self.engine.onboard_status();
+    fn onboard(
+        &self,
+        config: &Config,
+        status: &BTreeMap<ProfileId, OnboardState>,
+    ) -> BTreeMap<ProfileId, OnboardStatus> {
         let sectors = self.engine.slot_sectors();
         let files: Vec<String> = (std::fs::read_dir(self.devices.backup_dir()).into_iter())
             .flatten()
@@ -234,7 +237,7 @@ impl TavoApiServer for DaemonRpc {
 
     async fn profiles_list(&self) -> RpcResult<ProfilesReply> {
         let config = self.store.config().borrow().clone();
-        let onboard = self.onboard(&config);
+        let onboard = self.onboard(&config, &self.engine.onboard_status());
         let profiles = (config.profiles.iter())
             .map(|(id, p)| ProfileSummary {
                 id: id.clone(),
@@ -260,6 +263,8 @@ impl TavoApiServer for DaemonRpc {
         if !config.profiles.contains_key(&id) {
             return Err(ErrorCode::Refused.error(format!("no profile {id}")));
         }
+        // One view, so the tag and the diff come from the same pass.
+        let (state, diffs) = self.engine.onboard_view();
         let lock = config.settings.app.lighting_lock.as_ref();
         let resolved = resolve(&config.profiles, &id, lock);
         let unlocked = resolve(&config.profiles, &id, None).mice;
@@ -274,8 +279,8 @@ impl TavoApiServer for DaemonRpc {
             unlocked_lighting: unlocked.into_iter().map(lighting).collect(),
             routes: self.engine.routes(&resolved),
             mouse_defaults: self.engine.mouse_defaults(),
-            onboard: self.onboard(&config).remove(&id),
-            onboard_diff: self.engine.onboard_diff(&id),
+            onboard: self.onboard(&config, &state).remove(&id),
+            onboard_diff: diffs.get(&id).cloned(),
             resolved,
         })
     }
