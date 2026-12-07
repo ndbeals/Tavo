@@ -7,13 +7,19 @@ use tray_icon::Icon;
 
 const ICON_SIZE: u32 = 32;
 
-/// "tavo", plus the instance's name when it isn't the default one.
-pub fn tooltip(instance: &Instance) -> String {
-    if instance.is_default() {
+/// "tavo", plus the instance's name when it isn't the default one, then the active profile's name.
+pub fn tooltip(instance: &Instance, profile: Option<&str>) -> String {
+    let mut tip = if instance.is_default() {
         "tavo".to_owned()
     } else {
         format!("tavo ({})", instance.name())
+    };
+    if let Some(profile) = profile {
+        // Windows cuts a tooltip at 127 characters; a long name must not push the rest out.
+        let name: String = profile.chars().take(80).collect();
+        tip.push_str(&format!("\nProfile: {name}"));
     }
+    tip
 }
 
 /// Open tavo works only when `tavo-gui.exe` was found.
@@ -34,8 +40,16 @@ mod tests {
 
     #[test]
     fn tooltip_names_non_default_instances() {
-        assert_eq!(tooltip(&Instance::default_instance()), "tavo");
-        assert_eq!(tooltip(&Instance::new("dev").unwrap()), "tavo (dev)");
+        assert_eq!(tooltip(&Instance::default_instance(), None), "tavo");
+        assert_eq!(tooltip(&Instance::new("dev").unwrap(), None), "tavo (dev)");
+    }
+
+    #[test]
+    fn tooltip_shows_the_profile() {
+        let tip = tooltip(&Instance::default_instance(), Some("Shooter"));
+        assert_eq!(tip, "tavo\nProfile: Shooter");
+        let long = "x".repeat(300);
+        assert!(tooltip(&Instance::default_instance(), Some(&long)).len() < 127);
     }
 
     #[test]

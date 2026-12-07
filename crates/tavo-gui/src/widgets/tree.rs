@@ -4,12 +4,14 @@ use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::list::ListItem;
+use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 use gpui_kit::component::tree::{TreeEntry, TreeState, tree};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::{Icon, Tag, TagKind};
 use crate::assets::MONO_FONT;
+use crate::model::ProfileId;
 use crate::theme::ActivePalette as _;
 
 /// What a row shows besides its name (the `TreeItem`'s label).
@@ -24,6 +26,15 @@ pub struct ProfileRow {
 }
 
 type RowRenderer = Rc<dyn Fn(&TreeEntry, &mut Window, &mut App) -> ProfileRow>;
+
+/// What a row's right-click menu offers.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum RowAction {
+    NewChild,
+    Unparent,
+}
+
+pub type RowActions = Rc<dyn Fn(RowAction, ProfileId, &mut Window, &mut App)>;
 
 /// One level's indent, and where its guide line stands in it.
 const INDENT: f32 = 31.;
@@ -43,29 +54,32 @@ const GUIDE: f32 = 14.;
 pub struct ProfileTree {
     state: Entity<TreeState>,
     row: RowRenderer,
+    act: RowActions,
 }
 
 impl ProfileTree {
     pub fn new(
         state: &Entity<TreeState>,
         row: impl Fn(&TreeEntry, &mut Window, &mut App) -> ProfileRow + 'static,
+        act: RowActions,
     ) -> Self {
         Self {
             state: state.clone(),
             row: Rc::new(row),
+            act,
         }
     }
 }
 
 impl RenderOnce for ProfileTree {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        let render = self.row;
+        let (render, act) = (self.row, self.act);
         let state = self.state.clone();
         div()
             .size_full()
             .child(tree(&self.state, move |ix, entry, selected, window, cx| {
                 let row = render(entry, window, cx);
-                let line = line(ix, &state, entry, row, selected, cx);
+                let line = line(ix, &state, entry, row, selected, act.clone(), cx);
                 ListItem::new(entry.item().id.clone()).p_0().child(line)
             }))
     }
@@ -77,9 +91,11 @@ fn line(
     entry: &TreeEntry,
     row: ProfileRow,
     selected: bool,
+    act: RowActions,
     cx: &App,
-) -> Div {
+) -> impl IntoElement {
     let p = cx.palette();
+    let (id, depth) = (entry.item().id.clone(), entry.depth());
     let guides = (0..entry.depth()).map(|level| {
         div()
             .absolute()
@@ -124,7 +140,7 @@ fn line(
         });
     // The kit selects and toggles on a click anywhere in the row; stopping the click here leaves
     // that to the chevron, which has no handler of its own.
-    let state = state.clone();
+    let (state, on_right) = (state.clone(), state.clone());
     let select = div()
         .id(SharedString::from(format!("select-{}", entry.item().id)))
         .flex()
@@ -181,4 +197,24 @@ fn line(
         .when(selected, |line| line.bg(p.background))
         .children(guides)
         .child(content)
+        .id(SharedString::from(format!("row-{}", entry.item().id)))
+        // The menu is about the row under the pointer, so that row is the selected one too.
+        .on_mouse_down(MouseButton::Right, move |_, _, cx| {
+            on_right.update(cx, |state, cx| state.set_selected_index(Some(ix), cx));
+        })
+        .context_menu(move |menu, _, _| {
+            let item = |label: &'static str, action, disabled| {
+                let (act, id) = (act.clone(), id.clone());
+                PopupMenuItem::new(label)
+                    .disabled(disabled)
+                    .on_click(move |_, window, cx| {
+                        if let Ok(id) = ProfileId::new(&*id) {
+                            act(action, id, window, cx);
+                        }
+                    })
+            };
+            // A root (`default`, or a profile that is standalone already) has no parent to leave.
+            menu.item(item("New child profile", RowAction::NewChild, false))
+                .item(item("Unparent", RowAction::Unparent, depth == 0))
+        })
 }

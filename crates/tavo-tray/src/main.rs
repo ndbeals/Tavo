@@ -62,7 +62,9 @@ fn main() -> ExitCode {
     let quitter = msg_loop::quitter();
     let (requests, requests_rx) = tokio::sync::mpsc::unbounded_channel();
     let (connected_tx, connected) = std::sync::mpsc::channel();
+    let (tips, tips_rx) = std::sync::mpsc::channel::<String>();
     let ipc_instance = instance.clone();
+    let tip_instance = instance.clone();
     let ipc = std::thread::spawn(move || {
         match tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -72,7 +74,11 @@ fn main() -> ExitCode {
                 let client = session::connect_with_retry(&ipc_instance, CONNECT_RETRY).await;
                 let _ = connected_tx.send(client.is_some());
                 if let Some(client) = client {
-                    session::run(client, requests_rx).await;
+                    let on_profile = |name: String| {
+                        let _ = tips.send(ui::tooltip(&tip_instance, Some(&name)));
+                        quitter.wake();
+                    };
+                    session::run(client, requests_rx, on_profile).await;
                 }
             }),
             Err(e) => {
@@ -96,7 +102,7 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     let icon = match TrayIconBuilder::new()
-        .with_tooltip(ui::tooltip(&instance))
+        .with_tooltip(ui::tooltip(&instance, None))
         .with_icon(ui::app_icon())
         .with_menu(Box::new(menu))
         .with_menu_on_left_click(false)
@@ -116,6 +122,11 @@ fn main() -> ExitCode {
         }
     };
     msg_loop::run(|| {
+        while let Ok(tip) = tips_rx.try_recv() {
+            if let Err(e) = icon.set_tooltip(Some(tip)) {
+                tracing::warn!(error = %e, "could not set the tooltip");
+            }
+        }
         while let Ok(event) = TrayIconEvent::receiver().try_recv() {
             if let TrayIconEvent::Click {
                 button: MouseButton::Left,

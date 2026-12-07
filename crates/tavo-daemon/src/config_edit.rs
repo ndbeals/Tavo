@@ -168,7 +168,21 @@ pub async fn apply_edit(store: &ConfigStore, edit: Edit) -> Result<(), StoreErro
                 {
                     return Err(format!("{profile} can't inherit from {parent}"));
                 }
-                profile_mut(config, &profile)?.parent = Some(parent);
+                let p = profile_mut(config, &profile)?;
+                (p.parent, p.standalone) = (Some(parent), false);
+                Ok(())
+            });
+            (files, label, change)
+        }
+        Edit::MakeStandalone { profile } => {
+            let label = format!("Made {profile} inherit from nothing");
+            let files = one(&profile);
+            let change: Change = Box::new(move |config| {
+                if profile == ProfileId::default_id() {
+                    return Err("default has no parent to leave".to_owned());
+                }
+                let p = profile_mut(config, &profile)?;
+                (p.parent, p.standalone) = (None, true);
                 Ok(())
             });
             (files, label, change)
@@ -304,7 +318,10 @@ fn delete(config: &mut Config, id: &ProfileId) -> Result<(), String> {
     let gone = gone.ok_or_else(|| format!("there's no profile {id}"))?;
     let up = gone.parent.unwrap_or_else(ProfileId::default_id);
     for (child, profile) in &mut config.profiles {
-        if profile.parent.as_ref() == Some(id) {
+        if profile.parent.as_ref() == Some(id) && gone.standalone {
+            // They take its place: inheriting from nothing too.
+            (profile.parent, profile.standalone) = (None, true);
+        } else if profile.parent.as_ref() == Some(id) {
             // A loop made by hand must not leave a profile its own parent.
             let up = if *child == up {
                 ProfileId::default_id()
@@ -361,8 +378,17 @@ fn set_mouse(
 ) -> Result<(), String> {
     let before = profile.mice.get(&mouse).cloned().unwrap_or_default();
     let mut own = before.clone();
+    let stages = settings.iter().any(|s| {
+        matches!(
+            s,
+            MouseSetting::DpiStage { .. } | MouseSetting::DefaultStage(_)
+        )
+    });
     for setting in settings {
         set(&mut own, setting)?;
+    }
+    if stages {
+        own.dpi.sort_stages();
     }
     // A reset of what isn't set must not remove, or add, an entry.
     if own != before {
@@ -443,7 +469,7 @@ fn stored(lighting: ZoneLighting) -> Result<Lighting, String> {
     } = lighting;
     let stored = match effect {
         Effect::Off => Lighting::Off,
-        Effect::Fixed => Lighting::Fixed { rgb },
+        Effect::Fixed => Lighting::Fixed { rgb, brightness },
         Effect::Cycle => Lighting::Cycle {
             period_ms,
             brightness,
@@ -682,6 +708,35 @@ stages = { 1 = 800, 2 = 1600 }
     }
 
     #[tokio::test]
+    async fn a_stage_edit_sorts_the_stages_and_the_default_follows() {
+        let (_tmp, store) = store_with(&[("work", WORK)]).await;
+        let stage = |stage, dpi| MouseSetting::DpiStage {
+            stage,
+            dpi: Some(dpi),
+        };
+        let default = MouseSetting::DefaultStage(Some(1));
+        // Stage 1 (the default) goes above stage 2: they swap, and the default moves with it.
+        run(&store, mouse("work", vec![default, stage(1, 3200)]))
+            .await
+            .unwrap();
+        let dpi = profile(&store, "work").mice[MOUSE].dpi.clone();
+        assert_eq!(
+            dpi.stages,
+            std::collections::BTreeMap::from([(1, 1600), (2, 3200)])
+        );
+        assert_eq!(dpi.default_stage, Some(2));
+        // An edit that touches no stage leaves a stage order alone.
+        run(
+            &store,
+            mouse("work", vec![MouseSetting::ReportRate(Some(250))]),
+        )
+        .await
+        .unwrap();
+        assert_eq!(profile(&store, "work").mice[MOUSE].dpi, dpi);
+        store.shutdown().await;
+    }
+
+    #[tokio::test]
     async fn reset_removes_the_key() {
         let (tmp, store) = store_with(&[("work", WORK)]).await;
         let text = || std::fs::read_to_string(profile_path(tmp.path(), "work")).unwrap();
@@ -788,6 +843,44 @@ stages = { 1 = 800, 2 = 1600 }
         assert!(is_invalid(&run(&store, set("default", "games")).await));
         run(&store, set("fps", "default")).await.unwrap();
         assert_eq!(profile(&store, "fps").parent, Some(id("default")));
+        store.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn standalone_profiles_leave_default_and_come_back() {
+        let (_tmp, store) = store_with(&[]).await;
+        let profiles = vec![child("games", "default"), child("fps", "games")];
+        run(&store, Edit::CreateProfiles { profiles })
+            .await
+            .unwrap();
+        let solo = |profile: &str| Edit::MakeStandalone {
+            profile: id(profile),
+        };
+        assert!(is_invalid(&run(&store, solo("default")).await));
+        run(&store, solo("games")).await.unwrap();
+        let games = profile(&store, "games");
+        assert!(games.standalone && games.parent.is_none());
+        let chain = chain(&store.config().borrow().profiles, &id("fps")).0;
+        assert_eq!(chain, [id("fps"), id("games")]);
+        // Deleting it leaves its child standalone too.
+        run(
+            &store,
+            Edit::DeleteProfile {
+                profile: id("games"),
+            },
+        )
+        .await
+        .unwrap();
+        let fps = profile(&store, "fps");
+        assert!(fps.standalone && fps.parent.is_none());
+        // Moving it under a profile makes it inherit again.
+        let under = Edit::SetParent {
+            profile: id("fps"),
+            parent: id("default"),
+        };
+        run(&store, under).await.unwrap();
+        let fps = profile(&store, "fps");
+        assert!(!fps.standalone && fps.parent == Some(id("default")));
         store.shutdown().await;
     }
 

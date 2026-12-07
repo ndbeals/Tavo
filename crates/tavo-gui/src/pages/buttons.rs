@@ -1,16 +1,18 @@
 //! The Buttons page: the mouse with a callout per button, and the selected button's binding.
 
+use std::rc::Rc;
+
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::buttons_vm::{
-    Kind, binding, binding_label, button_title, callouts, choices, reset_label, reset_settings,
-    set_here, snap_dpi,
+    Kind, binding, binding_label, button_title, callouts, choices, current, factory_choice,
+    reset_all_settings, reset_label, reset_settings, set_here, snap_dpi,
 };
 use super::header::{
     asleep_hint, page_header, page_state, read_only_banner, read_only_body, save_button,
 };
-use crate::diagram::Diagram;
+use crate::diagram::{Diagram, OnMenu};
 use crate::model::{
     ButtonAction, ProfileId, combo_text, inheritance, model_key, name_of, parse_combo,
 };
@@ -18,8 +20,8 @@ use crate::protocol::{DeviceKind, Edit, MouseSetting, ProfileDetail, Profiles, R
 use crate::session::Session;
 use crate::theme::ActivePalette as _;
 use crate::widgets::{
-    Button, IndexPath, InputEvent, InputState, NumberField, Segmented, Select, SelectEvent,
-    SelectState, Tag, TagKind, TextInput,
+    Button, IndexPath, InputEvent, InputState, MenuAction, MenuEntry, NumberField, Segmented,
+    Select, SelectEvent, SelectState, Tag, TagKind, TextInput,
 };
 
 /// Below this window width the binding panel goes under the drawing, which would otherwise get
@@ -333,6 +335,84 @@ impl ButtonsPage {
         self.send(target, settings, window, cx);
     }
 
+    /// Takes back every binding this profile sets on the shown mouse, in both layers.
+    fn reset_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((target, _, detail)) = self.shown(cx) else {
+            return;
+        };
+        let settings = reset_all_settings(detail, &target.mouse);
+        if settings.is_empty() {
+            return;
+        }
+        self.field = None;
+        self.picking = None;
+        self.send(target, settings, window, cx);
+    }
+
+    /// Binds the shown button to what it did when the mouse left the factory.
+    fn use_factory(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((target, _, detail)) = self.shown(cx) else {
+            return;
+        };
+        let choice = factory_choice(detail, &target.mouse, target.button, target.gshift);
+        let Some((_, action)) = choice else {
+            return;
+        };
+        self.field = None;
+        self.picking = None;
+        self.bind(target, action, window, cx);
+    }
+
+    /// The right-click menu of a button, or of the drawing between buttons (`None`). The button was
+    /// selected when the pointer went down, so the binding acts on `self.selected`.
+    fn menu_entries(&self, button: Option<u8>, cx: &mut Context<Self>) -> Vec<MenuEntry> {
+        let page = cx.weak_entity();
+        let act = |run: fn(&mut Self, &mut Window, &mut Context<Self>)| -> MenuAction {
+            let page = page.clone();
+            Rc::new(move |window, cx| {
+                // The window is closing if the page is gone.
+                let _ = page.update(cx, |page, cx| run(page, window, cx));
+            })
+        };
+        let Some((target, profiles, detail)) = self.shown(cx) else {
+            return Vec::new();
+        };
+        let Some(_) = button else {
+            let any = !reset_all_settings(detail, &target.mouse).is_empty();
+            return vec![MenuEntry::item(
+                "Reset all to defaults",
+                !any,
+                act(Self::reset_all),
+            )];
+        };
+        let kinds = Kind::ALL.map(|kind| {
+            let page = page.clone();
+            let pick: MenuAction = Rc::new(move |window, cx| {
+                let _ = page.update(cx, |page, cx| page.pick_kind(kind.label(), window, cx));
+            });
+            MenuEntry::item(kind.label(), false, pick)
+        });
+        let reset = reset_label(
+            profiles,
+            &target.profile,
+            &target.mouse,
+            target.button,
+            target.gshift,
+        );
+        let disabled = reset.is_none();
+        let label = reset.unwrap_or_else(|| "Reset to mouse profile".into());
+        let factory = factory_choice(detail, &target.mouse, target.button, target.gshift);
+        let factory_label = match &factory {
+            Some((words, _)) => format!("Reset to factory ({words})"),
+            None => "Reset to factory".into(),
+        };
+        vec![
+            MenuEntry::sub("Change binding", kinds.into()),
+            MenuEntry::item(label, disabled, act(Self::reset)),
+            MenuEntry::item(factory_label, factory.is_none(), act(Self::use_factory)),
+        ]
+    }
+
     fn send(
         &mut self,
         target: Target,
@@ -394,7 +474,11 @@ impl ButtonsPage {
         let kind = self.selects.as_ref().and_then(|s| s.kind);
         let no_choice = self.selects.as_ref().is_some_and(|s| s.params.is_empty());
         let action = Select::new(&self.action)
-            .placeholder("Unchanged")
+            // Set in no profile: what the mouse's own profile makes it do.
+            .placeholder(SharedString::from(
+                current(detail, &target.mouse, target.button, target.gshift)
+                    .unwrap_or_else(|| "Unchanged".into()),
+            ))
             .disabled(read_only);
         let parameter = kind.and_then(|kind| {
             let label = kind.parameter()?;
@@ -438,7 +522,7 @@ impl ButtonsPage {
             div().flex().child(tag)
         } else {
             muted(match bound {
-                None => "Not set in any profile".into(),
+                None => "Not set in any profile: the mouse's own profile runs it".into(),
                 Some(_) if target.gshift && !overridden => "Same as Base".into(),
                 Some(bound) => format!("Inherited from {}", name(&bound.from)),
             })
@@ -467,7 +551,10 @@ impl ButtonsPage {
             .text_size(px(15.))
             .line_height(px(20.))
             .font_weight(FontWeight::SEMIBOLD)
-            .child(button_title(target.button));
+            .child(button_title(
+                target.button,
+                current(detail, &target.mouse, target.button, target.gshift).as_deref(),
+            ));
 
         let panel = div()
             .id("button-panel")
@@ -548,7 +635,15 @@ impl Render for ButtonsPage {
                 this.commit(window, cx);
                 cx.emit(OpenTester);
             }));
+        let can_reset = !may.read_only
+            && (self.shown(cx)).is_some_and(|(target, _, detail)| {
+                !reset_all_settings(detail, &target.mouse).is_empty()
+            });
+        let reset_all = Button::new("reset-buttons", "Reset to defaults")
+            .disabled(!can_reset)
+            .on_click(cx.listener(|this, _, window, cx| this.reset_all(window, cx)));
         let actions = vec![
+            reset_all.into_any_element(),
             test.into_any_element(),
             layer.into_any_element(),
             save_button(may, &self.session, profile).into_any_element(),
@@ -556,9 +651,19 @@ impl Render for ButtonsPage {
         let stacked = window.viewport_size().width < px(STACK_BELOW);
         let page = cx.weak_entity();
         let drawing = drawing.map(|drawing| {
-            let element = drawing.element(move |button, window, cx| {
-                let _ = page.update(cx, |page, cx| page.select(button, window, cx));
-            });
+            let menu: OnMenu = {
+                let page = page.clone();
+                Rc::new(move |button, cx| {
+                    let rows = page.update(cx, |page, cx| page.menu_entries(button, cx));
+                    rows.unwrap_or_default()
+                })
+            };
+            let element = drawing.element_with_menu(
+                move |button, window, cx| {
+                    let _ = page.update(cx, |page, cx| page.select(button, window, cx));
+                },
+                Some(menu),
+            );
             div().flex_1().min_w_0().min_h_0().p(px(8.)).child(element)
         });
         let header = page_header("Buttons", line, actions, cx);
@@ -612,8 +717,8 @@ mod tests {
     fn changing_action_sends_set_button(cx: &mut TestAppContext) {
         let (window, mut requests, _daemon) = testing::open(Opening::default(), cx);
         click(window, "button-action", cx);
-        // "Off" is four rows under "DPI shift".
-        for key in ["down", "down", "down", "down", "enter"] {
+        // "Off" is five rows under "DPI shift".
+        for key in ["down", "down", "down", "down", "down", "enter"] {
             press(window, key, cx);
         }
         let off = Some(ButtonAction::Off);
@@ -626,6 +731,26 @@ mod tests {
         click(window, "button-reset", cx);
         let reset = vec![g6(None), MouseSetting::Shift(None)];
         assert_eq!(sent(&mut requests), [set_shooter(reset)]);
+    }
+
+    #[gpui_kit::test]
+    fn reset_to_defaults_sends_one_edit_for_every_binding_set_here(cx: &mut TestAppContext) {
+        let (window, mut requests, _daemon) = testing::open(Opening::default(), cx);
+        click(window, "reset-buttons", cx);
+        let sent = sent(&mut requests);
+        assert_eq!(sent.len(), 1, "{sent:?}");
+        let Request::Edit(Edit::SetMouse {
+            profile, settings, ..
+        }) = &sent[0]
+        else {
+            panic!("{sent:?}");
+        };
+        assert_eq!(*profile, ProfileId::new("shooter").unwrap());
+        assert!(settings.contains(&g6(None)) && settings.contains(&MouseSetting::Shift(None)));
+        assert!(settings.iter().all(|s| matches!(
+            s,
+            MouseSetting::Shift(None) | MouseSetting::Button { action: None, .. }
+        )));
     }
 
     /// Enter sends a snapped value once; leaving an untouched field sends nothing.

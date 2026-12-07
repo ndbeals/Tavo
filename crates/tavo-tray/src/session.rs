@@ -4,7 +4,7 @@ use std::future::Future;
 use std::time::Duration;
 
 pub use tavo_ipc::lifecycle::STOP_TIMEOUT;
-use tavo_ipc::{Client, Instance, TavoApiClient, connect};
+use tavo_ipc::{Client, Event, Instance, TavoApiClient, Topic, connect};
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::time::Instant;
 use tracing::{info, warn};
@@ -48,10 +48,52 @@ pub async fn quit(
     }
 }
 
-/// Holds the connection until the daemon goes away or Quit is chosen.
-pub async fn run(client: Client, mut requests: UnboundedReceiver<Request>) {
+/// The name of the active profile, or its id when the profile list has no such profile.
+async fn active_profile_name(client: &Client) -> Option<String> {
+    match client.profiles_list().await {
+        Ok(reply) => Some(
+            reply
+                .profiles
+                .iter()
+                .find(|p| p.id == reply.active.id)
+                .map_or_else(|| reply.active.id.as_str().to_owned(), |p| p.name.clone()),
+        ),
+        Err(e) => {
+            warn!(error = %e, "profiles.list failed");
+            None
+        }
+    }
+}
+
+/// Holds the connection until the daemon goes away or Quit is chosen. `on_profile` gets the active
+/// profile's name now and whenever it changes (a switch, or a rename).
+pub async fn run(
+    client: Client,
+    mut requests: UnboundedReceiver<Request>,
+    on_profile: impl Fn(String),
+) {
+    let mut events = match client.subscribe_events(vec![Topic::Profiles]).await {
+        Ok(events) => Some(events),
+        Err(e) => {
+            warn!(error = %e, "could not follow the active profile");
+            None
+        }
+    };
     tokio::select! {
         reason = client.on_disconnect() => info!(%reason, "tavod went away"),
+        () = async {
+            // The daemon sends the current profile first, so the tooltip fills in at once.
+            while let Some(events) = events.as_mut()
+                && let Some(event) = events.next().await
+            {
+                if matches!(event, Ok(Event::ActiveProfile { .. } | Event::ConfigChanged))
+                    && let Some(name) = active_profile_name(&client).await
+                {
+                    on_profile(name);
+                }
+            }
+            std::future::pending::<()>().await;
+        } => {}
         Some(Request::Quit) = requests.recv() => {
             info!("Quit chosen; stopping tavod");
             let shutdown = async {

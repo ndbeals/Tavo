@@ -23,22 +23,49 @@ pub(super) const MEDIA: [(&str, &str); 7] = [
     ("volume_down", "Volume down"),
 ];
 
-pub fn button_title(button: u8) -> &'static str {
-    match button {
-        1 => "G1, left click",
-        2 => "G2, right click",
-        3 => "G3, middle click",
-        4 => "G4, back",
-        5 => "G5, forward",
-        6 => "G6, sniper button",
-        7 => "G7, DPI down",
-        8 => "G8, DPI up",
-        9 => "G9, profile cycle",
-        // As the drawing and the factory bindings have the tilts.
-        10 => "G10, scroll right",
-        11 => "G11, scroll left",
-        _ => "Button",
+/// "G7, DPI cycle": the button and what it does now (`current`), if that is known.
+pub fn button_title(button: u8, current: Option<&str>) -> String {
+    match current {
+        Some(action) => format!("G{button}, {action}"),
+        None => format!("G{button}"),
     }
+}
+
+/// The action a button runs in a layer: its binding in the profile chain, else what the mouse's
+/// own profile (slot 1) gives it. `None` when neither is known.
+fn running<'a>(
+    detail: &'a ProfileDetail,
+    mouse: &str,
+    button: u8,
+    gshift: bool,
+) -> Option<&'a ButtonAction> {
+    let m = detail.reply.resolved.mice.get(mouse);
+    let set = m.and_then(|m| binding(m, button, gshift)).map(|b| &b.value);
+    let own =
+        || (detail.reply.mouse_defaults.get(mouse)).and_then(|d| d.get(&format!("g{button}")));
+    set.or_else(own)
+}
+
+/// [`running`] in a few words.
+pub fn current(detail: &ProfileDetail, mouse: &str, button: u8, gshift: bool) -> Option<String> {
+    let m = detail.reply.resolved.mice.get(mouse);
+    let shift = m.and_then(|m| m.shift.as_ref()).map(|s| s.value);
+    running(detail, mouse, button, gshift).map(|action| binding_label(action, shift))
+}
+
+/// The factory action a button can be set back to (from the mouse's ROM profile), with its words: `None` in the G-Shift layer
+/// (the factory has none), for a button with no factory action, and when it already runs that.
+pub fn factory_choice(
+    detail: &ProfileDetail,
+    mouse: &str,
+    button: u8,
+    gshift: bool,
+) -> Option<(String, ButtonAction)> {
+    let shipped =
+        (detail.reply.factory_defaults.get(mouse)).and_then(|d| d.get(&format!("g{button}")));
+    let action = shipped.filter(|_| !gshift)?;
+    (running(detail, mouse, button, gshift) != Some(action))
+        .then(|| (binding_label(action, None), action.clone()))
 }
 
 /// `ctrl+page_up` as "Ctrl+Page up".
@@ -94,6 +121,7 @@ pub fn binding_label(action: &ButtonAction, shift_dpi: Option<u16>) -> String {
         ButtonAction::Tilt(Tilt::Left) => "Scroll left".into(),
         ButtonAction::Tilt(Tilt::Right) => "Scroll right".into(),
         ButtonAction::GShift => "G-Shift".into(),
+        ButtonAction::Battery => "Battery level".into(),
     }
 }
 
@@ -126,12 +154,8 @@ pub fn callouts(detail: &ProfileDetail, mouse: &str, gshift: bool) -> Vec<Callou
     let routes = detail.reply.routes.get(mouse);
     (1..=BUTTONS)
         .map(|button| {
-            let bound = m.and_then(|m| binding(m, button, gshift));
-            let shift = m.and_then(|m| m.shift.as_ref()).map(|s| s.value);
-            let label = bound.map_or_else(
-                || "Unchanged".into(),
-                |bound| binding_label(&bound.value, shift),
-            );
+            let label =
+                current(detail, mouse, button, gshift).unwrap_or_else(|| "Unchanged".into());
             let overridden = m.is_some_and(|m| gshift && own(m, button, true).is_some());
             let layer = if overridden { "gshift." } else { "" };
             let route = routes.and_then(|r| r.get(&format!("{layer}g{button}")));
@@ -159,11 +183,12 @@ pub enum Kind {
     Tilt,
     Profile,
     GShift,
+    Battery,
     Off,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 11] = [
+    pub const ALL: [Kind; 12] = [
         Kind::Mouse,
         Kind::Key,
         Kind::Media,
@@ -174,6 +199,7 @@ impl Kind {
         Kind::Tilt,
         Kind::Profile,
         Kind::GShift,
+        Kind::Battery,
         Kind::Off,
     ];
 
@@ -190,6 +216,7 @@ impl Kind {
             ButtonAction::Stop(_) => Kind::Stop,
             ButtonAction::Tilt(_) => Kind::Tilt,
             ButtonAction::GShift => Kind::GShift,
+            ButtonAction::Battery => Kind::Battery,
         }
     }
 
@@ -205,6 +232,7 @@ impl Kind {
             Kind::Tilt => "Scroll",
             Kind::Profile => "Profile",
             Kind::GShift => "G-Shift",
+            Kind::Battery => "Battery level",
             Kind::Off => "Off",
         }
     }
@@ -220,7 +248,7 @@ impl Kind {
             Kind::DpiShift => Some("DPI while held"),
             Kind::Tilt => Some("Direction"),
             Kind::Profile => Some("Profile"),
-            Kind::GShift | Kind::Off => None,
+            Kind::GShift | Kind::Battery | Kind::Off => None,
         }
     }
 }
@@ -250,6 +278,7 @@ pub fn choices(
         Kind::Key => Vec::new(),
         Kind::Off => named(vec![A::Off]),
         Kind::GShift => named(vec![A::GShift]),
+        Kind::Battery => named(vec![A::Battery]),
         Kind::DpiShift => named(vec![A::Dpi(DpiAction::Shift)]),
         Kind::Mouse => named(
             (1..=5)
@@ -302,6 +331,21 @@ pub fn reset_settings(
     settings
 }
 
+/// Everything [`reset_settings`] would remove, over every button in both layers, once each.
+pub fn reset_all_settings(detail: &ProfileDetail, mouse: &str) -> Vec<MouseSetting> {
+    let mut all = Vec::new();
+    for gshift in [false, true] {
+        for button in (1..=BUTTONS).filter(|&b| set_here(detail, mouse, b, gshift)) {
+            for setting in reset_settings(detail, mouse, button, gshift) {
+                if !all.contains(&setting) {
+                    all.push(setting);
+                }
+            }
+        }
+    }
+    all
+}
+
 /// "Reset to inherited (Games: DPI shift 800)": what the button does after
 /// [`reset_settings`]. `None` when there is nothing to reset, and for `default`, which has no
 /// parent.
@@ -313,14 +357,24 @@ pub fn reset_label(
     gshift: bool,
 ) -> Option<String> {
     let detail = profiles.details.get(id)?;
-    if *id == ProfileId::default_id() || !set_here(detail, mouse, button, gshift) {
+    if !set_here(detail, mouse, button, gshift) {
         return None;
     }
-    let parent = profiles.list.iter().find(|p| p.id == *id)?.parent.clone();
-    let parent = profiles
-        .details
-        .get(&parent.unwrap_or_else(ProfileId::default_id))?;
-    let parent = parent.reply.resolved.mice.get(mouse);
+    let is_default = *id == ProfileId::default_id();
+    let summary = profiles.list.iter().find(|p| p.id == *id)?;
+    // A standalone profile, and `default`, have nothing above them.
+    let parent = if summary.standalone || is_default {
+        None
+    } else {
+        let parent = summary.parent.clone().unwrap_or_else(ProfileId::default_id);
+        profiles
+            .details
+            .get(&parent)?
+            .reply
+            .resolved
+            .mice
+            .get(mouse)
+    };
     let here = detail.reply.resolved.mice.get(mouse)?;
     let inherited = parent.and_then(|m| own(m, button, gshift));
     // A G-Shift override with nothing above it falls back to this profile's base binding.
@@ -329,7 +383,16 @@ pub fn reset_label(
         .map(|b| (b, false))
         .or_else(|| base().map(|b| (b, true)));
     let Some((bound, is_base)) = after else {
-        return Some("Reset to inherited (unchanged)".into());
+        // Nothing above: the mouse's own profile decides.
+        let own = detail.reply.mouse_defaults.get(mouse);
+        let own = own.and_then(|d| d.get(&format!("g{button}")));
+        return Some(match (own, is_default) {
+            (Some(action), _) => {
+                format!("Reset to mouse profile ({})", binding_label(action, None))
+            }
+            (None, true) => "Reset to mouse profile".into(),
+            (None, false) => "Reset to inherited (unchanged)".into(),
+        });
     };
     let shift_reset =
         reset_settings(detail, mouse, button, gshift).contains(&MouseSetting::Shift(None));
@@ -410,7 +473,8 @@ mod tests {
             label(A::Key(parse_combo("ctrl+page_up").unwrap())),
             "Ctrl+Page up"
         );
-        assert_eq!(button_title(6), "G6, sniper button");
+        assert_eq!(button_title(7, Some("DPI cycle")), "G7, DPI cycle");
+        assert_eq!(button_title(7, None), "G7");
 
         // An unset button.
         let mut daemon = FakeDaemon::seeded();
@@ -420,6 +484,17 @@ mod tests {
         let callouts = callouts(&all.details[&id("shooter")], &mouse(), false);
         assert_eq!(callout(&callouts, 4).label, "Unchanged");
         assert_eq!(callout(&callouts, 4).tag, None);
+        // G7 is set nowhere: it does what the mouse's own profile binds, as the daemon says.
+        let mut daemon = FakeDaemon::seeded();
+        let default = daemon.profiles.get_mut(&ProfileId::default_id()).unwrap();
+        default.mice.get_mut(&mouse()).unwrap().buttons.remove("g7");
+        let all = profiles(&daemon);
+        let shown = super::callouts(&all.details[&id("default")], &mouse(), false);
+        assert_eq!(callout(&shown, 7).label, "DPI cycle");
+        assert_eq!(
+            current(&all.details[&id("default")], &mouse(), 7, false).unwrap(),
+            "DPI cycle"
+        );
     }
 
     #[test]
@@ -489,7 +564,15 @@ mod tests {
         );
         // Not set here, and nothing to inherit from.
         assert_eq!(line("shooter", 4), None);
-        assert_eq!(line("default", 4), None);
+        // `default` has no parent: the mouse's own profile is what it goes back to.
+        assert_eq!(
+            line("default", 4).as_deref(),
+            Some("Reset to mouse profile")
+        );
+        assert_eq!(
+            line("default", 7).as_deref(),
+            Some("Reset to mouse profile (DPI cycle)")
+        );
         let reset = reset_settings(&all.details[&id("shooter")], &mouse(), 6, false);
         let button = MouseSetting::Button {
             button: 6,
@@ -497,6 +580,50 @@ mod tests {
             action: None,
         };
         assert_eq!(reset, [button, MouseSetting::Shift(None)]);
+    }
+
+    #[test]
+    fn factory_choice_names_the_shipped_action() {
+        // With G7 set nowhere it runs the fake mouse's own profile (DPI cycle); the factory has DPI down.
+        let mut daemon = FakeDaemon::seeded();
+        let default = daemon.profiles.get_mut(&ProfileId::default_id()).unwrap();
+        default.mice.get_mut(&mouse()).unwrap().buttons.remove("g7");
+        let all = profiles(&daemon);
+        let detail = &all.details[&id("default")];
+        let (words, action) = factory_choice(detail, &mouse(), 7, false).unwrap();
+        assert_eq!(words, "DPI down");
+        assert_eq!(action, ButtonAction::Dpi(DpiAction::Previous));
+        // Nothing to do when it runs the factory action already, in G-Shift, for G9, or another model.
+        let seeded = profiles(&FakeDaemon::seeded());
+        assert_eq!(
+            factory_choice(&seeded.details[&id("shooter")], &mouse(), 6, false),
+            None
+        );
+        assert_eq!(factory_choice(detail, &mouse(), 7, true), None);
+        assert_eq!(factory_choice(detail, &mouse(), 9, false), None);
+        assert_eq!(factory_choice(detail, "pro-x", 7, false), None);
+    }
+
+    #[test]
+    fn reset_all_takes_back_each_binding_once() {
+        let all = profiles(&FakeDaemon::seeded());
+        let shooter = &all.details[&id("shooter")];
+        let reset = reset_all_settings(shooter, &mouse());
+        // G6 holds the DPI shift: its value goes once. G9 is set here too.
+        let button = |button, gshift| MouseSetting::Button {
+            button,
+            gshift,
+            action: None,
+        };
+        assert_eq!(
+            reset
+                .iter()
+                .filter(|s| **s == MouseSetting::Shift(None))
+                .count(),
+            1
+        );
+        assert!(reset.contains(&button(6, false)) && reset.contains(&button(9, false)));
+        assert!(!reset.contains(&button(4, false)));
     }
 
     #[test]

@@ -238,6 +238,7 @@ impl Mouse {
             ButtonAction::Macro(name) => macro_held = self.start_macro(sinks, name),
             ButtonAction::Stop(name) => self.stop_macro(sinks, name),
             ButtonAction::GShift => self.stop_all(sinks),
+            ButtonAction::Battery => sinks.dpi.show_battery(&self.id, self.stage),
         }
         let active = Active {
             action,
@@ -275,7 +276,7 @@ impl Mouse {
         self.stage = match action {
             DpiAction::Shift => {
                 if let Some(shift) = dpi.shift {
-                    sinks.dpi.set_dpi(&self.id, shift);
+                    sinks.dpi.set_dpi(&self.id, shift, None);
                 }
                 return;
             }
@@ -290,7 +291,7 @@ impl Mouse {
 
     fn apply_stage(&self, sinks: &Sinks) {
         if let Some(&dpi) = self.bindings.dpi.stages.get(self.stage) {
-            sinks.dpi.set_dpi(&self.id, dpi);
+            sinks.dpi.set_dpi(&self.id, dpi, Some(self.stage));
         }
     }
 

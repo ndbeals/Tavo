@@ -194,6 +194,11 @@ fn describe(problem: &ProfileProblem, config: &Config) -> (Option<FileKey>, KeyP
             key(&["mice", mouse, "dpi"]),
             format!("a connected {mouse} can't do {dpi} DPI"),
         ),
+        ProfileProblem::StagesNotAscending { profile: id, mouse } => (
+            profile(id),
+            key(&["mice", mouse, "dpi"]),
+            "the stages don't rise with their number: stage 1 should be the lowest DPI".to_owned(),
+        ),
         ProfileProblem::MissingMacro {
             profile: id,
             mouse,

@@ -279,6 +279,7 @@ impl TavoApiServer for DaemonRpc {
             unlocked_lighting: unlocked.into_iter().map(lighting).collect(),
             routes: self.engine.routes(&resolved),
             mouse_defaults: self.engine.mouse_defaults(),
+            factory_defaults: self.engine.factory_defaults(),
             onboard: self.onboard(&config, &state).remove(&id),
             onboard_diff: diffs.get(&id).cloned(),
             resolved,

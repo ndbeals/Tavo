@@ -313,10 +313,10 @@ fn browse_accepts_only_exe_or_folder() {
 }
 
 #[gpui_kit::test]
-fn new_profile_inherits_from_the_tree_selection(cx: &mut TestAppContext) {
+fn new_child_profile_inherits_from_the_tree_selection(cx: &mut TestAppContext) {
     let mut w = open(View::Profiles, cx);
     w.click("profile-racing", cx);
-    w.click("new-profile", cx);
+    w.click("new-child-profile", cx);
     // A blank name creates nothing.
     assert!(!w.enabled("dialog-confirm", cx));
     w.press("enter", cx);
@@ -333,6 +333,21 @@ fn new_profile_inherits_from_the_tree_selection(cx: &mut TestAppContext) {
     });
     assert_eq!(w.sent(), [create]);
     assert!(!w.shows("dialog-confirm", cx));
+}
+
+#[gpui_kit::test]
+fn new_profile_goes_under_default_whatever_is_selected(cx: &mut TestAppContext) {
+    let mut w = open(View::Profiles, cx);
+    w.click("profile-racing", cx);
+    w.click("new-profile", cx);
+    type_over(w.handle, "Arena", cx);
+    w.press("enter", cx);
+    let create = Request::Edit(Edit::CreateProfile {
+        id: id("arena"),
+        name: Some("Arena".into()),
+        parent: None,
+    });
+    assert_eq!(w.sent(), [create]);
 }
 
 #[gpui_kit::test]

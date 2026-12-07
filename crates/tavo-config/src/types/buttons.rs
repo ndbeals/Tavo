@@ -188,7 +188,13 @@ impl FileType for ButtonAction {
     fn shape() -> Shape {
         Shape::Named("ButtonAction", || {
             Shape::OneOf(vec![
-                Shape::Choice(vec![("off", "Does nothing.".to_owned())]),
+                Shape::Choice(vec![
+                    ("off", "Does nothing.".to_owned()),
+                    (
+                        "battery",
+                        "Shows the battery level on the DPI lights.".to_owned(),
+                    ),
+                ]),
                 one_of(&[
                     (
                         "mouse",
@@ -240,15 +246,23 @@ impl FileType for ButtonAction {
             ButtonAction::Stop(name) => one("stop", text(name.clone())),
             ButtonAction::Tilt(t) => one("tilt", name_of(&TILTS, t)),
             ButtonAction::GShift => one("gshift", Value::Bool(true)),
+            ButtonAction::Battery => text("battery"),
         }
     }
 
     fn from_node(node: &Node, cx: &mut ReadCx) -> Option<Self> {
         if let NodeKind::Str(_) = node.kind {
-            return read_choice(node, cx, [("off", ButtonAction::Off)]);
+            return read_choice(
+                node,
+                cx,
+                [
+                    ("off", ButtonAction::Off),
+                    ("battery", ButtonAction::Battery),
+                ],
+            );
         }
         if !matches!(node.kind, NodeKind::Table(_)) {
-            cx.wrong_type(node, "`\"off\"` or a table");
+            cx.wrong_type(node, "`\"off\"`, `\"battery\"` or a table");
             return None;
         }
         let (key, value) = only_key(node, cx, "a button")?;

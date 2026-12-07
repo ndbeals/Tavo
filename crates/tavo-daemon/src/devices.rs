@@ -133,6 +133,8 @@ struct Inner {
     rescan: Notify,
     /// How often the batteries are read.
     battery_poll: watch::Sender<Duration>,
+    /// The `dpi_lights` setting.
+    dpi_lights: AtomicBool,
     data_dir: PathBuf,
     backup_dir: PathBuf,
     curves: fn(&str) -> Option<Curve>,
@@ -161,6 +163,7 @@ impl DeviceManager {
             state: Mutex::default(),
             rescan: Notify::new(),
             battery_poll: watch::channel(BATTERY_POLL).0,
+            dpi_lights: AtomicBool::new(false),
             data_dir: paths.instance_dir.clone(),
             backup_dir: paths.backup_dir.clone(),
             curves,
@@ -174,6 +177,62 @@ impl DeviceManager {
         self.inner
             .battery_poll
             .send_if_modified(|held| std::mem::replace(held, every) != every);
+    }
+
+    /// Whether `show_dpi_level` does anything.
+    pub fn set_dpi_lights(&self, on: bool) {
+        self.inner.dpi_lights.store(on, Ordering::SeqCst);
+    }
+
+    /// Shows DPI stage `index` (from 0) on the mouse's DPI lights, when the setting is on. The
+    /// lights have five levels, so a later stage shows nothing. A failure is only logged: the DPI
+    /// itself was set.
+    pub async fn show_dpi_level(&self, id: &DeviceId, index: usize) {
+        let level = u8::try_from(index + 1).ok().filter(|l| *l <= 5);
+        let Some(level) = level.filter(|_| self.inner.dpi_lights.load(Ordering::SeqCst)) else {
+            return;
+        };
+        let shown = self
+            .call(id, |d| async move { d.device.show_dpi_level(level).await })
+            .await;
+        if let Err(e) = shown {
+            warn!(id = %id.0, level, error = %e.message(), "could not show the DPI level");
+        }
+    }
+
+    /// The battery button: shows the charge on the DPI lights for [`BATTERY_SHOWN`], whatever the
+    /// DPI lights setting says, then puts them back: stage `restore` (from 0) when the setting is on, the
+    /// firmware's own lights when it is off. A failure is only logged.
+    // shortcut: restores the stage held at the press, so a DPI change inside those seconds is
+    // overwritten; fine for a two-second glance, fix when it shows
+    pub async fn show_battery(&self, id: &DeviceId, restore: Option<usize>) {
+        let battery = match self.battery(id).await {
+            Ok(battery) => battery,
+            Err(e) => {
+                warn!(id = %id.0, error = %e.message(), "battery button: could not read the battery");
+                return;
+            }
+        };
+        let level = battery_level(&battery);
+        let shown = self
+            .call(id, |d| async move { d.device.show_dpi_level(level).await })
+            .await;
+        if let Err(e) = shown {
+            warn!(id = %id.0, level, error = %e.message(), "battery button: could not show the level");
+            return;
+        }
+        tokio::time::sleep(BATTERY_SHOWN).await;
+        match (self.inner.dpi_lights.load(Ordering::SeqCst), restore) {
+            (true, Some(stage)) => self.show_dpi_level(id, stage).await,
+            _ => {
+                let back = self
+                    .call(id, |d| async move { d.device.release_dpi_lights().await })
+                    .await;
+                if let Err(e) = back {
+                    warn!(id = %id.0, error = %e.message(), "battery button: could not give the lights back");
+                }
+            }
+        }
     }
 
     pub fn subscribe(&self) -> broadcast::Receiver<Event> {
@@ -331,6 +390,8 @@ impl DeviceManager {
             if let Ok(table) = d.device.factory_remap_table().await {
                 let _ = d.device.set_remap_table(&table).await;
             }
+            // the DPI lights go back to the firmware first, which shows them in onboard mode
+            let _ = d.device.release_dpi_lights().await;
             let _ = d.device.set_mode(Mode::Onboard).await;
             // the mouse refuses setCurrentProfile in host mode, so slot 1 comes after onboard mode
             if d.slot_moved.load(Ordering::SeqCst) {
@@ -383,6 +444,9 @@ impl Inner {
         let (mouse, changed) = {
             let mut state = self.state.lock().unwrap();
             if let Some(e) = state.devices.iter_mut().find(|e| e.info.id == *id) {
+                if up {
+                    e.managed.device.forget_dpi_lights();
+                }
                 let was = e.listed().presence;
                 e.asleep_since = match up {
                     true => None,
@@ -824,6 +888,28 @@ impl Opener for HidOpener {
     }
 }
 
+/// How long the battery button holds the charge on the DPI lights.
+const BATTERY_SHOWN: Duration = Duration::from_secs(2);
+
+/// The DPI lights' level (1 to 5) for a battery reading: a fifth of the charge per light, at least
+/// one. Without a learned curve there is no percentage, so the voltage decides.
+// shortcut: made-up thresholds for a single lithium cell, as the mouse's own are not known; replace
+// when a discharge curve is learned for every mouse or measured against the firmware's own display
+fn battery_level(battery: &Battery) -> u8 {
+    match battery.percent {
+        Some(percent) => u8::try_from(u16::from(percent.min(100)).div_ceil(20))
+            .unwrap_or(5)
+            .clamp(1, 5),
+        None => match battery.millivolts {
+            4100.. => 5,
+            3950..=4099 => 4,
+            3850..=3949 => 3,
+            3750..=3849 => 2,
+            _ => 1,
+        },
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod testing {
     use tavo_hidpp::fake::{Collection, FakeControl};
@@ -924,6 +1010,23 @@ mod tests {
 
     use super::testing::*;
     use super::*;
+
+    #[test]
+    fn battery_level_is_a_fifth_per_light_or_follows_the_voltage() {
+        let reading = |percent, millivolts| Battery {
+            millivolts,
+            status: ChargeStatus::Discharging,
+            critical: false,
+            percent,
+        };
+        let level = |percent| battery_level(&reading(Some(percent), 0));
+        assert_eq!(
+            [0, 1, 20, 21, 60, 61, 99, 100].map(level),
+            [1, 1, 1, 2, 3, 4, 5, 5]
+        );
+        let volts = |mv| battery_level(&reading(None, mv));
+        assert_eq!([4200, 4000, 3900, 3800, 3600].map(volts), [5, 4, 3, 2, 1]);
+    }
 
     #[tokio::test(start_paused = true)]
     async fn ghub_appearing_closes_devices() {

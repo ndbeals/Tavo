@@ -1414,6 +1414,17 @@
           "description": "What each button does when no profile sets it: the mouse's own slot 1, by mouse model key,\nthen button name (`g7`). A button holding a firmware macro, or with slot 1 unread, is absent.",
           "default": {}
         },
+        "factory_defaults": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/definitions/ButtonAction"
+            }
+          },
+          "description": "What each button did as the mouse left the factory, from the mouse's ROM profile, in the\nshape of `mouse_defaults`. A button with no action we can run is absent, and so is every\nbutton when the ROM can't be read.",
+          "default": {}
+        },
         "unlocked_lighting": {
           "type": "object",
           "additionalProperties": {
@@ -1663,7 +1674,8 @@
         {
           "type": "string",
           "enum": [
-            "off"
+            "off",
+            "battery"
           ]
         },
         {

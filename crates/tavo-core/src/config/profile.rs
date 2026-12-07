@@ -13,6 +13,9 @@ pub struct Profile {
     pub name: String,
     #[serde(default)]
     pub parent: Option<ProfileId>,
+    /// Inherits from nothing, not even `default`; `parent` is then ignored.
+    #[serde(default)]
+    pub standalone: bool,
     #[serde(default = "yes")]
     pub auto_switch: bool,
     /// The on-board profile slot (2 to 5) it's saved to; `None` is host mode only. Not inherited.
@@ -61,6 +64,25 @@ pub struct Dpi {
     pub default_stage: Option<u8>,
     #[serde(default)]
     pub shift: Option<u16>,
+}
+
+impl Dpi {
+    /// Puts the DPIs in ascending order over the same stage numbers (ties keep their number order),
+    /// so stage 1 is the lowest, as the mouse's DPI buttons expect. `default_stage` follows its
+    /// entry to the number it moves to.
+    pub fn sort_stages(&mut self) {
+        let numbers: Vec<u8> = self.stages.keys().copied().collect();
+        let mut entries: Vec<(u8, u16)> = self.stages.iter().map(|(&n, &d)| (n, d)).collect();
+        entries.sort_by_key(|&(n, dpi)| (dpi, n));
+        let default = self.default_stage;
+        if let Some(at) = default.and_then(|d| entries.iter().position(|&(n, _)| n == d)) {
+            self.default_stage = Some(numbers[at]);
+        }
+        self.stages = numbers
+            .into_iter()
+            .zip(entries.iter().map(|e| e.1))
+            .collect();
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -222,6 +244,7 @@ pub fn default_profile() -> Profile {
     Profile {
         name: "Default".into(),
         parent: None,
+        standalone: false,
         auto_switch: true,
         onboard: None,
         apps: vec![],

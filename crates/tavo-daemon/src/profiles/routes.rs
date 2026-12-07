@@ -33,6 +33,7 @@ pub fn fallback_action(b: &Binding) -> (ButtonAction, bool) {
             S::DefaultDpi => ButtonAction::Dpi(DpiAction::Default),
             S::DpiShift => ButtonAction::Dpi(DpiAction::Shift),
             S::GShift => ButtonAction::GShift,
+            S::BatteryIndicator => ButtonAction::Battery,
             _ => ButtonAction::Off,
         },
         Binding::Macro { .. } => return (ButtonAction::Off, true),

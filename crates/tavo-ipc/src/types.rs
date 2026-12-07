@@ -127,6 +127,11 @@ pub struct ProfileReply {
     /// then button name (`g7`). A button holding a firmware macro, or with slot 1 unread, is absent.
     #[serde(default)]
     pub mouse_defaults: BTreeMap<String, BTreeMap<String, ButtonAction>>,
+    /// What each button did as the mouse left the factory, from the mouse's ROM profile, in the
+    /// shape of `mouse_defaults`. A button with no action we can run is absent, and so is every
+    /// button when the ROM can't be read.
+    #[serde(default)]
+    pub factory_defaults: BTreeMap<String, BTreeMap<String, ButtonAction>>,
     /// Its own and inherited lighting by mouse model key, without the app-wide lighting lock that
     /// `resolved` applies.
     pub unlocked_lighting: BTreeMap<String, MouseLighting>,

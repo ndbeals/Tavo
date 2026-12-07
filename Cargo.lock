@@ -4522,6 +4522,7 @@ dependencies = [
 name = "tavo-tray"
 version = "0.1.0"
 dependencies = [
+ "embed-resource",
  "jsonrpsee",
  "tavo-ipc",
  "thiserror 2.0.21",

@@ -366,7 +366,7 @@ mod tests {
                     ("reset", 0usize).into(),
                     "show-inherited".into(),
                 ],
-                4,
+                5,
             ),
         ];
         let mut first = true;

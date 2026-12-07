@@ -606,7 +606,7 @@ fn detail(reply: ProfileReply, mouse: Option<&str>) -> ProfileDetail {
         .map(|(zone, set)| {
             let (effect, rgb, period_ms, brightness) = match set.value {
                 Lighting::Off => (Effect::Off, [0; 3], 0, 100),
-                Lighting::Fixed { rgb } => (Effect::Fixed, rgb, 0, 100),
+                Lighting::Fixed { rgb, brightness } => (Effect::Fixed, rgb, 0, brightness),
                 Lighting::Cycle {
                     period_ms,
                     brightness,

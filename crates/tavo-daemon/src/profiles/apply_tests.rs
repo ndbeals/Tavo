@@ -14,7 +14,10 @@ fn src<T>(value: T) -> Sourced<T> {
     }
 }
 
-const RED: Lighting = Lighting::Fixed { rgb: [255, 0, 0] };
+const RED: Lighting = Lighting::Fixed {
+    rgb: [255, 0, 0],
+    brightness: 100,
+};
 
 /// Zones Primary (0) and Logo (1).
 fn caps() -> Capabilities {

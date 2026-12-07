@@ -1,6 +1,6 @@
 //! 27: what is worth a notice, told from how the daemon's state changed.
 
-use crate::model::{ActiveReason, OnboardState, name_of};
+use crate::model::{ActiveReason, OnboardState, ProfileId, name_of};
 use crate::session::State;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -20,9 +20,12 @@ pub enum Notice {
     },
     /// Something failed: a write to the mouse the daemon gave up on, or a request of ours.
     WriteFailed(String),
-    /// The profile that became active differs from what its on-board slot holds.
+    /// The profile that became active differs from what its on-board slot holds. `base`: it is
+    /// `default`, which runs in host mode, so its slot only fills what it leaves unset (and is what
+    /// the mouse runs without tavo).
     OutOfDate {
         profile: String,
+        base: bool,
     },
 }
 
@@ -49,7 +52,11 @@ pub fn notices(prev: &State, next: &State) -> Vec<Notice> {
         let listed = profiles.list.iter().find(|p| p.id == active.id);
         let onboard = listed.and_then(|p| p.onboard);
         if onboard.is_some_and(|on| on.state == OnboardState::OutOfDate) {
-            out.push(Notice::OutOfDate { profile: name });
+            let base = active.id == ProfileId::default_id();
+            out.push(Notice::OutOfDate {
+                profile: name,
+                base,
+            });
         }
     }
     let warn = profiles.settings.daemon.battery_warn_percent;
@@ -199,6 +206,7 @@ mod tests {
         let mut after = active(state(), "racing", ActiveReason::Manual);
         let warn = Notice::OutOfDate {
             profile: "Racing".into(),
+            base: false,
         };
         assert_eq!(notices(&state(), &after), [warn]);
         // Not again while it stays active.
@@ -211,5 +219,25 @@ mod tests {
             saved_at: None,
         });
         assert_eq!(notices(&state(), &after), []);
+    }
+
+    #[test]
+    fn default_out_of_date_is_the_base() {
+        let mut after = active(state(), "default", ActiveReason::Manual);
+        let list = &mut after.profiles.as_mut().unwrap().list;
+        let default = list
+            .iter_mut()
+            .find(|p| p.id.as_str() == "default")
+            .unwrap();
+        default.onboard = Some(OnboardStatus {
+            slot: 1,
+            state: OnboardState::OutOfDate,
+            saved_at: None,
+        });
+        let warn = Notice::OutOfDate {
+            profile: "Default".into(),
+            base: true,
+        };
+        assert_eq!(notices(&state(), &after), [warn]);
     }
 }

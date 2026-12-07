@@ -7,6 +7,8 @@ pub const BATTERY_VOLTAGE: u16 = 0x1001;
 pub const ADJUSTABLE_DPI: u16 = 0x2201;
 pub const REPORT_RATE: u16 = 0x8060;
 pub const COLOR_LED_EFFECTS: u16 = 0x8070;
+/// The DPI level lights. Only function 5 is used (docs/protocol.md).
+pub const LED_CONTROL: u16 = 0x1300;
 /// Writes go to flash.
 pub const ONBOARD_PROFILES: u16 = 0x8100;
 pub const MOUSE_BUTTON_SPY: u16 = 0x8110;

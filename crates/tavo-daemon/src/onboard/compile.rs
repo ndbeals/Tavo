@@ -200,6 +200,7 @@ impl Compiler<'_> {
             ButtonAction::Tilt(Tilt::Left) => special(S::TiltLeft),
             ButtonAction::Tilt(Tilt::Right) => special(S::TiltRight),
             ButtonAction::GShift => special(S::GShift),
+            ButtonAction::Battery => special(S::BatteryIndicator),
             ButtonAction::Profile(_) => {
                 let why = "profile buttons would switch slots without the daemon knowing";
                 self.not_onboard(&a.from, button, why);

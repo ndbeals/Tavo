@@ -92,8 +92,14 @@ impl Make {
                 let off = Value::Table(vec![effect("off")]);
                 let colour = |rgb| ("rgb".to_owned(), Value::Str(rgb));
                 let int = |name: &str, n: i64| (name.to_owned(), Value::Int(n));
-                let fixed = "#[0-9a-f]{6}"
-                    .prop_map(move |rgb| Value::Table(vec![effect("fixed"), colour(rgb)]));
+                // Brightness is left out, or 100 (read the same, written without it), or less.
+                let fixed = ("#[0-9a-f]{6}", proptest::option::of(1..=100i64)).prop_map(
+                    move |(rgb, brightness)| {
+                        let mut table = vec![effect("fixed"), colour(rgb)];
+                        table.extend(brightness.map(|b| ("brightness".to_owned(), Value::Int(b))));
+                        Value::Table(table)
+                    },
+                );
                 let timing = move || (500..=20_000i64, 1..=100i64);
                 let cycle = timing().prop_map(move |(period, brightness)| {
                     Value::Table(vec![

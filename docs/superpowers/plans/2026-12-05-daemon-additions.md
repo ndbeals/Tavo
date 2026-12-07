@@ -166,7 +166,9 @@ Unverified:
 
 ## D10: DPI level on the DPI lights
 
-Not built: blocked on the safety check with the user (`LED_CONTROL` 0x1300 fn 5 is only observed, and is not to be sent). The setting stays stored and the window shows it disabled.
+Built, 2026-12-06, not yet run on a mouse. With `dpi_lights` on, each DPI change (a DPI button, or the profile engine's DPI write) sends `LED_CONTROL` 0x1300 fn 5 `01 00 02 00 NN`, NN = the stage's position from 1. Stages past 5 show nothing. A failed send is only logged. The window's switch is enabled.
+
+Unverified (hardware check with the user, G HUB closed): that fn 5 writes RAM only; whether the lights go back to normal by themselves (G HUB sends `01 00 01` about 3 s later; not sent here, add it if they stay lit).
 
 ## D11: While-running links
 

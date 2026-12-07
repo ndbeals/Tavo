@@ -87,6 +87,7 @@ fn a_changed_value_changes_nothing_else() {
                 "primary".into(),
                 Lighting::Fixed {
                     rgb: [0x00, 0xff, 0x00],
+                    brightness: 100,
                 },
             );
             mouse.report_rate = Some(500);
@@ -207,6 +208,7 @@ fn new_things_go_after_the_nearest_earlier_one() {
                 "zone-3".into(),
                 Lighting::Fixed {
                     rgb: [0x00, 0xff, 0x00],
+                    brightness: 100,
                 },
             );
             mouse(profile, "g905").report_rate = Some(250);

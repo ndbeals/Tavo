@@ -133,6 +133,8 @@ pub enum ButtonAction {
     Stop(String),
     Tilt(Tilt),
     GShift,
+    /// Shows the battery level on the DPI lights for a moment (the firmware's own G9 action).
+    Battery,
 }
 
 /// The only value `gshift` takes in a file: `{ gshift = true }`.
@@ -169,6 +171,7 @@ enum ButtonActionFile {
     Tilt(Tilt),
     #[serde(rename = "gshift")]
     GShift(True),
+    Battery,
 }
 
 impl From<ButtonAction> for ButtonActionFile {
@@ -185,6 +188,7 @@ impl From<ButtonAction> for ButtonActionFile {
             A::Stop(v) => Self::Stop(v),
             A::Tilt(v) => Self::Tilt(v),
             A::GShift => Self::GShift(True),
+            A::Battery => Self::Battery,
         }
     }
 }
@@ -203,6 +207,7 @@ impl From<ButtonActionFile> for ButtonAction {
             F::Stop(v) => Self::Stop(v),
             F::Tilt(v) => Self::Tilt(v),
             F::GShift(True) => Self::GShift,
+            F::Battery => Self::Battery,
         }
     }
 }

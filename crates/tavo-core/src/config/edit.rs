@@ -52,9 +52,14 @@ pub enum Edit {
         profile: ProfileId,
         name: String,
     },
+    /// Under `parent`; a standalone profile stops being one.
     SetParent {
         profile: ProfileId,
         parent: ProfileId,
+    },
+    /// Inherits from nothing, not even `default`.
+    MakeStandalone {
+        profile: ProfileId,
     },
     SetAutoSwitch {
         profile: ProfileId,

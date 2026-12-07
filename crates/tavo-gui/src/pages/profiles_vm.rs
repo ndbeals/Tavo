@@ -36,7 +36,8 @@ pub struct ChangeRow {
     pub mouse: Option<String>,
 }
 
-/// Every profile under its parent, `default` at the root, children by name.
+/// Every profile under its parent, `default` at the root, children by name. A standalone profile is
+/// a root of its own, after `default`.
 pub fn tree(profiles: &Profiles) -> Vec<Node> {
     fn node(
         id: &ProfileId,
@@ -70,6 +71,13 @@ pub fn tree(profiles: &Profiles) -> Vec<Node> {
     let mut seen = BTreeSet::new();
     let default = ProfileId::default_id();
     let mut root = node(&default, profiles, &parent, &mut seen);
+    let mut standalone = Vec::new();
+    for profile in profiles.list.iter().filter(|p| p.standalone) {
+        if !seen.contains(&profile.id) {
+            standalone.extend(node(&profile.id, profiles, &parent, &mut seen));
+        }
+    }
+    standalone.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
     // What a loop of parents keeps from the root stands under it.
     for profile in &profiles.list {
         if !seen.contains(&profile.id)
@@ -79,7 +87,7 @@ pub fn tree(profiles: &Profiles) -> Vec<Node> {
             root.children.push(lost);
         }
     }
-    root.into_iter().collect()
+    root.into_iter().chain(standalone).collect()
 }
 
 /// The nodes `keep` takes, with the ancestors that lead to them.
@@ -344,6 +352,23 @@ mod tests {
         for name in ["Games", "Shooter", "Strategy", "Racing", "Browser"] {
             assert_eq!(shown.matches(name).count(), 1, "{shown}");
         }
+    }
+
+    #[test]
+    fn a_standalone_profile_is_a_root_after_default() {
+        let mut daemon = FakeDaemon::seeded();
+        let games = Edit::MakeStandalone {
+            profile: id("games"),
+        };
+        daemon.handle(Request::Edit(games));
+        let all = profiles_of(&daemon);
+        assert_eq!(
+            names(&tree(&all)),
+            "Default[Desktop[Browser]], Games[Racing, Shooter, Strategy]"
+        );
+        // It can't take a parent from its own children, and still takes any other.
+        let choices = parent_choices(&all, &id("games"));
+        assert!(choices.contains(&id("desktop")) && !choices.contains(&id("shooter")));
     }
 
     #[test]

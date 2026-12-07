@@ -68,7 +68,8 @@ fn spec_example_reads() {
     assert_eq!(
         mouse.lighting["primary"],
         Lighting::Fixed {
-            rgb: [0xff, 0x40, 0x00]
+            rgb: [0xff, 0x40, 0x00],
+            brightness: 100
         }
     );
     assert_eq!(mouse.lighting["logo"], Lighting::Off);
@@ -131,6 +132,7 @@ mice = { g502-lightspeed = {
     g5 = { stop = "run" },               # stops macro "run"
     g11 = { gshift = true },
     g3 = "off",                          # does nothing
+    g2 = "battery",                      # shows the charge on the DPI lights
   },
   gshift = { g4 = { key = "ctrl+v" } },  # buttons left out act as normal
 } }
@@ -150,7 +152,8 @@ fn reads_the_spec_example() {
     let profile = parsed.value.0;
     let key = |s: &str| parse_combo(s).unwrap();
     let mouse = &profile.mice["g502-lightspeed"];
-    assert_eq!(mouse.buttons.len(), 10);
+    assert_eq!(mouse.buttons.len(), 11);
+    assert_eq!(mouse.buttons["g2"], ButtonAction::Battery);
     assert_eq!(mouse.buttons["g4"], ButtonAction::Key(key("ctrl+c")));
     assert_eq!(mouse.buttons["g6"], ButtonAction::Dpi(DpiAction::Shift));
     assert_eq!(mouse.buttons["g3"], ButtonAction::Off);

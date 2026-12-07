@@ -54,7 +54,7 @@ Sources: `captures/002-ghub-startup.pcapng` (discovery), `captures/005-led-fixed
 | D | `[zone] [?] [?]` | Sent every 4–16 s while idle, alternating zones. Probably effect sync | Guess |
 
 Effect bytes:
-- Fixed: `[r] [g] [b] [02]`. G HUB red = `11 01 07 3e 00 01 ff 00 00 02`. Meaning of `02` unknown (libratbag calls this byte "effect")
+- Fixed: `[r] [g] [b] [02]`. G HUB red = `11 01 07 3e 00 01 ff 00 00 02`. Meaning of `02` unknown (libratbag calls this byte "effect"). There is no intensity byte: tavo dims the `rgb` itself for a `fixed` brightness below 100 % (not yet tried on the mouse)
 - Cycle: `[00×5] [period ms u16 BE] [intensity %]`. G HUB startup: primary 16000 ms / 40%, logo 8000 ms / 10%
 
 Event 0 (sw_id 0, from the mouse): `[zone] [u16]` every few seconds, e.g. `01 0f 9e`. Probably the cycle position, answered by function D.
@@ -126,6 +126,12 @@ Factory profiles 2–5: 1000 Hz, stages 400 / 800 / 1600 / 3200 / 6400.
 | G8 | next DPI | key F16 |
 | G9 | battery indicator | macro at sector 6 (sector is all `FF` = empty) |
 | G10 / G11 | tilt right / tilt left | same |
+
+**ROM profile (read-only, 2026-12-07, G502 LIGHTSPEED, G HUB closed, nothing written):** `memoryRead` of sector `0x0101` returns the
+factory profile: 1000 Hz, stages 400/800/1600/3200/6400, G1-G5 mouse buttons 1-5, G6 DPI shift, G7 previous DPI, G8 next DPI, G9
+battery indicator, G10 tilt right, G11 tilt left, name empty. Its CRC does not match. Sector `0x0100` returns bytes that are
+no profile, and `0x0102` is refused (HID++ error 0x02), so there is one ROM profile. The daemon reads `0x0101` once on connect for
+"Reset to factory". Other models are unverified: if `0x0101` is refused the factory buttons are simply absent.
 
 G6 = sniper, G7/G8 = DPI down/up and G10/G11 = tilt match the factory roles, which is how binding n = G(n+1) was worked out.
 Confirmed: the user profile column matches G HUB's on-board profile view (G6 F16, G7 cycle DPI, G8 F16, G9 macro). G HUB's desktop/host profile is separate (there G6 is DPI shift). G HUB shows G9 as a left-click repeat macro, but sector 6 was written as all `FF`: the user changed the profile in G HUB after that save, so the flash is out of date. Why it's empty: Logitech says only "No Repeat" macros work in on-board memory (https://support.logi.com/hc/en-au/articles/22102343233943); repeat-while-held, toggle and sequence macros don't. G HUB still writes the macro binding but leaves the macro sector blank (`FF` = END), so G9 probably does nothing on-board.

@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use jsonrpsee::core::ClientError;
 use tavo_core::config::{Edit, LinkWhen, ProfileId};
-use tavo_core::{DeviceId, Lighting, Mode};
+use tavo_core::{DeviceId, LIGHTING_FULL, Lighting, Mode};
 use tavo_ipc::lifecycle::{
     StartOptions, StopOutcome, connect_or_start, ensure_compatible, stop_daemon,
 };
@@ -292,6 +292,7 @@ async fn led(client: &Client, id: DeviceId, args: &[String]) -> Result<()> {
         } else {
             Ok(Lighting::Fixed {
                 rgb: render::parse_color(s)?,
+                brightness: LIGHTING_FULL,
             })
         }
     };
