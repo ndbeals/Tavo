@@ -31,8 +31,7 @@ fn open_with_shell(
     daemon: FakeDaemon,
 ) -> (AnyWindowHandle, Entity<Session>, Entity<Shell>) {
     let mut session = None;
-    let mut shell = None;
-    let handle = cx.update(|cx| {
+    let opened = cx.update(|cx| {
         gpui_kit::init(cx);
         crate::assets::load_fonts(cx);
         crate::theme::init(cx);
@@ -48,19 +47,16 @@ fn open_with_shell(
             ..Default::default()
         };
         let opening = Opening::default();
-        let (window, view) = gpui_kit::open_window(options, cx, |window, cx| {
+        gpui_kit::open_window(options, cx, |window, cx| {
             cx.new(|cx| Shell::open(opening, model, window, cx))
         })
-        .expect("open window");
-        shell = Some(view);
-        window
     });
+    let (handle, shell) = cx
+        .foreground_executor()
+        .block_test(opened)
+        .expect("open window");
     cx.run_until_parked();
-    (
-        handle,
-        session.expect("made above"),
-        shell.expect("made above"),
-    )
+    (handle, session.expect("made above"), shell)
 }
 
 /// A dialog belongs to the view it was opened on, so a save waiting in one is left with it.
@@ -146,13 +142,17 @@ fn elevated_window_does_not_connect(cx: &mut TestAppContext) {
     });
     let open = |elevated, cx: &mut TestAppContext| {
         let mut connected = false;
-        let window = cx.update(|cx| {
+        let opened = cx.update(|cx| {
             let connect = |cx: &mut gpui_kit::App| {
                 connected = true;
                 crate::fake::connect(None, cx)
             };
             open_root(WindowOptions::default(), elevated, connect, cx)
         });
+        let window = cx
+            .foreground_executor()
+            .block_test(opened)
+            .expect("open window");
         cx.run_until_parked();
         (window, connected)
     };
@@ -298,9 +298,12 @@ fn shortcuts_follow_the_history(cx: &mut TestAppContext) {
         gpui_kit::open_window(Default::default(), cx, |window, cx| {
             cx.new(|cx| Shell::open(opening, session, window, cx))
         })
-        .expect("open window")
-        .0
     });
+    let window = cx
+        .foreground_executor()
+        .block_test(window)
+        .expect("open window")
+        .0;
     cx.run_until_parked();
 
     let mut sent = || {

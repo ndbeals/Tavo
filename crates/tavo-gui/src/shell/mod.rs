@@ -63,19 +63,19 @@ pub fn open_root(
     elevated: bool,
     connect: impl FnOnce(&mut App) -> (Connection, Opening),
     cx: &mut App,
-) -> AnyWindowHandle {
-    let opened = if elevated {
-        gpui_kit::open_window(options, cx, |_, cx| cx.new(|_| states::Elevated))
-            .map(|(window, _)| window)
+) -> Task<gpui_kit::Result<AnyWindowHandle>> {
+    // The window opens asynchronously, so the handle comes with the task.
+    if elevated {
+        let opened = gpui_kit::open_window(options, cx, |_, cx| cx.new(|_| states::Elevated));
+        cx.spawn(async move |_| Ok(opened.await?.0))
     } else {
         let (connection, opening) = connect(cx);
         let session = cx.new(|cx| Session::new(connection, cx));
-        gpui_kit::open_window(options, cx, |window, cx| {
+        let opened = gpui_kit::open_window(options, cx, |window, cx| {
             cx.new(|cx| Shell::open(opening, session, window, cx))
-        })
-        .map(|(window, _)| window)
-    };
-    opened.expect("failed to open the window")
+        });
+        cx.spawn(async move |_| Ok(opened.await?.0))
+    }
 }
 
 /// 27: draws `what` as its notice.
@@ -287,6 +287,13 @@ impl Shell {
         }
         shell.apply_look(cx);
         shell.sync_picker(window, cx);
+        // The window opens a tick after its session, which may have heard the first reports.
+        shell.was_blocked = shell.blocked(cx).is_some();
+        // A dialog needs the window's root, which exists once this returns.
+        #[cfg(any(test, feature = "fake"))]
+        cx.defer_in(window, |this, window, cx| {
+            this.open_screen_dialog(window, cx)
+        });
         if shell.view == View::Settings {
             shell.settings.update(cx, |page, cx| page.opened(cx));
         }

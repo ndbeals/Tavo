@@ -61,9 +61,12 @@ pub fn open_on(
         gpui_kit::open_window(options, cx, |window, cx| {
             cx.new(|cx| Shell::open(opening, session, window, cx))
         })
-        .expect("open window")
-        .0
     });
+    let window = cx
+        .foreground_executor()
+        .block_test(window)
+        .expect("open window")
+        .0;
     // Focus listeners only run in the active window.
     cx.update_window(window, |_, window, _| window.activate_window())
         .unwrap();

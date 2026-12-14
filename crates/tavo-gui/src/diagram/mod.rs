@@ -533,9 +533,12 @@ mod tests {
             crate::theme::init(cx);
             let log = log.clone();
             gpui_kit::open_window(Default::default(), cx, move |_, cx| cx.new(|_| Probe(log)))
-                .expect("open window")
-                .0
         });
+        let handle = cx
+            .foreground_executor()
+            .block_test(handle)
+            .expect("open window")
+            .0;
         cx.run_until_parked();
         (handle, log)
     }

@@ -541,9 +541,12 @@ mod tests {
             gpui_kit::open_window(Default::default(), cx, |window, cx| {
                 cx.new(|cx| Gallery::new(window, cx))
             })
-            .expect("open window")
-            .0
         });
+        let window = cx
+            .foreground_executor()
+            .block_test(window)
+            .expect("open window")
+            .0;
         cx.update_window(window, |_, window, cx| window.render_frame(cx))
             .unwrap();
     }

@@ -127,11 +127,17 @@ fn main() -> ExitCode {
             let connection = session::ipc::connect(instance.clone(), cx);
             (connection, model::Opening::default())
         };
-        let window = shell::open_root(options, elevated, connect, cx);
-        quit_on_close(window, cx);
-        if let Some(listener) = listener {
-            process::raise_on_show(listener, window, cx);
-        }
+        let opened = shell::open_root(options, elevated, connect, cx);
+        cx.spawn(async move |cx| {
+            let window = opened.await.expect("failed to open the window");
+            cx.update(|cx| {
+                quit_on_close(window, cx);
+                if let Some(listener) = listener {
+                    process::raise_on_show(listener, window, cx);
+                }
+            });
+        })
+        .detach();
     });
     ExitCode::SUCCESS
 }

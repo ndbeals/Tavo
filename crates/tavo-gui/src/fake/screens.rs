@@ -702,7 +702,11 @@ mod tests {
             if screen.id == "elevated" {
                 let options = Default::default();
                 let open = |cx: &mut _| open_root(options, true, |_| unreachable!(), cx);
-                windows.push(cx.update(open));
+                windows.push(
+                    cx.foreground_executor()
+                        .block_test(cx.update(open))
+                        .expect("open window"),
+                );
             }
             for window in windows {
                 cx.update_window(window, |_, window, cx| window.render_frame(cx))
