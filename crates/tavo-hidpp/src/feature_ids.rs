@@ -12,6 +12,7 @@ pub const LED_CONTROL: u16 = 0x1300;
 /// Writes go to flash.
 pub const ONBOARD_PROFILES: u16 = 0x8100;
 pub const MOUSE_BUTTON_SPY: u16 = 0x8110;
+pub const WIRELESS_DEVICE_STATUS: u16 = 0x1D4B;
 
 /// Firmware-update (DFU) features. Sending anything to them can brick the mouse.
 pub fn is_forbidden(id: u16) -> bool {
