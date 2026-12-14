@@ -15,7 +15,7 @@ use jsonrpsee::core::RpcResult;
 use jsonrpsee::types::ErrorObjectOwned;
 use tavo_core::{Battery, ChargeStatus, DeviceId, DeviceInfo, DeviceKind, Link, Mode, Presence};
 use tavo_hidpp::battery_curve::Curve;
-use tavo_hidpp::feature_ids::MOUSE_BUTTON_SPY;
+use tavo_hidpp::feature_ids::{MOUSE_BUTTON_SPY, WIRELESS_DEVICE_STATUS};
 use tavo_hidpp::frame::Notification;
 use tavo_hidpp::{Connection, Device, FlashWriter, HidppError, transport};
 use tavo_ipc::{DeviceEntry, DevicesReply, ErrorCode, Event, Paths, Topic};
@@ -481,6 +481,15 @@ impl Inner {
         }
     }
 
+    /// `id` was heard from: if it was listed as asleep, its link is up after all.
+    fn woke(&self, id: &DeviceId) {
+        let stale = (self.state.lock().unwrap().devices.iter())
+            .any(|e| e.info.id == *id && e.asleep_since.is_some());
+        if stale {
+            self.link(id, true);
+        }
+    }
+
     /// Lets go of every device when G HUB starts, without a word to them; asks for a rescan when it stops.
     fn check_ghub(&self) {
         let processes = self.opener.processes();
@@ -627,6 +636,15 @@ impl Inner {
                     self.events.clone(),
                 ));
             }
+            if let Some(feature) = device.feature_index(WIRELESS_DEVICE_STATUS) {
+                tokio::spawn(watch_wireless(
+                    conn.notifications(),
+                    index,
+                    feature,
+                    id.clone(),
+                    Arc::downgrade(self),
+                ));
+            }
             let file = format!("battery-{LOGITECH:04x}-{pid:04x}-{index}.csv");
             let managed = Arc::new(ManagedDevice {
                 device,
@@ -743,6 +761,8 @@ impl Inner {
                     continue;
                 }
             };
+            // A reply proves the link is up: the receiver can miss its link-up report.
+            self.woke(&id);
             let read_at = SystemTime::now();
             let secs = read_at
                 .duration_since(UNIX_EPOCH)
@@ -788,7 +808,39 @@ async fn forward_buttons(
                     pressed,
                 });
             }
-            Ok(_) | Err(RecvError::Lagged(_)) => {}
+            Ok(_) => {}
+            Err(RecvError::Lagged(skipped)) => {
+                warn!(id = %id.0, skipped, "button reports dropped: the notification queue overflowed");
+            }
+            Err(RecvError::Closed) => return,
+        }
+    }
+}
+
+/// The device's own wireless-status reports (WIRELESS_DEVICE_STATUS): it announces itself on a
+/// (re)connect, which the receiver's link report can miss. Like the Linux driver, any report from the
+/// feature counts as a connect; the payload (status, request, reason) is only logged, as its meaning is
+/// unverified on this mouse.
+async fn watch_wireless(
+    mut notes: broadcast::Receiver<Notification>,
+    index: u8,
+    feature: u8,
+    id: DeviceId,
+    manager: Weak<Inner>,
+) {
+    loop {
+        match notes.recv().await {
+            Ok(n) if n.device == index && n.feature_index == feature => {
+                info!(id = %id.0, event = n.event, "wireless status report {:02x?}", &n.payload[..4]);
+                let Some(manager) = manager.upgrade() else {
+                    return;
+                };
+                manager.woke(&id);
+            }
+            Ok(_) => {}
+            Err(RecvError::Lagged(skipped)) => {
+                warn!(id = %id.0, skipped, "wireless status reports dropped: the notification queue overflowed");
+            }
             Err(RecvError::Closed) => return,
         }
     }
@@ -810,7 +862,10 @@ async fn forward_links(
                 };
                 manager.link(&id, up);
             }
-            Ok(_) | Err(RecvError::Lagged(_)) => {}
+            Ok(_) => {}
+            Err(RecvError::Lagged(skipped)) => {
+                warn!(id = %id.0, skipped, "link reports dropped: the queue overflowed");
+            }
             Err(RecvError::Closed) => return,
         }
     }
@@ -1126,6 +1181,52 @@ mod tests {
         };
         assert_eq!(asleep, want);
         assert_eq!(manager.list().devices[0].presence, Presence::Asleep);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn answering_mouse_is_connected_again() {
+        // BATTERY_VOLTAGE is feature index 6: 3846 mV, discharging
+        let (opener, ctl) = g502_opener(vec![reply(6, 0, &[], &[0x0F, 0x06, 0x00])]);
+        let (manager, mut rx, _dir) = start(opener);
+        next(&mut rx, added).await;
+        ctl.push(
+            Collection::Short,
+            vec![0x10, 0x01, 0x41, 0x10, 0x42, 0x8A, 0x40],
+        );
+        next(&mut rx, |e| matches!(e, Event::Presence { .. })).await;
+        assert_eq!(manager.list().devices[0].presence, Presence::Asleep);
+        // no link-up report, but the next battery read gets an answer
+        manager.set_battery_poll(Duration::from_secs(1));
+        let back = next(&mut rx, |e| matches!(e, Event::Presence { .. })).await;
+        let want = Event::Presence {
+            id: id(),
+            presence: Presence::Connected,
+        };
+        assert_eq!(back, want);
+        assert_eq!(manager.list().devices[0].presence, Presence::Connected);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn wireless_status_report_means_connected() {
+        let (opener, ctl) = g502_opener(vec![]);
+        let (manager, mut rx, _dir) = start(opener);
+        next(&mut rx, added).await;
+        ctl.push(
+            Collection::Short,
+            vec![0x10, 0x01, 0x41, 0x10, 0x42, 0x8A, 0x40],
+        );
+        next(&mut rx, |e| matches!(e, Event::Presence { .. })).await;
+        assert_eq!(manager.list().devices[0].presence, Presence::Asleep);
+        // the mouse's own report from WIRELESS_DEVICE_STATUS (feature index 4): status 1
+        let mut report = vec![0x11, 0x01, 0x04, 0x00, 0x01, 0x00, 0x01];
+        report.resize(20, 0);
+        ctl.push(Collection::Long, report);
+        let back = next(&mut rx, |e| matches!(e, Event::Presence { .. })).await;
+        let want = Event::Presence {
+            id: id(),
+            presence: Presence::Connected,
+        };
+        assert_eq!(back, want);
     }
 
     #[tokio::test(start_paused = true)]

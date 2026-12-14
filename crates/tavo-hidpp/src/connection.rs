@@ -159,6 +159,14 @@ async fn dispatch(
         if let Some(n) = frame::as_notification(&f) {
             let _ = notes.send(n);
         }
+        // Every device-connection report, seen or not: why the daemon sometimes never gets a link-up is unknown.
+        if f.get(2) == Some(&0x41) {
+            tracing::info!(
+                "receiver connection report {:02x?}, link up: {:?}",
+                f,
+                frame::as_link_change(&f).map(|l| l.1)
+            );
+        }
         if let Some(l) = frame::as_link_change(&f) {
             let _ = links.send(l);
         }
