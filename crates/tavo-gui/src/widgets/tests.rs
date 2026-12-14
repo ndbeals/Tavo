@@ -175,9 +175,12 @@ fn open(cx: &mut TestAppContext) -> (AnyWindowHandle, Log) {
             });
             cx.new(|_| Probe { log, input, select })
         })
-        .expect("open window")
-        .0
     });
+    let handle = cx
+        .foreground_executor()
+        .block_test(handle)
+        .expect("open window")
+        .0;
     cx.run_until_parked();
     (handle, log)
 }
@@ -473,9 +476,12 @@ fn open_page(cx: &mut TestAppContext) -> (AnyWindowHandle, Log) {
                 log,
             })
         })
-        .expect("open window")
-        .0
     });
+    let handle = cx
+        .foreground_executor()
+        .block_test(handle)
+        .expect("open window")
+        .0;
     cx.run_until_parked();
     (handle, log)
 }
@@ -998,7 +1004,7 @@ impl Render for Tree {
 #[gpui_kit::test]
 fn tree_label_selects_and_only_the_chevron_toggles(cx: &mut TestAppContext) {
     let picked = Log::default();
-    let (window, state) = cx.update(|cx| {
+    let (opened, state) = cx.update(|cx| {
         start(cx);
         let pick = record(&picked);
         let games = TreeItem::new("games", "Games")
@@ -1006,7 +1012,7 @@ fn tree_label_selects_and_only_the_chevron_toggles(cx: &mut TestAppContext) {
             .child(TreeItem::new("shooter", "Shooter"));
         let state = cx.new(|cx| TreeState::new(cx).items(vec![games]));
         let tree = state.clone();
-        let window = gpui_kit::open_window(Default::default(), cx, move |_, cx| {
+        let opened = gpui_kit::open_window(Default::default(), cx, move |_, cx| {
             cx.new(|cx| Tree {
                 _selection: cx.observe(&tree, move |_, tree, cx| {
                     if let Some(item) = tree.read(cx).selected_item() {
@@ -1015,11 +1021,14 @@ fn tree_label_selects_and_only_the_chevron_toggles(cx: &mut TestAppContext) {
                 }),
                 state: tree,
             })
-        })
+        });
+        (opened, state)
+    });
+    let window = cx
+        .foreground_executor()
+        .block_test(opened)
         .expect("open window")
         .0;
-        (window, state)
-    });
     cx.run_until_parked();
     let selected = |cx: &mut TestAppContext| {
         cx.update(|cx| {
@@ -1082,9 +1091,12 @@ fn drawn(
         gpui_kit::open_window(Default::default(), cx, move |_, cx| {
             cx.new(|_| DiffProbe(diff))
         })
-        .expect("open window")
-        .0
     });
+    let window = cx
+        .foreground_executor()
+        .block_test(window)
+        .expect("open window")
+        .0;
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);

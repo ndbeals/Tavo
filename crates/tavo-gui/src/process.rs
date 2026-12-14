@@ -243,13 +243,12 @@ mod tests {
             panic!("the first launch did not claim");
         };
         let open = |cx: &mut TestAppContext| {
-            cx.update(|cx| {
+            let opened = cx.update(|cx| {
                 cx.open_window(WindowOptions::default(), |_, cx| {
                     cx.new(|_| gpui_kit::Empty)
                 })
-                .unwrap()
-                .into()
-            })
+            });
+            cx.foreground_executor().block_test(opened).unwrap().into()
         };
         let (window, other): (AnyWindowHandle, AnyWindowHandle) = (open(cx), open(cx));
         cx.update_window(other, |_, window, _| window.activate_window())

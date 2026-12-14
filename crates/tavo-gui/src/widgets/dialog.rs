@@ -166,6 +166,7 @@ fn show(
     open.push(spec.handle.clone());
     // Where focus goes from a confirm button that stays.
     let rest = cx.focus_handle();
+    let held = rest.clone();
     window.open_dialog(cx, move |dialog, window, cx| {
         let card = card(&spec, &rest, body_space, window, cx);
         let (ok, on_cancel) = (spec.clone(), spec.handle.clone());
@@ -187,6 +188,9 @@ fn show(
             .on_cancel(move |_, _, _| on_cancel.send(false))
             .footer(card)
     });
+    // The kit moves focus to the first button once the dialog draws, unless something inside has
+    // it: Enter right after opening must not land on a button. A caller may focus a field after.
+    held.focus(window, cx);
     window.spawn(cx, async move |_| receiver.await.unwrap_or(false))
 }
 
