@@ -47,6 +47,11 @@ Rules:
 | `run:daemon` / `run:cli` / `run:tray` / `run:gui` | run a binary; args after `--` go to it |
 | `run:gui:fake` | the window on the fake daemon (instance dev): no daemon, nothing real |
 | `gui:screens` | capture one dev screen of the window beside its design: `-- <id>` |
+| `dist` | build the release exes the installer packs (static C runtime) |
+| `package:msi` | build the unsigned MSI into `dist/` (runs `dist`; the first run downloads WiX 3.11) |
+| `package:check` | list an MSI's version, upgrade code, files, custom actions and dialogs (read-only): `-- <msi>` |
+| `changelog` | rebuild `CHANGELOG.md` from git history with git-cliff |
+| `prepare-release` | `-- <x.y.z> [--prerelease]`: bump, changelog, commit, **push**, start Release. Humans only |
 
 Probe: `mise exec -- cargo run -p tavo-hidpp --example probe` (opens the real mouse; see below).
 
@@ -65,10 +70,26 @@ the default instance's task, whichever instance it runs on.
 - `tavo daemon stop` (and any daemon shutdown) still puts the mouse back in onboard mode.
   `tavo daemon restart` stops it and starts it again. An open window never restarts a stopped daemon by itself.
 - Never run `#[ignore]` hardware tests, the probe, or the default-instance daemon without the user's OK.
+- Agents never install, upgrade or uninstall the MSI, never run `scripts/test-install.ps1` (it needs elevation,
+  writes to Program Files, stops every Tavo process and registers the `tavo` task), never run `prepare-release`
+  (it commits and pushes) and never start the Release workflow. Building the MSI (`package:msi`) is fine.
+- `cargo-packager` is pinned in `mise.toml` and downloads WiX 3.11 itself on first use.
 - Hardware tests run one at a time (`mouse-hardware` group in `.config/nextest.toml`), only with
   G HUB closed: `mise exec -- cargo nextest run -p tavo-hidpp --run-ignored only`.
 - `run:cli` and `run:daemon` build only their own crate, so run `mise run build` first. Stop the daemon
   before rebuilding (`mise run run:cli -- daemon stop`): Windows locks a running `.exe`.
+
+## Releases
+
+Humans only (see the rule above). `mise run prepare-release -- <x.y.z>` on a clean, up-to-date `main` bumps the
+version, rebuilds `CHANGELOG.md`, commits, pushes and starts the Release workflow. Release waits for Test to pass
+on that commit, builds the MSI and a `.zip` of the four exes with `LICENSE` and `README.md`, then `gh release
+create`s `v<x.y.z>`. The first release is `0.1.0`, started with `--prerelease`.
+
+- Never edit `CHANGELOG.md` by hand; write conventional commit messages instead.
+- MSI versions are `x.y.z` only; a prerelease is the workflow's `prerelease` input, not a version suffix.
+- The license is AGPL-3.0-only (`LICENSE`).
+- `scripts/test-install.ps1` is the user's end-to-end installer test; its header lists two manual "Launch Tavo" checks.
 
 ## Testing
 
