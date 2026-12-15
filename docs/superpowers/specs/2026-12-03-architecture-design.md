@@ -53,7 +53,7 @@ probe tool that proves each feature against the real mouse.
 
 ## Constraints
 
-- GPL-3.0-only, same as OldProject **(user)**. Code copied from OldProject needs no extra notice.
+- AGPL-3.0-only **(user, 2026-12-15; was GPL-3.0-only, same as OldProject)**. Code copied from OldProject needs no extra notice.
 - Windows first, Linux and macOS after (see Non-goals). Rust edition 2024, toolchain pinned in `rust-toolchain.toml` (copy OldProject's; `mise.toml`
   already expects that file, which is missing today).
 - Every tool pinned in `mise.toml`; `mise install` on a fresh clone must be enough.
