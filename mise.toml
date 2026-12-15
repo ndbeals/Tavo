@@ -97,6 +97,10 @@ run = "cargo build --release --locked -p tavo-gui -p tavo-daemon -p tavo-tray -p
 description = "Build the unsigned per-machine MSI into dist/ (the first run downloads WiX 3.11)"
 run = "cargo packager --release --formats wix"
 
+[tasks."package:check"]
+description = "Print an MSI's version, upgrade code, files, custom actions and dialogs (read-only): -- <msi>, default the newest in dist/"
+run = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/msi-info.ps1"
+
 [tasks.schema]
 description = "Regenerate the JSON schema files"
 env = { TAVO_UPDATE_SCHEMA = "1" }
