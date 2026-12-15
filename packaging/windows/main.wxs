@@ -130,9 +130,9 @@
         </InstallExecuteSequence>
 
         <!-- The only UI: the progress and exit pages (their dialog fragments add themselves to the UI sequence).
-             The checkbox shows on install and upgrade, not on uninstall, and is ticked by default. -->
+             WixUI's exit page shows the checkbox only when NOT Installed: on install and upgrade, not on uninstall. Ticked by default. -->
         <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
-        <SetProperty Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch Tavo" Before="CostInitialize" Sequence="ui">NOT REMOVE</SetProperty>
+        <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch Tavo" />
         <UI Id="TavoUI">
             <TextStyle Id="WixUI_Font_Normal" FaceName="Tahoma" Size="8" />
             <TextStyle Id="WixUI_Font_Bigger" FaceName="Tahoma" Size="12" />
@@ -146,7 +146,7 @@
             <DialogRef Id="MsiRMFilesInUse" />
             <DialogRef Id="ProgressDlg" />
             <DialogRef Id="UserExit" />
-            <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchApp" Order="1">WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed AND NOT REMOVE</Publish>
+            <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchApp" Order="1">WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed</Publish>
             <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="999">1</Publish>
         </UI>
         <UIRef Id="TavoUI" />
