@@ -54,3 +54,6 @@ compare-*.txt
 
 # Stitch project and screen ids (see the stitch-project skill); designs and prompts are tracked
 /.stitch/metadata.json
+
+# Brainstorm server state and logs: local paths and a server token
+/.superpowers/
