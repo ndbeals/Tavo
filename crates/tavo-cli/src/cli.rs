@@ -4,7 +4,7 @@ use usage_rs::{Args, Cli, Subcommands};
 
 /// Control a Logitech mouse through the tavod daemon.
 #[derive(Cli)]
-#[usage(bin = "tavo")]
+#[usage(bin = "tavo", version)]
 pub struct Cli {
     /// Device id (as listed by `tavo devices`); implied when only one device is connected
     #[usage(long)]
@@ -269,6 +269,13 @@ mod tests {
         };
         assert_eq!(a.id, "game");
         assert!(parse(&["tavo", "profile", "save"]).is_err());
+    }
+
+    #[test]
+    fn version_flag_prints_package_version() {
+        // `--version` is a request, not a parse failure; main prints the package version for it.
+        let err = parse(&["tavo", "--version"]).err().expect("--version is not a normal parse");
+        assert!(err.contains("Version"), "{err}");
     }
 
     #[test]
