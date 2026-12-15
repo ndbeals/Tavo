@@ -21,6 +21,10 @@
 #   (b) Repeat (a) as a standard user, giving another admin's credentials at the UAC prompt, and
 #       confirm the window starts as the signed-in user (Details tab, User name column).
 #
+#   (c) Uninstall from Settings > Installed apps as a standard user with admin credentials: count the UAC
+#       prompts (one, for the uninstall itself) and confirm Task Scheduler no longer has the "tavo" task
+#       after turning autostart on first (tavo daemon autostart on).
+#
 # The tavod it starts for the upgrade check runs on instance "dev", which never opens a real device.
 #
 # Its log is $env:TEMP\tavo-install-<timestamp>.log (a new one every run), next to one msiexec log
