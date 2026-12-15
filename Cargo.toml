@@ -29,8 +29,9 @@ windows = "0.62"
 # Only tavo-tray uses it.
 tray-icon = "0.28"
 # Only tavo-gui uses these. gpui-kit with the GPUI Fast backend, as in OldProject; its gpui*
-# versions in Cargo.lock are whatever gpui-kit 1.0 resolves (gpui-fast 0.1.23).
-gpui-kit = { version = "1.0.0", features = ["gpui-fast"] }
+# versions in Cargo.lock come from gpui-kit 0.13 (gpui-fast 0.1.22). Kept below 1.0: with gpui-kit 1.0 /
+# gpui-fast 0.1.23 the window stopped redrawing until it was moved.
+gpui-kit = { version = "0.13.0", features = ["gpui-fast"] }
 rust-embed = "8.14"
 embed-resource = "3.0.12"
 serde = { version = "1", features = ["derive"] }
