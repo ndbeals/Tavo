@@ -1,6 +1,9 @@
 # Cargo build output, in the workspace and in exploration/
 target
 
+# Installers and archives built by `mise run package:msi`
+/dist/
+
 # rustfmt backups
 **/*.rs.bk
 

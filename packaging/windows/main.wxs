@@ -1,0 +1,158 @@
+<!--
+  Our copy of cargo-packager 0.11.8's WiX 3 template (src/package/wix/main.wxs in that crate).
+  The names in double braces are packager's handlebars data; keep them. What we changed: no wizard
+  (only the progress page and the exit page), no desktop or uninstall shortcut, PATH feature,
+  registry search, file associations or webview; the exit page's "Launch Tavo" checkbox starts the
+  window through Explorer so it runs as the signed-in user; the extra binaries' components use
+  Guid="*" (packager's is random on every build); and the custom actions at the end.
+-->
+<?if $(sys.BUILDARCH)="x86"?>
+    <?define Win64 = "no" ?>
+    <?define PlatformProgramFilesFolder = "ProgramFilesFolder" ?>
+<?elseif $(sys.BUILDARCH)="x64"?>
+    <?define Win64 = "yes" ?>
+    <?define PlatformProgramFilesFolder = "ProgramFiles64Folder" ?>
+<?else?>
+    <?error Unsupported value of sys.BUILDARCH=$(sys.BUILDARCH)?>
+<?endif?>
+
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+    <Product
+            Id="*"
+            Name="{{product_name}}"
+            UpgradeCode="{{upgrade_code}}"
+            Language="!(loc.CargoPackagerLanguage)"
+            Manufacturer="{{manufacturer}}"
+            Version="{{version}}">
+
+        <Package Id="*"
+                 Keywords="Installer"
+                 InstallerVersion="450"
+                 Languages="0"
+                 Compressed="yes"
+                 InstallScope="perMachine"
+                 SummaryCodepage="!(loc.CargoPackagerCodepage)"/>
+
+        <!-- https://docs.microsoft.com/en-us/windows/win32/msi/reinstallmode -->
+        <!-- reinstall all files; rewrite all registry entries; reinstall all shortcuts -->
+        <Property Id="REINSTALLMODE" Value="amus" />
+
+        <!-- The old version is removed before the new files go in. An older MSI is refused; the
+             same version reinstalls. -->
+        <MajorUpgrade Schedule="afterInstallInitialize" AllowSameVersionUpgrades="yes" DowngradeErrorMessage="!(loc.DowngradeErrorMessage)" />
+
+        <InstallExecuteSequence>
+            <RemoveShortcuts>Installed AND NOT UPGRADINGPRODUCTCODE</RemoveShortcuts>
+        </InstallExecuteSequence>
+
+        <Media Id="1" Cabinet="app.cab" EmbedCab="yes" />
+
+        {{#if icon_path}}
+        <Icon Id="ProductIcon" SourceFile="{{icon_path}}"/>
+        <Property Id="ARPPRODUCTICON" Value="ProductIcon" />
+        {{/if}}
+        <Property Id="ARPNOREPAIR" Value="yes" Secure="yes" />      <!-- Remove repair -->
+        <SetProperty Id="ARPNOMODIFY" Value="1" After="InstallValidate" Sequence="execute"/>
+
+        <Directory Id="TARGETDIR" Name="SourceDir">
+            <Directory Id="$(var.PlatformProgramFilesFolder)" Name="PFiles">
+                <Directory Id="INSTALLDIR" Name="{{product_name}}"/>
+            </Directory>
+            <Directory Id="ProgramMenuFolder">
+                <Directory Id="ApplicationProgramsFolder" Name="{{product_name}}"/>
+            </Directory>
+        </Directory>
+
+        <DirectoryRef Id="INSTALLDIR">
+            <Component Id="Path" Guid="{{path_component_guid}}" Win64="$(var.Win64)">
+                <File Id="Path" Source="{{app_exe_source}}" KeyPath="yes" Checksum="yes"/>
+            </Component>
+            {{#each binaries as |bin| ~}}
+            <Component Id="{{ bin.id }}" Guid="*" Win64="$(var.Win64)">
+                <File Id="Bin_{{ bin.id }}" Source="{{bin.path}}" KeyPath="yes"/>
+            </Component>
+            {{/each~}}
+        </DirectoryRef>
+
+        <DirectoryRef Id="ApplicationProgramsFolder">
+            <Component Id="ApplicationShortcut" Guid="*">
+                <Shortcut Id="ApplicationStartMenuShortcut"
+                    Name="{{product_name}}"
+                    Description="Runs {{product_name}}"
+                    Target="[!Path]"
+                    {{#if icon_path}}
+                    Icon="ProductIcon"
+                    {{/if}}
+                    WorkingDirectory="INSTALLDIR">
+                    <ShortcutProperty Key="System.AppUserModel.ID" Value="{{identifier}}"/>
+                </Shortcut>
+                <RemoveFolder Id="ApplicationProgramsFolder" On="uninstall"/>
+                <RegistryValue Root="HKCU" Key="Software\\{{manufacturer}}\\{{product_name}}" Name="Start Menu Shortcut" Type="integer" Value="1" KeyPath="yes"/>
+            </Component>
+        </DirectoryRef>
+
+        <Feature
+                Id="MainProgram"
+                Title="Application"
+                Description="!(loc.InstallAppFeature)"
+                Level="1"
+                ConfigurableDirectory="INSTALLDIR"
+                AllowAdvertise="no"
+                Display="hidden"
+                Absent="disallow">
+            <ComponentRef Id="Path"/>
+            {{#each binaries as |bin| ~}}
+            <ComponentRef Id="{{ bin.id }}"/>
+            {{/each~}}
+            <ComponentRef Id="ApplicationShortcut"/>
+        </Feature>
+
+        <!-- Custom actions. None can fail the install. Nothing in the installer starts Tavo except the
+             exit page's ticked "Launch Tavo" box: the window must not run as the elevated msiexec's admin,
+             and a silent install (/qn) shows no exit page, so it starts nothing. -->
+
+        <!-- Before InstallValidate, so nothing is "in use": ask the daemon to stop cleanly (it puts the
+             mouse back in onboard mode), then end the rest. The tray is first so it can't restart the
+             daemon. No /T: that would also end programs the daemon started. -->
+        <CustomAction Id="StopDaemon" Directory="INSTALLDIR" ExeCommand="&quot;[INSTALLDIR]tavo.exe&quot; daemon stop" Return="ignore" />
+        <CustomAction Id="KillApp" Directory="TARGETDIR" ExeCommand="taskkill.exe /F /IM tavo-tray.exe /IM tavod.exe /IM tavo-gui.exe" Return="ignore" />
+        <!-- Uninstall only: the sign-in task would point at a deleted exe. Fails harmlessly when the user
+             never turned autostart on. -->
+        <CustomAction Id="RemoveAutostart" Directory="INSTALLDIR" ExeCommand="&quot;[INSTALLDIR]tavo.exe&quot; daemon autostart off" Execute="deferred" Impersonate="yes" Return="ignore" />
+        <!-- Runs from the exit page, in the installing user's own session. Explorer starts the window, so it
+             gets the normal desktop token, not msiexec's elevated one. -->
+        <CustomAction Id="LaunchApp" Directory="TARGETDIR" ExeCommand="explorer.exe &quot;[INSTALLDIR]tavo-gui.exe&quot;" Return="asyncNoWait" Impersonate="yes" />
+
+        <InstallExecuteSequence>
+            <Custom Action="StopDaemon" Before="KillApp">WIX_UPGRADE_DETECTED OR (Installed AND NOT UPGRADINGPRODUCTCODE)</Custom>
+            <Custom Action="KillApp" Before="InstallValidate">NOT UPGRADINGPRODUCTCODE</Custom>
+            <Custom Action="RemoveAutostart" Before="RemoveFiles">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+        </InstallExecuteSequence>
+
+        <!-- The only UI: the progress and exit pages (their dialog fragments add themselves to the UI sequence).
+             The checkbox shows on install and upgrade, not on uninstall, and is ticked by default. -->
+        <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+        <SetProperty Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch Tavo" Before="CostInitialize" Sequence="ui">NOT REMOVE</SetProperty>
+        <UI Id="TavoUI">
+            <TextStyle Id="WixUI_Font_Normal" FaceName="Tahoma" Size="8" />
+            <TextStyle Id="WixUI_Font_Bigger" FaceName="Tahoma" Size="12" />
+            <TextStyle Id="WixUI_Font_Title" FaceName="Tahoma" Size="9" Bold="yes" />
+            <Property Id="DefaultUIFont" Value="WixUI_Font_Normal" />
+            <!-- The dialogs Windows Installer's validation requires, plus the exit and progress pages. -->
+            <DialogRef Id="ErrorDlg" />
+            <DialogRef Id="ExitDialog" />
+            <DialogRef Id="FatalError" />
+            <DialogRef Id="FilesInUse" />
+            <DialogRef Id="MsiRMFilesInUse" />
+            <DialogRef Id="ProgressDlg" />
+            <DialogRef Id="UserExit" />
+            <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchApp" Order="1">WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed AND NOT REMOVE</Publish>
+            <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="999">1</Publish>
+        </UI>
+        <UIRef Id="TavoUI" />
+        <UIRef Id="WixUI_Common" />
+        <UIRef Id="WixUI_ErrorProgressText" />
+
+        <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLDIR]" After="CostFinalize"/>
+    </Product>
+</Wix>

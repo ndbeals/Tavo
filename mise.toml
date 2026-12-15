@@ -19,6 +19,10 @@ sccache = "0.20.0"
 # Python.
 uv = "0.9.25"
 "pipx:graphifyy" = "0.9.125"
+# Builds the MSI (the package:msi task). It has no release binaries, so mise builds it from source,
+# which takes minutes once. It downloads WiX 3.11 itself on the first MSI build, so that one tool is
+# not pinned here.
+"cargo:cargo-packager" = "0.11.8"
 
 
 # sccache settings, mirrored from .cargo/config.toml so they're set for anything run under mise,
@@ -82,6 +86,16 @@ run = "cargo run -p tavo-gui --features fake --"
 description = "Capture one dev screen of the window beside its approved design: -- <id>"
 env = { TAVO_INSTANCE = "dev" }
 run = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/gui-screens.ps1"
+
+[tasks.dist]
+description = "Build the optimized binaries the installer packs"
+# Static C runtime: users then don't need the Visual C++ redistributable.
+env = { CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS = "-C target-feature=+crt-static" }
+run = "cargo build --release --locked -p tavo-gui -p tavo-daemon -p tavo-tray -p tavo-cli"
+
+[tasks."package:msi"]
+description = "Build the unsigned per-machine MSI into dist/ (the first run downloads WiX 3.11)"
+run = "cargo packager --release --formats wix"
 
 [tasks.schema]
 description = "Regenerate the JSON schema files"

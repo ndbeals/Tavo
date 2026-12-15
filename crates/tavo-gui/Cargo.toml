@@ -8,6 +8,28 @@ license.workspace = true
 [lints]
 workspace = true
 
+# cargo-packager builds the MSI (`mise run package:msi`). Paths are relative to this file. The
+# version comes from the package. The UpgradeCode comes from the identifier, so changing it stops
+# new installers replacing old installs.
+[package.metadata.packager]
+product-name = "Tavo"
+identifier = "tavo"
+publisher = "Tavo"
+formats = ["wix"]
+out-dir = "../../dist"
+icons = ["windows/app-icon.ico"]
+before-packaging-command = "mise run dist"
+binaries-dir = "../../target/release"
+binaries = [
+    { path = "tavo-gui", main = true },
+    { path = "tavod" },
+    { path = "tavo-tray" },
+    { path = "tavo" },
+]
+
+[package.metadata.packager.wix]
+template = "../../packaging/windows/main.wxs"
+
 [[bin]]
 name = "tavo-gui"
 path = "src/main.rs"
