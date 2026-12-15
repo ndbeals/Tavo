@@ -9,8 +9,8 @@ license.workspace = true
 workspace = true
 
 # cargo-packager builds the MSI (`mise run package:msi`). Paths are relative to this file. The
-# version comes from the package. The UpgradeCode comes from the identifier, so changing it stops
-# new installers replacing old installs.
+# version comes from the package. The UpgradeCode comes from the main binary's name (tavo-gui), so renaming
+# that binary stops new installers replacing old installs.
 [package.metadata.packager]
 product-name = "Tavo"
 identifier = "tavo"

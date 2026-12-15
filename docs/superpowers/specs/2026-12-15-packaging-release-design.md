@@ -71,7 +71,7 @@ wrong ecosystem.
 - Before files change (upgrade and uninstall): `tavo daemon stop` (puts the mouse back in onboard mode), then
   `taskkill /F /IM` for `tavo-tray`, `tavod`, `tavo-gui`, tray first so it can't restart the daemon. Failures are ignored.
 - Uninstall only: `tavo daemon autostart off` removes the `tavo` scheduled task, so it doesn't point at a deleted exe.
-- Same-version reinstall allowed, older MSI refused, a stable `UpgradeCode` (packager's own UUIDv5 of the identifier `tavo`, so nothing to commit).
+- Same-version reinstall allowed, older MSI refused, a stable `UpgradeCode` (packager's own UUIDv5 of the main binary's name `tavo-gui`, so nothing to commit; renaming that binary breaks upgrades).
 - Config, profiles and logs under the user's app-data folders are left alone.
 
 ### Workflows

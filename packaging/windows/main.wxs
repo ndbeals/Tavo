@@ -116,9 +116,10 @@
              daemon. No /T: that would also end programs the daemon started. -->
         <CustomAction Id="StopDaemon" Directory="INSTALLDIR" ExeCommand="&quot;[INSTALLDIR]tavo.exe&quot; daemon stop" Return="ignore" />
         <CustomAction Id="KillApp" Directory="TARGETDIR" ExeCommand="taskkill.exe /F /IM tavo-tray.exe /IM tavod.exe /IM tavo-gui.exe" Return="ignore" />
-        <!-- Uninstall only: the sign-in task would point at a deleted exe. Fails harmlessly when the user
-             never turned autostart on. -->
-        <CustomAction Id="RemoveAutostart" Directory="INSTALLDIR" ExeCommand="&quot;[INSTALLDIR]tavo.exe&quot; daemon autostart off" Execute="deferred" Impersonate="yes" Return="ignore" />
+        <!-- Uninstall only: the sign-in task would point at a deleted exe. Runs as SYSTEM, not as the user:
+             `tavo daemon autostart off` asks for UAC again, which a user-level action can't answer mid-uninstall.
+             Fails harmlessly when the user never turned autostart on. -->
+        <CustomAction Id="RemoveAutostart" Directory="TARGETDIR" ExeCommand="schtasks.exe /Delete /TN tavo /F" Execute="deferred" Impersonate="no" Return="ignore" />
         <!-- Runs from the exit page, in the installing user's own session. Explorer starts the window, so it
              gets the normal desktop token, not msiexec's elevated one. -->
         <CustomAction Id="LaunchApp" Directory="TARGETDIR" ExeCommand="explorer.exe &quot;[INSTALLDIR]tavo-gui.exe&quot;" Return="asyncNoWait" Impersonate="yes" />
