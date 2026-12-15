@@ -9,7 +9,7 @@ use crate::autostart::{TASK_NAME, autostart_task_exists};
 use crate::lock::{self, LockState};
 use crate::protocol_compatible;
 use crate::{
-    Client, ConnectError, DaemonInfo, Instance, TavoApiClient, PROTOCOL_VERSION, Paths, connect,
+    Client, ConnectError, DaemonInfo, Instance, PROTOCOL_VERSION, Paths, TavoApiClient, connect,
 };
 
 /// The daemon's exit code when the instance lock is already held.

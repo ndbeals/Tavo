@@ -12,7 +12,7 @@ use tavo_ipc::lifecycle::{
     ensure_compatible, force_stop, stop_daemon,
 };
 use tavo_ipc::lock::{self, LockState};
-use tavo_ipc::{ConnectError, Instance, TavoApiClient, Paths, Topic, connect};
+use tavo_ipc::{ConnectError, Instance, Paths, TavoApiClient, Topic, connect};
 
 /// Generous bound for anything that waits on a process.
 const WAIT: Duration = Duration::from_secs(10);

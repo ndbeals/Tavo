@@ -1,18 +1,18 @@
 //! Test-only helpers shared by the crate's tests.
 
 use crate::{
-    Backup, ConfigStatus, DaemonInfo, DevicesReply, ErrorCode, Event, Game, Instance,
-    TavoApiServer, OnboardReply, ProfileReply, ProfilesReply, RunningApp, SaveReply, Topic,
-    openrpc_document, transport,
+    Backup, ConfigStatus, DaemonInfo, DevicesReply, ErrorCode, Event, Game, Instance, OnboardReply,
+    ProfileReply, ProfilesReply, RunningApp, SaveReply, TavoApiServer, Topic, openrpc_document,
+    transport,
 };
 use interprocess::local_socket::tokio::{Stream, prelude::*};
 use jsonrpsee::core::{RpcResult, SubscriptionResult};
 use jsonrpsee::{PendingSubscriptionSink, RpcModule};
-use tavo_core::config::{ActiveProfile, Edit, ProfileId};
-use tavo_core::{Battery, DeviceId, Lighting, Mode};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Duration;
+use tavo_core::config::{ActiveProfile, Edit, ProfileId};
+use tavo_core::{Battery, DeviceId, Lighting, Mode};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, ReadHalf, WriteHalf};
 use tokio_util::sync::CancellationToken;
 

@@ -4493,141 +4493,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7a79a3332a6609480d7d0c9eab957bca6b455b91bb84e66d19f5ff66294b85b8"
 
 [[package]]
-name = "tavo-cli"
-version = "0.1.0"
-dependencies = [
- "jsonrpsee",
- "tavo-core",
- "tavo-ipc",
- "tokio",
- "usage-rs",
-]
-
-[[package]]
-name = "tavo-config"
-version = "0.1.0"
-dependencies = [
- "tavo-core",
- "proptest",
- "schemars",
- "serde_json",
- "strsim",
- "toml_edit 0.25.21+spec-1.1.0",
-]
-
-[[package]]
-name = "tavo-core"
-version = "0.1.0"
-dependencies = [
- "schemars",
- "serde",
- "serde_json",
- "strsim",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "tavo-daemon"
-version = "0.1.0"
-dependencies = [
- "async-hid",
- "futures-lite",
- "jiff 1.1.0",
- "jsonrpsee",
- "tavo-config",
- "tavo-core",
- "tavo-hidpp",
- "tavo-ipc",
- "notify",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tokio-util",
- "tracing",
- "tracing-appender",
- "tracing-subscriber",
- "usage-rs",
- "windows 0.62.2",
- "windows-registry 0.100.0",
-]
-
-[[package]]
-name = "tavo-gui"
-version = "0.1.0"
-dependencies = [
- "embed-resource",
- "gpui-kit",
- "interprocess",
- "jiff 1.1.0",
- "jsonrpsee",
- "tavo-core",
- "tavo-ipc",
- "rust-embed",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "tracing",
- "tracing-appender",
- "tracing-subscriber",
- "usage-rs",
-]
-
-[[package]]
-name = "tavo-hidpp"
-version = "0.1.0"
-dependencies = [
- "async-hid",
- "futures-lite",
- "hidapi",
- "tavo-core",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "tavo-ipc"
-version = "0.1.0"
-dependencies = [
- "directories",
- "futures-lite",
- "interprocess",
- "jsonrpsee",
- "tavo-core",
- "schemars",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tokio-util",
- "tracing",
- "widestring",
- "windows 0.62.2",
- "windows-registry 0.100.0",
-]
-
-[[package]]
-name = "tavo-tray"
-version = "0.1.0"
-dependencies = [
- "embed-resource",
- "jsonrpsee",
- "tavo-ipc",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "tracing-appender",
- "tracing-subscriber",
- "tray-icon",
- "usage-rs",
- "windows 0.62.2",
-]
-
-[[package]]
 name = "libappindicator"
 version = "0.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7725,6 +7590,141 @@ dependencies = [
  "thiserror 2.0.21",
  "windows 0.62.2",
  "windows-version",
+]
+
+[[package]]
+name = "tavo-cli"
+version = "0.1.0"
+dependencies = [
+ "jsonrpsee",
+ "tavo-core",
+ "tavo-ipc",
+ "tokio",
+ "usage-rs",
+]
+
+[[package]]
+name = "tavo-config"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "schemars",
+ "serde_json",
+ "strsim",
+ "tavo-core",
+ "toml_edit 0.25.21+spec-1.1.0",
+]
+
+[[package]]
+name = "tavo-core"
+version = "0.1.0"
+dependencies = [
+ "schemars",
+ "serde",
+ "serde_json",
+ "strsim",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "tavo-daemon"
+version = "0.1.0"
+dependencies = [
+ "async-hid",
+ "futures-lite",
+ "jiff 1.1.0",
+ "jsonrpsee",
+ "notify",
+ "serde_json",
+ "tavo-config",
+ "tavo-core",
+ "tavo-hidpp",
+ "tavo-ipc",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "tracing-appender",
+ "tracing-subscriber",
+ "usage-rs",
+ "windows 0.62.2",
+ "windows-registry 0.100.0",
+]
+
+[[package]]
+name = "tavo-gui"
+version = "0.1.0"
+dependencies = [
+ "embed-resource",
+ "gpui-kit",
+ "interprocess",
+ "jiff 1.1.0",
+ "jsonrpsee",
+ "rust-embed",
+ "serde",
+ "serde_json",
+ "tavo-core",
+ "tavo-ipc",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tracing-appender",
+ "tracing-subscriber",
+ "usage-rs",
+]
+
+[[package]]
+name = "tavo-hidpp"
+version = "0.1.0"
+dependencies = [
+ "async-hid",
+ "futures-lite",
+ "hidapi",
+ "tavo-core",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "tavo-ipc"
+version = "0.1.0"
+dependencies = [
+ "directories",
+ "futures-lite",
+ "interprocess",
+ "jsonrpsee",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tavo-core",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "widestring",
+ "windows 0.62.2",
+ "windows-registry 0.100.0",
+]
+
+[[package]]
+name = "tavo-tray"
+version = "0.1.0"
+dependencies = [
+ "embed-resource",
+ "jsonrpsee",
+ "tavo-ipc",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "tracing-appender",
+ "tracing-subscriber",
+ "tray-icon",
+ "usage-rs",
+ "windows 0.62.2",
 ]
 
 [[package]]

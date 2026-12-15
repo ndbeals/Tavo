@@ -5,11 +5,11 @@ use crate::types::{
     ConfigStatus, DaemonInfo, DevicesReply, ErrorCode, Event, OnboardReply, PROTOCOL_VERSION,
     ProfileReply, ProfilesReply, SaveReply, SubscriptionId, Topic,
 };
-use tavo_core::config::{ActiveProfile, Edit, ProfileId};
-use tavo_core::{Battery, DeviceId, Lighting, Mode};
 use schemars::generate::SchemaSettings;
 use schemars::{Schema, SchemaGenerator};
 use serde_json::{Value, json};
+use tavo_core::config::{ActiveProfile, Edit, ProfileId};
+use tavo_core::{Battery, DeviceId, Lighting, Mode};
 
 type SchemaFn = fn(&mut SchemaGenerator) -> Schema;
 

@@ -7,6 +7,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use jsonrpsee::core::ClientError;
+use std::io::IsTerminal;
 use tavo_core::config::{Edit, LinkWhen, ProfileId};
 use tavo_core::{DeviceId, LIGHTING_FULL, Lighting, Mode};
 use tavo_ipc::lifecycle::{
@@ -15,7 +16,6 @@ use tavo_ipc::lifecycle::{
 use tavo_ipc::{
     Client, ConnectError, DevicesReply, Event, Instance, TavoApiClient, Topic, connect,
 };
-use std::io::IsTerminal;
 
 use crate::cli::{Cli, Commands, ConfigCommand, DaemonCommand, DebugCommand, ProfileCommand};
 

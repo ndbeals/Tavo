@@ -1,11 +1,11 @@
 //! Turns one client [`Edit`] into a change to the config store. Each edit is one undo step.
 
+use serde_json::Value;
 use tavo_core::Lighting;
 use tavo_core::config::{
     ButtonAction, Edit, Effect, LinkWhen, MouseSetting, MouseSettings, Profile, ProfileId,
     Settings, ZoneLighting, chain, default_profile, resolve,
 };
-use serde_json::Value;
 
 use crate::config::{Change, Config, ConfigStore, EditMeta, FileKey, Pace, StoreError};
 
