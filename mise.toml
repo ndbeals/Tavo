@@ -23,6 +23,8 @@ uv = "0.9.25"
 # which takes minutes once. It downloads WiX 3.11 itself on the first MSI build, so that one tool is
 # not pinned here.
 "cargo:cargo-packager" = "0.11.8"
+# Writes CHANGELOG.md (mise run changelog), configured by cliff.toml.
+"aqua:orhun/git-cliff" = "2.14.2"
 
 
 # sccache settings, mirrored from .cargo/config.toml so they're set for anything run under mise,
@@ -100,6 +102,12 @@ run = "cargo packager --release --formats wix"
 [tasks."package:check"]
 description = "Print an MSI's version, upgrade code, files, custom actions and dialogs (read-only): -- <msi>, default the newest in dist/"
 run = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/msi-info.ps1"
+
+[tasks.changelog]
+description = "Rebuild CHANGELOG.md from git history, with new commits under Cargo.toml's version"
+# The root is a virtual workspace, so plain cargo pkgid fails; tavo-core has the workspace version.
+# cargo pkgid prints "...#name@1.2.3", or "...#1.2.3" when the folder has the package's name.
+run = "git-cliff --tag v{{ exec(command='cargo pkgid -p tavo-core') | split(pat='#') | last | split(pat='@') | last }} -o CHANGELOG.md"
 
 [tasks.schema]
 description = "Regenerate the JSON schema files"

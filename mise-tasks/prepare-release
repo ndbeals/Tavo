@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+#MISE description="Bump the version, rebuild CHANGELOG.md, commit, push, and start the release workflow"
+#USAGE arg "<version>" help="The new version, without the v, for example 0.1.0"
+#USAGE flag "--prerelease" help="Mark the GitHub release as a prerelease"
+# A bash script, not plain commands, because it needs checks and loops. See Releases in CLAUDE.md.
+set -euo pipefail
+
+die() {
+  echo "prepare-release: $*" >&2
+  exit 1
+}
+
+version=$usage_version
+tag="v$version"
+
+# x.y.z only: cargo-packager rejects a pre-release suffix for MSI, so --prerelease marks the release.
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
+  die "$version isn't a version like 0.1.0; MSI versions can't carry a pre-release suffix"
+[[ $(git symbolic-ref --short -q HEAD) == main ]] || die "switch to main first"
+[[ -z $(git status --porcelain) ]] || die "commit or stash your changes first"
+
+# The workflow makes tags on GitHub, and git-cliff splits the history at them.
+git fetch --tags origin main
+git merge-base --is-ancestor origin/main HEAD || die "main is behind origin/main; pull first"
+[[ -z $(git tag --list "$tag") ]] || die "$tag already exists"
+
+# The first "version =" line is [workspace.package]'s (the root is a virtual workspace), as in release.yml.
+awk -v v="$version" '!done && /^version = "/ { sub(/"[^"]*"/, "\"" v "\""); done = 1 } 1' \
+  Cargo.toml > Cargo.toml.new
+mv Cargo.toml.new Cargo.toml
+cargo update --workspace
+mise run changelog
+
+git add Cargo.toml Cargo.lock CHANGELOG.md
+git commit -m "chore(release): $tag"
+git push origin main
+
+# The workflow releases the commit main points to, after waiting for Test to pass on it.
+gh workflow run release.yml --ref main -f prerelease="${usage_prerelease:-false}"
+echo "Started Release for $tag. It waits for Test, then builds and publishes."
+echo "Follow it in the Actions tab, or with: gh run watch"
