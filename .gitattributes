@@ -1,0 +1,8 @@
+# Store and check out text files with LF line endings, on every OS and git build.
+* text=auto eol=lf
+
+# Binary files: never convert.
+*.png binary
+*.ico binary
+*.ttf binary
+*.rgba binary
