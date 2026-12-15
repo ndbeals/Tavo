@@ -1082,10 +1082,7 @@ impl Render for DiffProbe {
 }
 
 /// Which of the list's elements show for `diff`: (rows, matches, unread, cannot, note).
-fn drawn(
-    diff: tavo_core::OnboardDiff,
-    cx: &mut TestAppContext,
-) -> (usize, bool, bool, bool, bool) {
+fn drawn(diff: tavo_core::OnboardDiff, cx: &mut TestAppContext) -> (usize, bool, bool, bool, bool) {
     let window = cx.update(|cx| {
         start(cx);
         gpui_kit::open_window(Default::default(), cx, move |_, cx| {

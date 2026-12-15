@@ -5,6 +5,8 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::SystemTime;
 
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use tavo_core::config::{
     ActiveProfile, ButtonAction, ProfileId, Resolved, Route, Settings, Sourced,
 };
@@ -12,8 +14,6 @@ use tavo_core::{
     Battery, DeviceId, DeviceInfo, DeviceKind, Lighting, OnboardDiff, OnboardProfile, Presence,
     ProfileSlot,
 };
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
 
 /// Protocol version spoken by this build, `major.minor.patch`.
 pub const PROTOCOL_VERSION: &str = "0.3.0";

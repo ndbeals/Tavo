@@ -1,5 +1,6 @@
 //! Pure output formatting and input parsing for the CLI.
 
+use std::collections::BTreeSet;
 use tavo_core::config::{
     ActiveProfile, ActiveReason, ProfileId, ProfileProblem, Route, action_text,
 };
@@ -12,7 +13,6 @@ use tavo_ipc::{
     ConfigSeverity, ConfigStatus, DaemonInfo, DeviceEntry, DevicesReply, ErrorCode, OnboardState,
     ProfileReply, ProfileSummary, ProfilesReply, SaveReply,
 };
-use std::collections::BTreeSet;
 
 pub const GHUB_RUNNING: &str =
     "G HUB is running: quit it fully (tray icon and lghub_agent.exe) and try again";

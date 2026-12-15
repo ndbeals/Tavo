@@ -14,9 +14,9 @@ use tavo_hidpp::HidppError;
 use tavo_hidpp::feature_ids::MOUSE_BUTTON_SPY;
 use tavo_ipc::transport::Peer;
 use tavo_ipc::{
-    Backup, ConfigStatus, DaemonInfo, DevicesReply, ErrorCode, Event, Game, TavoApiServer,
-    MouseLighting, OnboardReply, OnboardState, OnboardStatus, PROTOCOL_VERSION, ProfileReply,
-    ProfileSummary, ProfilesReply, RunningApp, SaveReply, Topic, openrpc_document,
+    Backup, ConfigStatus, DaemonInfo, DevicesReply, ErrorCode, Event, Game, MouseLighting,
+    OnboardReply, OnboardState, OnboardStatus, PROTOCOL_VERSION, ProfileReply, ProfileSummary,
+    ProfilesReply, RunningApp, SaveReply, TavoApiServer, Topic, openrpc_document,
 };
 use tokio::sync::broadcast::error::RecvError;
 use tokio_util::sync::CancellationToken;
@@ -476,10 +476,10 @@ pub fn module(rpc: DaemonRpc) -> RpcModule<()> {
 mod tests {
     use std::time::Duration;
 
+    use serde_json::{Value, json};
     use tavo_hidpp::fixtures::{SECTOR1, directory, hex, profiles_descr, reply, sector_reads};
     use tavo_hidpp::frame;
     use tavo_ipc::{ConfigSeverity, ConfigStatus, Event, HistoryStatus, Paths};
-    use serde_json::{Value, json};
     use tokio::sync::{broadcast, watch};
 
     use super::*;

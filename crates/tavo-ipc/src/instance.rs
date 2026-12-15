@@ -180,8 +180,8 @@ pub fn config_dir(
     paths: &Paths,
     flag: Option<&Path>,
 ) -> Result<ConfigDir, ConfigDirError> {
-    let default_dir = directories::ProjectDirs::from("", "", "tavo")
-        .map(|dirs| dirs.config_dir().to_path_buf());
+    let default_dir =
+        directories::ProjectDirs::from("", "", "tavo").map(|dirs| dirs.config_dir().to_path_buf());
     let env = std::env::var_os(CONFIG_DIR_ENV);
     choose_config_dir(
         instance,

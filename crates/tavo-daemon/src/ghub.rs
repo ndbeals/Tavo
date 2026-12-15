@@ -117,9 +117,9 @@ impl Quitter {
         let folder = self.procs.install_folder();
         let folder = folder.ok_or("couldn't find G HUB's install folder")?;
         // Everything under the folder gets ended, so a relative or broad one is refused.
-        let named_lghub =
+        let named_logitech =
             (folder.file_name()).is_some_and(|name| name.eq_ignore_ascii_case("LGHUB"));
-        if !folder.is_absolute() || !named_lghub {
+        if !folder.is_absolute() || !named_logitech {
             return Err(format!(
                 "G HUB's install folder '{}' isn't a full path to an LGHUB folder",
                 folder.display()
@@ -268,7 +268,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn only_an_absolute_lghub_folder_is_trusted() {
+    async fn only_an_absolute_logitech_folder_is_trusted() {
         let in_folder = |folder, paths: &[&str]| Fake {
             folder: Some(folder),
             ..fake(paths)

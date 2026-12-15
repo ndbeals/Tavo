@@ -3,14 +3,14 @@
 
 use std::fmt::Debug;
 
+use proptest::collection::vec;
+use proptest::prelude::*;
+use proptest::sample::select;
 use tavo_config::{
     ConfigFile, FileType, KeyKind, Node, Presence, ProfileFile, ReadCx, SettingsFile, Shape,
     StrKind, TableShape, Value, normalize,
 };
 use tavo_core::config::{ProfileId, Step};
-use proptest::collection::vec;
-use proptest::prelude::*;
-use proptest::sample::select;
 
 /// What the values depend on. Optional fields and map entries are there 60% of the time, so that
 /// the settings deep in a mouse's table show up often.

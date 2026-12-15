@@ -19,7 +19,7 @@ use tavo_ipc::lifecycle::{
 };
 use tavo_ipc::{
     Client, ConfigStatus, ConnectError, DeviceEntry, DevicesReply, ErrorCode, Event, HistoryStatus,
-    Instance, TavoApiClient as _, Paths, ProfileReply, ProfilesReply, SaveReply, Topic,
+    Instance, Paths, ProfileReply, ProfilesReply, SaveReply, TavoApiClient as _, Topic,
 };
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::time::Instant;

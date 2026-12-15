@@ -237,10 +237,9 @@ mod tests {
             panic!()
         };
         assert_eq!((a.id.as_str(), a.path.as_str()), ("cs2", "cs2.exe"));
-        let Commands::Profile(p) =
-            parse(&["tavo", "profile", "new", "fps", "--parent", "default"])
-                .unwrap()
-                .command
+        let Commands::Profile(p) = parse(&["tavo", "profile", "new", "fps", "--parent", "default"])
+            .unwrap()
+            .command
         else {
             panic!()
         };
@@ -261,9 +260,7 @@ mod tests {
 
     #[test]
     fn parses_profile_save() {
-        let Commands::Profile(p) = parse(&["tavo", "profile", "save", "game"])
-            .unwrap()
-            .command
+        let Commands::Profile(p) = parse(&["tavo", "profile", "save", "game"]).unwrap().command
         else {
             panic!()
         };

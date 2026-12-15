@@ -91,9 +91,7 @@ pub async fn start_tray(instance: Instance, paths: Paths, elevated: bool) {
         return;
     }
     let Some(exe) = find_exe(TRAY_EXE_ENV, "tavo-tray.exe") else {
-        info!(
-            "no tavo-tray.exe next to tavod.exe (or in {TRAY_EXE_ENV}); running without a tray"
-        );
+        info!("no tavo-tray.exe next to tavod.exe (or in {TRAY_EXE_ENV}); running without a tray");
         return;
     };
     if through_explorer(&instance, elevated) {
