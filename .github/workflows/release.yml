@@ -1,0 +1,190 @@
+name: Release
+
+# Started by hand, or by mise run prepare-release. Releases the commit main points to, as
+# v<version> from Cargo.toml, after waiting for Test to pass on it. See "Releases" in CLAUDE.md.
+# Versions are x.y.z only (cargo-packager rejects a pre-release suffix for MSI), so the prerelease
+# input marks the GitHub release instead.
+on:
+  workflow_dispatch:
+    inputs:
+      prerelease:
+        description: Mark the GitHub release as a prerelease
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    # Includes waiting for Test, whose jobs can each take 30 minutes.
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Only main can be released
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Run Release on main, not $GITHUB_REF"
+          exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      # The first "version =" line in Cargo.toml is [workspace.package]'s.
+      - id: version
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          if ! [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Version '$version' isn't x.y.z; MSI versions can't carry a pre-release suffix"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      # Waits for Test if it's still running. A run that already finished returns at once.
+      - name: Test passes on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=
+          for _ in $(seq 30); do
+            run=$(gh run list --workflow test.yml --commit "$GITHUB_SHA" --event push --branch main --json databaseId --jq '.[0].databaseId // empty')
+            [ -n "$run" ] && break
+            sleep 10
+          done
+          if [ -z "$run" ]; then
+            echo "::error::Test didn't start on $GITHUB_SHA within 5 minutes"
+            exit 1
+          fi
+          if ! gh run watch "$run" --exit-status --interval 30 > /dev/null; then
+            echo "::error::Test failed on $GITHUB_SHA"
+            exit 1
+          fi
+      - name: The tag is new
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        # Assigned first, so a failed lookup stops the job instead of passing the check.
+        run: |
+          tags=$(git ls-remote --tags origin "refs/tags/v$VERSION")
+          if [ -n "$tags" ]; then
+            echo "::error::Tag v$VERSION already exists"
+            exit 1
+          fi
+      - name: CHANGELOG.md has this version
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          awk -v h="## v$VERSION - " 'index($0, h) == 1 {p = 1; next} /^## / {p = 0} p' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "::error::CHANGELOG.md has no section for v$VERSION; run mise run changelog"
+            exit 1
+          fi
+
+  build:
+    needs: check
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    strategy:
+      fail-fast: true
+      matrix:
+        # One row now. Another target needs its row, a `target` argument for dist, and a .tar.gz
+        # archive step for non-Windows.
+        include:
+          - { target: x86_64-pc-windows-msvc, os: windows-2025, run: true }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          # Loads mise.ci.toml, which turns sccache off: its cache wouldn't outlive the job.
+          mise_env: ci
+          # Not sccache, uv, graphifyy or git-cliff. cargo-packager is built from source.
+          install_args: "cmake cargo:cargo-packager"
+      - run: rustup toolchain install
+      # Builds the executables first (packager's before-packaging-command).
+      - run: mise run package:msi
+      - name: One MSI, and the binaries run
+        run: |
+          set -o pipefail
+          [ "$(ls dist/*.msi | wc -l)" -eq 1 ] || { echo "::error::Expected exactly one dist/*.msi"; ls dist; exit 1; }
+          target/release/tavo.exe --version | grep -F "$VERSION"
+          # To the root, next to the zip, so the artifact has no folder in it.
+          mv dist/*.msi "tavo-v$VERSION-x86_64.msi"
+      - id: pack
+        run: |
+          archive="tavo-v$VERSION-$TARGET.zip"
+          mkdir stage
+          cp target/release/tavo.exe target/release/tavod.exe target/release/tavo-gui.exe target/release/tavo-tray.exe README.md LICENSE stage/
+          (cd stage && 7z a -tzip "../$archive" .)
+          listing=$(7z l "$archive")
+          for f in tavo.exe tavod.exe tavo-gui.exe tavo-tray.exe README.md LICENSE; do
+            grep -qF " $f" <<< "$listing" || { echo "::error::$archive is missing $f"; exit 1; }
+          done
+          echo "archive=$archive" >> "$GITHUB_OUTPUT"
+          echo "msi=tavo-v$VERSION-x86_64.msi" >> "$GITHUB_OUTPUT"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            ${{ steps.pack.outputs.archive }}
+            ${{ steps.pack.outputs.msi }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.target }}
+          path: |
+            ${{ steps.pack.outputs.archive }}
+            ${{ steps.pack.outputs.msi }}
+          if-no-files-found: error
+
+  release:
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      PRERELEASE: ${{ github.event.inputs.prerelease }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - run: awk -v h="## v$VERSION - " 'index($0, h) == 1 {p = 1; next} /^## / {p = 0} p' CHANGELOG.md > notes.md
+      # Again, in case a tag or release appeared while building. The list includes drafts.
+      - name: The tag and release are new
+        # Assigned first, so a failed lookup stops the job instead of passing the check.
+        run: |
+          tags=$(git ls-remote --tags origin "refs/tags/v$VERSION")
+          releases=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq '.[].tag_name')
+          if [ -n "$tags" ] || grep -qxF "v$VERSION" <<< "$releases"; then
+            echo "::error::A tag, release or draft for v$VERSION already exists"
+            exit 1
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      # Creates the tag on GitHub, on this exact commit.
+      - run: |
+          flags=()
+          if [ "$PRERELEASE" = true ]; then flags+=(--prerelease); fi
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" --notes-file notes.md "${flags[@]}" dist/*
