@@ -1,0 +1,7 @@
+# GitHub Actions only. Cargo isn't covered: gpui-kit and async-hid are pinned on purpose.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
