@@ -250,3 +250,33 @@ They need the user's OK and G HUB closed.
 - It doesn't cover lighting: a save writes no LED bytes and they aren't decoded, so a slot that differs only there shows "Differs in bytes tavo doesn't read".
 - It caches sectors until a save or a reconnect (as the state does). A change made behind the daemon's back (G HUB) shows only after one of those; the list says when the oldest sector it used was read.
 - A slot's LED-only difference has no test: for `default` the base is the slot itself, so only a renamed profile reaches "unread bytes" in the engine tests.
+
+## gpui-kit 1.0 upgrade (tried 2026-12-14, back on 0.13.0 until gpui-fast has a fix)
+
+`tavo-gui` is on `gpui-kit` 0.13.0 (`gpui-fast` 0.1.22) on purpose. The upgrade to `gpui-kit` 1.0.0 (`gpui-fast` 0.1.23) is done
+in code, so it only waits on the fix below. Commit `1684583` has it; `f67a30a` went back to 0.13.0.
+
+**Why it waits.** On `gpui-fast` 0.1.23 the window isn't redrawn until it is moved, even a click that opens a new page, and
+in `mise run run:gui:fake` too, so it isn't IPC. Cause (read from the sources, not seen at runtime): the VSync worker in
+`gpui_platform_windows` skips a window that can't be presented yet, before it takes the window's frame request. The window is
+created hidden and shown a moment later, so the request is left pending. Later requests coalesce into it and wake nothing.
+0.1.22 took the request first. No setting turns this off: the manifest, the `gpui-pre` default feature and the renderer
+options were checked and don't matter.
+
+**Upstream.** [longbridge/gpui-fast#267](https://github.com/longbridge/gpui-fast/pull/267), "windows: Resume pending frame
+requests when a window becomes visible", opened 2026-12-14 and still open when checked on 2026-12-15, with no review.
+`gpui-fast` has issues turned off, so it is a pull request only. 0.1.23 is the newest release.
+
+**When a `gpui-fast` release has it** (0.1.24 or later; check its changelog or `frame_schedule.rs` for the retry on a skipped window):
+
+1. `gpui-kit` in the root `Cargo.toml` back to `1.0.0` (or the newest 1.x that needs the fixed `gpui-fast`), then `cargo update -p gpui-kit`.
+2. Check by hand in `mise run run:gui:fake`: click through pages and open a dialog, with no window moves. Every click must redraw at once.
+3. Re-apply what 1.0 needs, all in `1684583` (`git show 1684583`):
+   - `open_window` is async: `open_root` returns a task and `main.rs` waits for it; tests block on it with `foreground_executor().block_test`.
+   - the dialog layer focuses its first button on open: `widgets/dialog.rs` `show()` focuses the card right after `open_dialog`, so a stray Enter on a destructive dialog doesn't land on Cancel.
+   - `Shell::open` sets `was_blocked` from the loaded state and opens the fake-screen dialog through `defer_in`, as the window now opens a tick after its session.
+   - in the profile overrides, drop `gpui-pre` and `gpui-pre-platform`, add `gpui-fast-d3d11`, and `rustybuzz` is `harfrust`.
+4. Remove this section and the "Kept below 1.0" comment in `Cargo.toml`.
+
+**To try 1.0 sooner.** Vendor `gpui-fast-windows` 0.1.23 with the diff of #267 under `[patch.crates-io]` on a branch (not done; the
+diff wasn't checked against 0.1.23). Not worth it unless the release is slow.
