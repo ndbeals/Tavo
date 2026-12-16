@@ -110,9 +110,10 @@ run = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/msi-info.ps1"
 
 [tasks.changelog]
 description = "Rebuild CHANGELOG.md from git history, with new commits under Cargo.toml's version"
-# The root is a virtual workspace, so plain cargo pkgid fails; tavo-core has the workspace version.
-# cargo pkgid prints "...#name@1.2.3", or "...#1.2.3" when the folder has the package's name.
-run = "git-cliff --tag v{{ exec(command='cargo pkgid -p tavo-core') | split(pat='#') | last | split(pat='@') | last }} -o CHANGELOG.md"
+# The version is the first `version = "` in Cargo.toml, which is [workspace.package]'s (release.yml reads
+# it the same way). Not `cargo pkgid` through exec(): that runs in cmd.exe, which can't find cargo when
+# the shell that started mise doesn't have it on PATH.
+run = """git-cliff --tag v{{ read_file(path='Cargo.toml') | split(pat='version = "') | nth(n=1) | split(pat='"') | first }} -o CHANGELOG.md"""
 
 [tasks.schema]
 description = "Regenerate the JSON schema files"
