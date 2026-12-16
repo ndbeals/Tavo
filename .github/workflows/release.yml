@@ -127,7 +127,7 @@ jobs:
       # Before mise: if binstall finds no binary, mise compiles cargo-packager, which needs the pinned
       # toolchain from rust-toolchain.toml.
       - run: rustup toolchain install
-      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           # Not sccache, uv, graphifyy or git-cliff. cargo-binstall comes first so cargo-packager is
           # downloaded prebuilt (cargo-quickinstall) instead of compiled. Full names, so --locked
