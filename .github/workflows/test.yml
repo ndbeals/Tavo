@@ -24,6 +24,11 @@ jobs:
         os: [windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    env:
+      # sccache (RUSTC_WRAPPER in mise.toml) keeps compiled crates in GitHub's cache service.
+      SCCACHE_GHA_ENABLED: "true"
+      # Only main writes, as for rust-cache below; other branches and pull requests read main's.
+      SCCACHE_GHA_RW_MODE: ${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,10 +46,10 @@ jobs:
           key: rustup-${{ runner.os }}-${{ steps.rust.outputs.version }}
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
-          # Loads mise.ci.toml, which turns sccache off.
-          mise_env: ci
           # Only what the tests need: not the dev-only tools (sccache, uv, graphifyy, cargo-packager, git-cliff).
-          install_args: "cargo-nextest cmake"
+          # Full names: with --locked, a short name like cargo-nextest isn't matched to mise.toml's
+          # pinned entry, so mise looks up "latest", which mise.lock doesn't have.
+          install_args: "aqua:nextest-rs/nextest/cargo-nextest cmake"
           # mise.lock holds the exact tool versions, so other edits to mise.toml keep the cache.
           cache_key: "{{cache_key_prefix}}-{{platform}}-${{ hashFiles('mise.lock') }}"
           # Only main saves. Other branches and pull requests restore main's caches, and their own
@@ -52,6 +57,10 @@ jobs:
           cache_save: ${{ github.ref == 'refs/heads/main' }}
       # Installs the pinned toolchain unless the cache had it, before rust-cache reads its version.
       - run: rustup toolchain install
+      # Puts sccache (the version pinned in mise.toml) on PATH and hands it the cache service's token.
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: v0.20.0
       # The cargo registry and target/.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:

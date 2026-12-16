@@ -107,21 +107,42 @@ jobs:
     env:
       VERSION: ${{ needs.check.outputs.version }}
       TARGET: ${{ matrix.target }}
+      # sccache (RUSTC_WRAPPER in mise.toml) keeps compiled crates in GitHub's cache service.
+      # Release only runs on main, so it may always write.
+      SCCACHE_GHA_ENABLED: "true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - id: rust
+        run: echo "version=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+      # Same key as Test, so the two share one copy of the toolchain.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.rustup/toolchains/${{ steps.rust.outputs.version }}-*
+            ~/.rustup/update-hashes/${{ steps.rust.outputs.version }}-*
+          key: rustup-${{ runner.os }}-${{ steps.rust.outputs.version }}
       # Before mise: if binstall finds no binary, mise compiles cargo-packager, which needs the pinned
       # toolchain from rust-toolchain.toml.
       - run: rustup toolchain install
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
-          # Loads mise.ci.toml, which turns sccache off: its cache wouldn't outlive the job.
-          mise_env: ci
           # Not sccache, uv, graphifyy or git-cliff. cargo-binstall comes first so cargo-packager is
-          # downloaded prebuilt (cargo-quickinstall) instead of compiled.
-          install_args: "cmake cargo-binstall cargo:cargo-packager"
+          # downloaded prebuilt (cargo-quickinstall) instead of compiled. Full names, so --locked
+          # matches mise.toml's pinned entries.
+          install_args: "cmake aqua:cargo-bins/cargo-binstall cargo:cargo-packager"
+          # Not Test's key: the two install different tools, and a cache can't be saved twice.
+          cache_key: "{{cache_key_prefix}}-release-{{platform}}-${{ hashFiles('mise.lock') }}"
+      # Puts sccache (the version pinned in mise.toml) on PATH and hands it the cache service's token.
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: v0.20.0
+      # The cargo registry and target/ (release profile; separate from Test's cache).
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-on-failure: true
       # Builds the executables first (packager's before-packaging-command).
       - run: mise run package:msi
       - name: One MSI, and the binaries run
