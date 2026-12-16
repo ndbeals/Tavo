@@ -25,7 +25,7 @@
 #       prompts (one, for the uninstall itself) and confirm Task Scheduler no longer has the "tavo" task
 #       after turning autostart on first (tavo daemon autostart on).
 #   (d) Look at the installer by eye: double-click the MSI, check the start page shows the Tavo artwork and the
-#       install folder above a "Start" button, "Change..." opens the folder picker, and no black console window
+#       install folder above an "Install" button, "Change..." opens the folder picker, and no black console window
 #       flashes while it installs or uninstalls.
 #
 # The tavod it starts for the upgrade check runs on instance "dev", which never opens a real device.
