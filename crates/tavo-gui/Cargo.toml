@@ -29,6 +29,9 @@ binaries = [
 
 [package.metadata.packager.wix]
 template = "../../packaging/windows/main.wxs"
+# Rendered from the app icon by scripts/installer-art.ps1.
+banner-path = "../../packaging/windows/banner.bmp"
+dialog-image-path = "../../packaging/windows/dialog.bmp"
 
 [[bin]]
 name = "tavo-gui"

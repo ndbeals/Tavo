@@ -1,0 +1,2 @@
+// The exe icon (Explorer, Task Manager, the installer's file list), shared with tavo-gui.
+1 ICON "../../tavo-gui/windows/app-icon.ico"
