@@ -2,7 +2,7 @@
 
 Generated from commit messages by `mise run changelog`. Don't edit it by hand.
 
-## v0.1.0 - 2026-12-15
+## v0.1.0 - 2026-12-16
 
 ### Features
 
@@ -17,6 +17,13 @@ Generated from commit messages by `mise run changelog`. Don't edit it by hand.
 - **gui:** show where a profile's settings come from, as a grouped list or a matrix
 - build a Windows MSI with cargo-packager
 - MSI inspection and install test scripts
+- changelog and prepare-release
+- **cli:** --version
+- GitHub Actions test and release workflows
+- exe icon on tavod, tavo and tavo-tray; PNG-compress the big icon frames
+- **installer:** start page with install folder, Tavo artwork, no console flashes
+- **installer:** Install button, PNG artwork, all-PNG icon frames
+- **installer:** 2x artwork with gradient and glow, so scaled displays aren't blocky
 
 ### Fixes
 
@@ -25,6 +32,11 @@ Generated from commit messages by `mise run changelog`. Don't edit it by hand.
 - on-board diff compares the G-Shift layer; review minors
 - **gui:** mark the default DPI stage by its place, not its number
 - **daemon:** a mouse that answers is no longer stuck "asleep"
+- remove the autostart task as SYSTEM, and name the real UpgradeCode source
+- **gui:** use PRODUCT_NAME for the remaining static "Tavo" strings
+- **gui:** colour inheritance layers from the root, so the top profile keeps its colour
+- **test:** two CI-only test failures; stop mise run installing every tool
+- **build:** read the changelog version from Cargo.toml, not cargo pkgid through exec
 
 ### Docs
 
@@ -37,6 +49,7 @@ Generated from commit messages by `mise run changelog`. Don't edit it by hand.
 - session notes for the G502 diagram G7/G8 fixes
 - make local paths relative
 - followup for the gpui-kit 1.0 upgrade, waiting on gpui-fast#267
+- packaging and release in CLAUDE.md
 
 ### Refactoring
 
@@ -172,4 +185,9 @@ Generated from commit messages by `mise run changelog`. Don't edit it by hand.
 - ignore .superpowers/
 - store and check out text files with LF line endings
 - AGPL-3.0 license and a README
+- release profile (fat LTO), LZX-compressed MSI cabinet, Tavo_<version>_x64.msi name
+- **release:** install the pinned toolchain first; fetch cargo-packager prebuilt with cargo-binstall
+- fix locked mise installs; cache rustup, mise, target/ and sccache
+- **deps:** bump jdx/mise-action from 5.5.0 to 5.6.0 (#1)
+- install cargo-packager through mise and cache it; save the rustup cache right after install
 
