@@ -2,7 +2,7 @@
 
 use usage_rs::Cli;
 
-/// The tavo daemon: owns the mouse and serves clients over IPC.
+/// The Tavo daemon: owns the mouse and serves clients over IPC.
 #[derive(Cli)]
 #[usage(bin = "tavod")]
 pub struct DaemonArgs {

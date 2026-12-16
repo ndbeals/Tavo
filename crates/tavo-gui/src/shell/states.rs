@@ -1,5 +1,6 @@
 //! The states with no pages to draw: why the window is blocked or empty, and what it shows then.
 
+use tavo_core::PRODUCT_NAME;
 use std::path::{Path, PathBuf};
 
 use gpui_kit::*;
@@ -104,14 +105,14 @@ fn words(blocked: &Blocked, cx: &App) -> EmptyState {
         Blocked::Elevated => EmptyState::new(
             IconName::Shield,
             Tone::Warn,
-            "tavo's window doesn't run as administrator.",
+            format!("{PRODUCT_NAME}'s window doesn't run as administrator."),
         )
-        .line("Close it and open tavo normally."),
-        Blocked::Connecting => EmptyState::busy("Connecting to tavo…"),
+        .line(format!("Close it and open {PRODUCT_NAME} normally.")),
+        Blocked::Connecting => EmptyState::busy(format!("Connecting to {PRODUCT_NAME}…")),
         Blocked::DaemonFailed { error, log_dir } => EmptyState::new(
             IconName::CircleAlert,
             Tone::Bad,
-            "tavo couldn't start its background service.",
+            format!("{PRODUCT_NAME} couldn't start its background service."),
         )
         .error(error.clone())
         // The daemon's log files are dated, so the folder is what can be named.
@@ -123,13 +124,13 @@ fn words(blocked: &Blocked, cx: &App) -> EmptyState {
         Blocked::DaemonStopped { reason } => EmptyState::new(
             IconName::CircleAlert,
             Tone::Bad,
-            "tavo's background service stopped.",
+            format!("{PRODUCT_NAME}'s background service stopped."),
         )
         .line(SharedString::from(reason.clone())),
         Blocked::Incompatible { daemon } => EmptyState::new(
             IconName::TriangleAlert,
             Tone::Warn,
-            "tavo's background service is out of date.",
+            format!("{PRODUCT_NAME}'s background service is out of date."),
         )
         .line(SharedString::from(format!("It speaks protocol {daemon}.")))
         .line(
@@ -146,10 +147,10 @@ fn words(blocked: &Blocked, cx: &App) -> EmptyState {
             "G HUB is running and controls the mouse.",
         )
         .narrow()
-        .line(
-            "Only one program can talk to the mouse at a time. tavo takes over when G HUB's \
-             agent and tray app are closed.",
-        ),
+        .line(format!(
+            "Only one program can talk to the mouse at a time. {PRODUCT_NAME} takes over when G HUB's \
+             agent and tray app are closed."
+        )),
         Blocked::QuitFailed(why) => {
             EmptyState::new(IconName::CircleAlert, Tone::Bad, "Couldn't quit G HUB.")
                 .error(why.clone())
@@ -176,7 +177,7 @@ fn words(blocked: &Blocked, cx: &App) -> EmptyState {
         Blocked::NoPages(kind) => EmptyState::new(
             super::switcher::kind_icon(*kind),
             Tone::Neutral,
-            "tavo can't configure this device yet.",
+            format!("{PRODUCT_NAME} can't configure this device yet."),
         ),
     }
 }
@@ -471,7 +472,7 @@ mod window_tests {
         }
     }
 
-    const STOPPED: &str = "The tavo daemon was stopped";
+    const STOPPED: &str = concat!("The ", tavo_core::product_name!(), " daemon was stopped");
 
     fn stopped() -> LinkStatus {
         LinkStatus::Stopped {

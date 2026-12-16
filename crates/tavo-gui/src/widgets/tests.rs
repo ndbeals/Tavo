@@ -1166,7 +1166,7 @@ fn the_list_says_in_words() {
     assert_eq!(summary(&d), "Matches the mouse");
     assert_eq!(matching_line(&d), None, "the summary says it already");
     d.unread_bytes_differ = true;
-    assert_eq!(summary(&d), "Differs in bytes tavo doesn't read");
+    assert_eq!(summary(&d), "Differs in bytes Tavo doesn't read");
     d.cannot_compare = Some("a sector couldn't be read".into());
     assert_eq!(summary(&d), "Can't compare: a sector couldn't be read");
 

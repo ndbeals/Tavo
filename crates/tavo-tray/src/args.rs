@@ -2,7 +2,7 @@
 
 use usage_rs::Cli;
 
-/// The tavo tray icon: opens the window and stops the daemon. Started by the daemon.
+/// The Tavo tray icon: opens the window and stops the daemon. Started by the daemon.
 #[derive(Cli)]
 #[usage(bin = "tavo-tray")]
 pub struct TrayArgs {

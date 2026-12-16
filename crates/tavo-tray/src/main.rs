@@ -15,6 +15,7 @@ mod session;
 mod ui;
 
 use std::process::ExitCode;
+use tavo_core::PRODUCT_NAME;
 
 #[cfg(not(windows))]
 fn main() -> ExitCode {
@@ -94,8 +95,12 @@ fn main() -> ExitCode {
     }
 
     let gui = find_exe(GUI_EXE_ENV, "tavo-gui.exe");
-    let open = MenuItem::new("Open tavo", ui::open_enabled(gui.as_deref()), None);
-    let quit = MenuItem::new("Quit tavo", true, None);
+    let open = MenuItem::new(
+        format!("Open {PRODUCT_NAME}"),
+        ui::open_enabled(gui.as_deref()),
+        None,
+    );
+    let quit = MenuItem::new(format!("Quit {PRODUCT_NAME}"), true, None);
     let menu = Menu::new();
     if let Err(e) = menu.append_items(&[&open, &quit]) {
         error!(error = %e, "could not build the menu");

@@ -96,8 +96,12 @@ env = { CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS = "-C target-feature=+crt-
 run = "cargo build --release --locked -p tavo-gui -p tavo-daemon -p tavo-tray -p tavo-cli"
 
 [tasks."package:msi"]
-description = "Build the unsigned per-machine MSI into dist/ (the first run downloads WiX 3.11)"
-run = "cargo packager --release --formats wix"
+description = "Build the unsigned per-machine MSI into dist/Tavo_<version>_x64.msi (the first run downloads WiX 3.11)"
+# Packager names it tavo-gui_<version>_x64_en-US.msi and can't be told otherwise, so rename it.
+run = [
+  "cargo packager --release --formats wix",
+  "powershell -NoProfile -Command \"Get-ChildItem dist/*_x64_en-US.msi | ForEach-Object { Move-Item -Force $_.FullName ('dist/Tavo_' + ($_.Name -split '_')[1] + '_x64.msi') }\"",
+]
 
 [tasks."package:check"]
 description = "Print an MSI's version, upgrade code, files, custom actions and dialogs (read-only): -- <msi>, default the newest in dist/"

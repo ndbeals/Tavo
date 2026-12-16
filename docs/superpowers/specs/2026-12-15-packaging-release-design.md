@@ -78,7 +78,7 @@ wrong ecosystem.
 
 - **test.yml:** push to `main` and pull requests; `windows-latest` only; the same toolchain cache, `mise run test` as claude-vscode-worktree. It does not run `#[ignore]` hardware tests.
 - **release.yml:** `workflow_dispatch` on `main`. `check` (Test passed on this commit, tag is new, CHANGELOG has the version) → `build` matrix with one row, `x86_64-pc-windows-msvc` on `windows-2025` (`mise run dist`, `mise run package:msi`, `tavo.exe --version` matches, zip of the four exes plus `LICENSE` and `README.md`, build attestations for both files, upload) → `release` (`gh release create`, prerelease when the `prerelease` input is set).
-- Archive name: `tavo-v<version>-x86_64-pc-windows-msvc.zip`; installer: `tavo-v<version>-x86_64.msi` (renamed from packager's output so both files share a prefix). Later rows add `.tar.gz` for non-Windows.
+- Archive name: `tavo-v<version>-x86_64-pc-windows-msvc.zip`; installer: `Tavo_<version>_x64.msi` (renamed from packager's `tavo-gui_<version>_x64_en-US.msi` by the `package:msi` task). Later rows add `.tar.gz` for non-Windows.
 - Windows builds link the C runtime statically, as claude-vscode-worktree does.
 
 ### Checks

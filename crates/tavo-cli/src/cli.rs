@@ -274,7 +274,9 @@ mod tests {
     #[test]
     fn version_flag_prints_package_version() {
         // `--version` is a request, not a parse failure; main prints the package version for it.
-        let err = parse(&["tavo", "--version"]).err().expect("--version is not a normal parse");
+        let err = parse(&["tavo", "--version"])
+            .err()
+            .expect("--version is not a normal parse");
         assert!(err.contains("Version"), "{err}");
     }
 

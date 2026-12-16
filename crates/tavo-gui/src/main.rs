@@ -21,6 +21,7 @@ mod shell;
 mod theme;
 mod widgets;
 
+use tavo_core::PRODUCT_NAME;
 use std::process::ExitCode;
 
 use gpui_kit::component::TitleBar;
@@ -108,7 +109,7 @@ fn main() -> ExitCode {
             .map_or((width, height), |screen| screen.size);
         let options = WindowOptions {
             titlebar: Some(TitlebarOptions {
-                title: Some("tavo".into()),
+                title: Some(PRODUCT_NAME.into()),
                 ..TitleBar::title_bar_options()
             }),
             window_bounds: Some(WindowBounds::Windowed(Bounds::centered(

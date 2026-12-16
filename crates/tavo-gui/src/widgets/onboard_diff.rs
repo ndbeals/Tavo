@@ -1,6 +1,7 @@
 //! What a slot on the mouse holds against what saving would write: the settings that differ, or
 //! why nothing could be compared. Read-only; the daemon works the rows out.
 
+use tavo_core::PRODUCT_NAME;
 use std::time::{Duration, SystemTime};
 
 use gpui_kit::prelude::FluentBuilder as _;
@@ -44,7 +45,7 @@ pub(crate) fn summary(d: &OnboardDiff) -> String {
             1 => "1 setting differs".into(),
             n => format!("{n} settings differ"),
         },
-        Verdict::UnreadBytes => "Differs in bytes tavo doesn't read".into(),
+        Verdict::UnreadBytes => format!("Differs in bytes {PRODUCT_NAME} doesn't read").into(),
         Verdict::Matches => "Matches the mouse".into(),
     }
 }

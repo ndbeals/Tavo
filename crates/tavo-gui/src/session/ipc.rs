@@ -4,6 +4,7 @@
 //! reported, and only then is the request answered. Only the first attempt, and one the user asked
 //! to start, may start the daemon.
 
+use tavo_core::PRODUCT_NAME;
 use std::collections::BTreeMap;
 use std::io;
 use std::path::PathBuf;
@@ -33,8 +34,8 @@ use crate::protocol::{
 
 /// How long after an attempt the next one is made.
 const RETRY: Duration = Duration::from_secs(1);
-const LOST: &str = "Lost connection to the tavo daemon";
-const STOPPED: &str = "The tavo daemon was stopped";
+const LOST: &str = concat!("Lost connection to the ", tavo_core::product_name!(), " daemon");
+const STOPPED: &str = concat!("The ", tavo_core::product_name!(), " daemon was stopped");
 
 /// Start with Windows, passed in so tests change nothing.
 #[derive(Clone, Copy)]
@@ -141,7 +142,7 @@ fn offline(envelope: Envelope, out: &UnboundedSender<Inbound>) -> Option<bool> {
         Request::Rescan => (Ok(Reply::Done), Some(false)),
         _ => {
             let error = RequestError {
-                message: "Not connected to the tavo daemon".into(),
+                message: format!("Not connected to the {PRODUCT_NAME} daemon"),
                 code: Some(ErrorCode::NotAvailable.code()),
             };
             (Err(error), None)
@@ -671,7 +672,7 @@ impl Connector for Pipe {
             let connected = tavo_ipc::connect(&self.instance).await;
             connected.map_err(|e| match e {
                 ConnectError::NotRunning => LinkStatus::Stopped {
-                    reason: "The tavo daemon isn't running".into(),
+                    reason: format!("The {PRODUCT_NAME} daemon isn't running"),
                 },
                 e => self.failed(e),
             })?
@@ -713,7 +714,7 @@ fn call<T>(result: Result<T, ClientError>) -> Result<T, RequestError> {
         error => {
             tracing::warn!(%error, "a call got no answer");
             let message = match error {
-                ClientError::RequestTimeout => "The tavo daemon didn't answer",
+                ClientError::RequestTimeout => &format!("The {PRODUCT_NAME} daemon didn't answer"),
                 _ => LOST,
             };
             RequestError {

@@ -1,5 +1,6 @@
 //! The Settings page: a section list beside one scrolling form. Every control applies at once.
 
+use tavo_core::PRODUCT_NAME;
 use std::path::PathBuf;
 
 use gpui_kit::prelude::FluentBuilder as _;
@@ -429,7 +430,7 @@ impl SettingsPage {
 
     fn quit_daemon(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let spec = ConfirmSpec {
-            title: "Quit the tavo daemon?".into(),
+            title: format!("Quit the {PRODUCT_NAME} daemon?").into(),
             body: "The mouse returns to onboard mode.".into(),
             items: Vec::new(),
             confirm_label: "Quit daemon".into(),
@@ -724,7 +725,7 @@ impl SettingsPage {
                 .hint("Restored after")
                 .control(lights)
                 .into_any_element(),
-            SettingRow::new("Quit tavo daemon")
+            SettingRow::new(format!("Quit {PRODUCT_NAME} daemon"))
                 .hint("The mouse returns to onboard mode")
                 .control(quit)
                 .into_any_element(),
@@ -843,7 +844,7 @@ impl SettingsPage {
         let has_battery = device.is_some_and(|d| d.battery.is_some());
         let ghub = self.switch(
             "quit-ghub",
-            "Quit G HUB automatically when tavo starts",
+            format!("Quit G HUB automatically when {PRODUCT_NAME} starts"),
             settings.daemon.quit_ghub_on_start,
             read_only,
             |s, on| s.daemon.quit_ghub_on_start = on,
@@ -867,7 +868,7 @@ impl SettingsPage {
             SettingRow::new("Check the battery every")
                 .control(self.select("battery-poll", POLL, 110., read_only))
                 .into_any_element(),
-            SettingRow::new("Quit G HUB automatically when tavo starts")
+            SettingRow::new(format!("Quit G HUB automatically when {PRODUCT_NAME} starts"))
                 .control(ghub)
                 .into_any_element(),
             SettingRow::new("Show the DPI level on the mouse's DPI lights after a change")
@@ -1472,7 +1473,7 @@ mod tests {
         page.click("copy-report", cx);
         assert_eq!(page.answer(cx), [Request::Diagnostics]);
         let copied = cx.read_from_clipboard().and_then(|item| item.text());
-        assert!(copied.unwrap().starts_with("tavo diagnostic report"));
+        assert!(copied.unwrap().starts_with("Tavo diagnostic report"));
     }
 
     #[gpui_kit::test]

@@ -6,6 +6,7 @@ use crate::{
     Diagnostic, Field, FileType, KeyPath, Node, NodeKind, Presence, ReadCx, Seg, Severity, Shape,
     Value, normalize,
 };
+use tavo_core::PRODUCT_NAME;
 
 mod profile;
 #[cfg(test)]
@@ -174,7 +175,7 @@ pub(crate) fn read_version(node: &Node, cx: &mut ReadCx, supported: i64) -> Opti
         }
         NodeKind::Int(found) if found > supported => {
             let message = format!(
-                "this file is from a newer version of tavo: this one supports `version` up \
+                "this file is from a newer version of {PRODUCT_NAME}: this one supports `version` up \
                  to {supported}"
             );
             cx.error(&version.span, message);

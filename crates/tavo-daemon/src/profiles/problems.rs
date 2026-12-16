@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
+use tavo_core::PRODUCT_NAME;
 
 use tavo_config::{KeyPath, Seg, locate};
 use tavo_core::LightingEffect;
@@ -257,7 +258,9 @@ fn describe(problem: &ProfileProblem, config: &Config) -> (Option<FileKey>, KeyP
         ProfileProblem::FirmwareMacroButton { mouse, button } => (
             profile(&ProfileId::default_id()),
             key(&["mice", mouse, "buttons"]),
-            format!("{button} runs a macro stored in the mouse, which tavo doesn't manage"),
+            format!(
+                "{button} runs a macro stored in the mouse, which {PRODUCT_NAME} doesn't manage"
+            ),
         ),
     }
 }

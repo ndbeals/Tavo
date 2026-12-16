@@ -58,6 +58,15 @@ all = { level = "warn", priority = -1 }
 
 # Fast iteration: lean debug info for our crates; optimize third-party deps (but not our
 # code) so debug builds stay usable for hardware, audio and GUI work.
+# Releases (mise run dist): smaller and faster code, at the cost of a much slower build.
+# Not panic = "abort": it is workspace-wide, and an abort in tavod would skip putting the mouse back in
+# onboard mode where an unwinding panic only ends one task.
+[profile.release]
+lto = "fat"
+codegen-units = 1
+# Drops the symbols from the exes (the build still writes .pdb files next to them; the installer and zip don't ship them).
+strip = true
+
 [profile.dev]
 debug = "line-tables-only"
 
