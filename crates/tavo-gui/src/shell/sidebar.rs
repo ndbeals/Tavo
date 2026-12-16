@@ -1,7 +1,7 @@
 //! The sidebar: the device block, the profile picker with its pin, the page list and the gear.
 
-use tavo_core::PRODUCT_NAME;
 use std::time::SystemTime;
+use tavo_core::PRODUCT_NAME;
 
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -92,12 +92,13 @@ impl Shell {
         let known = profiles.is_some();
         let line = profiles.map(|profiles| profile_line(profiles, pinned));
         let refused = refuses_edits(self.session.read(cx).state(), &["settings.toml"]);
+        let pinned_tip = format!("Pinned: {PRODUCT_NAME} won't switch away. Click to unpin.");
         let pin = Button::icon_only("pin", IconName::Pin)
             .toggled(pinned)
             // The pin is a setting.
             .disabled(!known || off || refused)
             .tooltip(match pinned {
-                true => &format!("Pinned: {PRODUCT_NAME} won't switch away. Click to unpin."),
+                true => &pinned_tip,
                 false => "Pin: stay on this profile",
             })
             .on_click(cx.listener(|this, _, window, cx| this.toggle_pin(window, cx)));

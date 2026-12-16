@@ -1,7 +1,7 @@
 //! The Settings page: a section list beside one scrolling form. Every control applies at once.
 
-use tavo_core::PRODUCT_NAME;
 use std::path::PathBuf;
+use tavo_core::PRODUCT_NAME;
 
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -844,7 +844,11 @@ impl SettingsPage {
         let has_battery = device.is_some_and(|d| d.battery.is_some());
         let ghub = self.switch(
             "quit-ghub",
-            format!("Quit G HUB automatically when {PRODUCT_NAME} starts"),
+            concat!(
+                "Quit G HUB automatically when ",
+                tavo_core::product_name!(),
+                " starts"
+            ),
             settings.daemon.quit_ghub_on_start,
             read_only,
             |s, on| s.daemon.quit_ghub_on_start = on,
@@ -868,9 +872,11 @@ impl SettingsPage {
             SettingRow::new("Check the battery every")
                 .control(self.select("battery-poll", POLL, 110., read_only))
                 .into_any_element(),
-            SettingRow::new(format!("Quit G HUB automatically when {PRODUCT_NAME} starts"))
-                .control(ghub)
-                .into_any_element(),
+            SettingRow::new(format!(
+                "Quit G HUB automatically when {PRODUCT_NAME} starts"
+            ))
+            .control(ghub)
+            .into_any_element(),
             SettingRow::new("Show the DPI level on the mouse's DPI lights after a change")
                 .control(lights)
                 .into_any_element(),

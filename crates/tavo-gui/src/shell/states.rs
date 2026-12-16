@@ -1,7 +1,7 @@
 //! The states with no pages to draw: why the window is blocked or empty, and what it shows then.
 
-use tavo_core::PRODUCT_NAME;
 use std::path::{Path, PathBuf};
+use tavo_core::PRODUCT_NAME;
 
 use gpui_kit::*;
 

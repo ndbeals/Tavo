@@ -7,8 +7,8 @@ mod client;
 pub mod ipc;
 pub mod notices;
 
-use tavo_core::PRODUCT_NAME;
 use std::time::SystemTime;
+use tavo_core::PRODUCT_NAME;
 
 use gpui_kit::{Context, EventEmitter, Task};
 

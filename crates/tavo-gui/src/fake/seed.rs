@@ -380,11 +380,14 @@ pub(super) fn games() -> Vec<Game> {
 }
 
 /// "Copy diagnostic report".
-pub(super) const REPORT: &str = concat!(tavo_core::product_name!(), " diagnostic report (made-up sample data)\n\
+pub(super) const REPORT: &str = concat!(
+    tavo_core::product_name!(),
+    " diagnostic report (made-up sample data)\n\
     version: 0.1.0\n\
     config problems: none\n\
     recent log:\n\
-    INFO tavod: started\n";
+    INFO tavod: started\n"
+);
 
 /// Screen 18b's three backups, newest first.
 pub(super) fn backups() -> Vec<Backup> {
