@@ -19,9 +19,12 @@ sccache = "0.20.0"
 # Python.
 uv = "0.9.25"
 "pipx:graphifyy" = "0.9.125"
-# Builds the MSI (the package:msi task). It has no release binaries, so mise builds it from source,
-# which takes minutes once. It downloads WiX 3.11 itself on the first MSI build, so that one tool is
-# not pinned here.
+# Lets the cargo: backend download prebuilt binaries instead of compiling. mise uses it when it's
+# installed (cargo.binstall is on by default) and falls back to cargo install if there's no binary.
+"aqua:cargo-bins/cargo-binstall" = "1.30.0"
+# Builds the MSI (the package:msi task). Its GitHub releases have no binaries, but cargo-quickinstall
+# publishes x86_64-pc-windows-msvc ones, which binstall finds. It downloads WiX 3.11 itself on the
+# first MSI build, so that one tool is not pinned here.
 "cargo:cargo-packager" = "0.11.8"
 # Writes CHANGELOG.md (mise run changelog), configured by cliff.toml.
 "aqua:orhun/git-cliff" = "2.14.2"
