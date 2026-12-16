@@ -86,8 +86,8 @@ impl ActivePalette for App {
 }
 
 impl Palette {
-    /// The colour of a profile `depth` steps up the shown one's inheritance: green for the shown
-    /// one, then the ten, over again past them.
+    /// The colour of a profile `depth` steps below the root of the shown one's inheritance: green
+    /// for the root, then the ten, over again past them.
     pub fn chain(&self, depth: usize) -> Hsla {
         let ancestors = [
             self.chain_1,
