@@ -47,6 +47,13 @@
 
         <Media Id="1" Cabinet="app.cab" EmbedCab="yes" />
 
+        {{#if banner_path}}
+        <WixVariable Id="WixUIBannerBmp" Value="{{banner_path}}" />
+        {{/if}}
+        {{#if dialog_image_path}}
+        <WixVariable Id="WixUIDialogBmp" Value="{{dialog_image_path}}" />
+        {{/if}}
+
         {{#if icon_path}}
         <Icon Id="ProductIcon" SourceFile="{{icon_path}}"/>
         <Property Id="ARPPRODUCTICON" Value="ProductIcon" />
@@ -114,23 +121,32 @@
         <!-- Before InstallValidate, so nothing is "in use": ask the daemon to stop cleanly (it puts the
              mouse back in onboard mode), then end the rest. The tray is first so it can't restart the
              daemon. No /T: that would also end programs the daemon started. -->
-        <CustomAction Id="StopDaemon" Directory="INSTALLDIR" ExeCommand="&quot;[INSTALLDIR]tavo.exe&quot; daemon stop" Return="ignore" />
-        <CustomAction Id="KillApp" Directory="TARGETDIR" ExeCommand="taskkill.exe /F /IM tavo-tray.exe /IM tavod.exe /IM tavo-gui.exe" Return="ignore" />
+        <!-- WixQuietExec runs each command with no console window (a plain exe action flashes one). It reads
+             the command line from a property named like the action, which the *Cmd action before it sets. -->
+        <CustomAction Id="StopDaemonCmd" Property="StopDaemon" Value="&quot;[INSTALLDIR]tavo.exe&quot; daemon stop" />
+        <CustomAction Id="StopDaemon" BinaryKey="WixCA" DllEntry="WixQuietExec64" Execute="immediate" Return="ignore" />
+        <CustomAction Id="KillAppCmd" Property="KillApp" Value="taskkill.exe /F /IM tavo-tray.exe /IM tavod.exe /IM tavo-gui.exe" />
+        <CustomAction Id="KillApp" BinaryKey="WixCA" DllEntry="WixQuietExec64" Execute="immediate" Return="ignore" />
         <!-- Uninstall only: the sign-in task would point at a deleted exe. Runs as SYSTEM, not as the user:
              `tavo daemon autostart off` asks for UAC again, which a user-level action can't answer mid-uninstall.
              Fails harmlessly when the user never turned autostart on. -->
-        <CustomAction Id="RemoveAutostart" Directory="TARGETDIR" ExeCommand="schtasks.exe /Delete /TN tavo /F" Execute="deferred" Impersonate="no" Return="ignore" />
+        <CustomAction Id="RemoveAutostartCmd" Property="RemoveAutostart" Value="schtasks.exe /Delete /TN tavo /F" />
+        <CustomAction Id="RemoveAutostart" BinaryKey="WixCA" DllEntry="WixQuietExec64" Execute="deferred" Impersonate="no" Return="ignore" />
         <!-- Runs from the exit page, in the installing user's own session. Explorer starts the window, so it
              gets the normal desktop token, not msiexec's elevated one. -->
         <CustomAction Id="LaunchApp" Directory="TARGETDIR" ExeCommand="explorer.exe &quot;[INSTALLDIR]tavo-gui.exe&quot;" Return="asyncNoWait" Impersonate="yes" />
 
         <InstallExecuteSequence>
-            <Custom Action="StopDaemon" Before="KillApp">WIX_UPGRADE_DETECTED OR (Installed AND NOT UPGRADINGPRODUCTCODE)</Custom>
+            <Custom Action="StopDaemonCmd" Before="StopDaemon">WIX_UPGRADE_DETECTED OR (Installed AND NOT UPGRADINGPRODUCTCODE)</Custom>
+            <Custom Action="StopDaemon" Before="KillAppCmd">WIX_UPGRADE_DETECTED OR (Installed AND NOT UPGRADINGPRODUCTCODE)</Custom>
+            <Custom Action="KillAppCmd" Before="KillApp">NOT UPGRADINGPRODUCTCODE</Custom>
             <Custom Action="KillApp" Before="InstallValidate">NOT UPGRADINGPRODUCTCODE</Custom>
+            <Custom Action="RemoveAutostartCmd" Before="RemoveAutostart">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
             <Custom Action="RemoveAutostart" Before="RemoveFiles">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
         </InstallExecuteSequence>
 
-        <!-- The only UI: the progress and exit pages (their dialog fragments add themselves to the UI sequence).
+        <!-- The UI: our start page (where Tavo goes, and a button to begin), then the progress and exit pages
+             (their dialog fragments add themselves to the UI sequence).
              WixUI's exit page shows the checkbox only when NOT Installed: on install and upgrade, not on uninstall. Ticked by default. -->
         <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
         <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch Tavo" />
@@ -147,6 +163,40 @@
             <DialogRef Id="MsiRMFilesInUse" />
             <DialogRef Id="ProgressDlg" />
             <DialogRef Id="UserExit" />
+            <DialogRef Id="BrowseDlg" />
+            <DialogRef Id="InvalidDirDlg" />
+            <Property Id="WIXUI_INSTALLDIR" Value="INSTALLDIR" />
+
+            <Dialog Id="TavoStartDlg" Width="370" Height="270" Title="!(loc.WelcomeDlg_Title)">
+                <Control Id="Bitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="234" TabSkip="no" Text="WixUI_Bmp_Dialog" />
+                <Control Id="Title" Type="Text" X="135" Y="20" Width="220" Height="40" Transparent="yes" NoPrefix="yes">
+                    <Text>{\WixUI_Font_Bigger}Install [ProductName]</Text>
+                </Control>
+                <Control Id="Description" Type="Text" X="135" Y="70" Width="220" Height="30" Transparent="yes" NoPrefix="yes">
+                    <Text>[ProductName] will be installed for all users in this folder. Click Start to begin.</Text>
+                </Control>
+                <Control Id="FolderLabel" Type="Text" X="135" Y="150" Width="220" Height="10" Transparent="yes" NoPrefix="yes">
+                    <Text>Install location:</Text>
+                </Control>
+                <Control Id="FolderEdit" Type="PathEdit" X="135" Y="163" Width="220" Height="18" Property="INSTALLDIR" Sunken="yes" />
+                <Control Id="ChangeFolder" Type="PushButton" X="135" Y="185" Width="56" Height="17" Text="Change...">
+                    <Publish Property="_BrowseProperty" Value="[WIXUI_INSTALLDIR]" Order="1">1</Publish>
+                    <Publish Event="SpawnDialog" Value="BrowseDlg" Order="2">1</Publish>
+                </Control>
+                <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+                <Control Id="Start" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="Start">
+                    <Publish Event="SetTargetPath" Value="[WIXUI_INSTALLDIR]" Order="1">1</Publish>
+                    <Publish Event="DoAction" Value="WixUIValidatePath" Order="2">NOT WIXUI_DONTVALIDATEPATH</Publish>
+                    <Publish Event="SpawnDialog" Value="InvalidDirDlg" Order="3"><![CDATA[NOT WIXUI_DONTVALIDATEPATH AND WIXUI_INSTALLDIR_VALID<>"1"]]></Publish>
+                    <Publish Event="EndDialog" Value="Return" Order="4"><![CDATA[WIXUI_DONTVALIDATEPATH OR WIXUI_INSTALLDIR_VALID="1"]]></Publish>
+                </Control>
+                <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="Cancel">
+                    <Publish Event="SpawnDialog" Value="CancelDlg">1</Publish>
+                </Control>
+            </Dialog>
+            <InstallUISequence>
+                <Show Dialog="TavoStartDlg" After="MigrateFeatureStates">NOT Installed</Show>
+            </InstallUISequence>
             <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchApp" Order="1">WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed</Publish>
             <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="999">1</Publish>
         </UI>
