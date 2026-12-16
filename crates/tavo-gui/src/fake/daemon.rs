@@ -1,8 +1,8 @@
 //! What the fake daemon holds, and how it answers requests.
 
-use tavo_core::PRODUCT_NAME;
 use std::collections::BTreeMap;
 use std::time::SystemTime;
+use tavo_core::PRODUCT_NAME;
 
 use tavo_core::config::{
     ActiveProfile, ActiveReason, ButtonAction, DpiAction, MouseButton, Profile, ProfileId,

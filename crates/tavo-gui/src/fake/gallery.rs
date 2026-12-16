@@ -1,8 +1,8 @@
 //! The `widgets` dev screen: every wrapper in each state on one page, with made-up data. An open
 //! menu, dialog or notice takes a click.
 
-use tavo_core::PRODUCT_NAME;
 use std::rc::Rc;
+use tavo_core::PRODUCT_NAME;
 
 use gpui_kit::*;
 
@@ -352,7 +352,7 @@ impl Gallery {
                         EmptyState::new(
                             IconName::CircleAlert,
                             Tone::Bad,
-                            &format!("{PRODUCT_NAME} couldn't start its background service."),
+                            format!("{PRODUCT_NAME} couldn't start its background service."),
                         )
                         .error("tavod exited: the pipe is already in use")
                         .line("Log: %LOCALAPPDATA%\\tavo\\logs\\tavod.log")

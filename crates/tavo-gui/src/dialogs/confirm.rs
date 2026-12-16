@@ -1,8 +1,8 @@
 //! 26: the two yes-or-no dialogs that aren't about a profile. Both have the primary button 26
 //! draws, but one replaces files and the other closes programs, so Enter needs that button.
 
-use tavo_core::PRODUCT_NAME;
 use gpui_kit::*;
+use tavo_core::PRODUCT_NAME;
 
 use crate::widgets::{ConfirmSpec, confirm, dialog_is_open};
 

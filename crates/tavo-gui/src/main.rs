@@ -21,8 +21,8 @@ mod shell;
 mod theme;
 mod widgets;
 
-use tavo_core::PRODUCT_NAME;
 use std::process::ExitCode;
+use tavo_core::PRODUCT_NAME;
 
 use gpui_kit::component::TitleBar;
 use gpui_kit::*;

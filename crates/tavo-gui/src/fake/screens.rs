@@ -1,8 +1,8 @@
 //! The dev screens (`--screen <id>`): each sets the fake daemon up to match one approved design.
 //! The task that builds a screen adds its entry.
 
-use tavo_core::PRODUCT_NAME;
 use std::time::SystemTime;
+use tavo_core::PRODUCT_NAME;
 
 use gpui_kit::{App, Entity, Window};
 use jiff::tz::TimeZone;

@@ -4,11 +4,11 @@
 //! reported, and only then is the request answered. Only the first attempt, and one the user asked
 //! to start, may start the daemon.
 
-use tavo_core::PRODUCT_NAME;
 use std::collections::BTreeMap;
 use std::io;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
+use tavo_core::PRODUCT_NAME;
 
 use jsonrpsee::core::ClientError;
 use jsonrpsee::core::client::Subscription;
@@ -34,7 +34,11 @@ use crate::protocol::{
 
 /// How long after an attempt the next one is made.
 const RETRY: Duration = Duration::from_secs(1);
-const LOST: &str = concat!("Lost connection to the ", tavo_core::product_name!(), " daemon");
+const LOST: &str = concat!(
+    "Lost connection to the ",
+    tavo_core::product_name!(),
+    " daemon"
+);
 const STOPPED: &str = concat!("The ", tavo_core::product_name!(), " daemon was stopped");
 
 /// Start with Windows, passed in so tests change nothing.

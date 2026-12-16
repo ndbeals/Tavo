@@ -1,6 +1,5 @@
 //! The Macros page: every profile's macros, and the selected one's name, mode and steps.
 
-use tavo_core::PRODUCT_NAME;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -873,9 +872,13 @@ impl MacrosPage {
                 true => (
                     TagKind::OnMouse,
                     "Runs on the mouse",
-                    &format!("Works without {PRODUCT_NAME} running."),
+                    concat!("Works without ", tavo_core::product_name!(), " running."),
                 ),
-                false => (TagKind::InSoftware, &format!("Runs in {PRODUCT_NAME}"), &format!("Needs {PRODUCT_NAME} running.")),
+                false => (
+                    TagKind::InSoftware,
+                    concat!("Runs in ", tavo_core::product_name!()),
+                    concat!("Needs ", tavo_core::product_name!(), " running."),
+                ),
             };
             div()
                 .flex()

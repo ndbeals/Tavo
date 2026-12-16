@@ -3,9 +3,9 @@
 //! Our own row, not the kit's `TitleBar`: its window controls are fixed at 34 wide. The window
 //! still opens with the kit's `TitleBar::window_options`.
 
-use tavo_core::PRODUCT_NAME;
 use gpui_kit::assets::IconName;
 use gpui_kit::*;
+use tavo_core::PRODUCT_NAME;
 
 use super::Icon;
 use crate::theme::ActivePalette as _;

@@ -10,10 +10,10 @@ pub(crate) mod switcher;
 mod tests;
 mod titlebar;
 
-use tavo_core::PRODUCT_NAME;
 use problems::Problem;
 use states::Blocked;
 use switcher::{Switcher, switcher_mode};
+use tavo_core::PRODUCT_NAME;
 
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -112,7 +112,10 @@ pub(crate) fn show_notice(what: &Notice, window: &mut Window, cx: &mut App) {
             Warning,
             IconName::RefreshCwOff,
             format!("{profile}'s saved copy on the mouse is out of date"),
-            Some(format!("Used for settings it leaves unset, and when {PRODUCT_NAME} isn't running").to_owned()),
+            Some(
+                format!("Used for settings it leaves unset, and when {PRODUCT_NAME} isn't running")
+                    .to_owned(),
+            ),
         ),
         Notice::OutOfDate {
             profile,
