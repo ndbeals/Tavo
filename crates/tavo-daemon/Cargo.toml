@@ -54,3 +54,6 @@ windows = { workspace = true, features = [
 tavo-hidpp = { workspace = true, features = ["fake"] }
 tokio = { workspace = true, features = ["test-util", "process"] }
 tempfile.workspace = true
+
+[build-dependencies]
+embed-resource.workspace = true

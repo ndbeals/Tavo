@@ -7596,6 +7596,7 @@ dependencies = [
 name = "tavo-cli"
 version = "0.1.0"
 dependencies = [
+ "embed-resource",
  "jsonrpsee",
  "tavo-core",
  "tavo-ipc",
@@ -7631,6 +7632,7 @@ name = "tavo-daemon"
 version = "0.1.0"
 dependencies = [
  "async-hid",
+ "embed-resource",
  "futures-lite",
  "jiff 1.1.0",
  "jsonrpsee",

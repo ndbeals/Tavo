@@ -1,2 +1,4 @@
 // The application manifest (1 = CREATEPROCESS_MANIFEST_RESOURCE_ID, 24 = RT_MANIFEST): per-monitor DPI.
 1 24 "app.manifest"
+// The exe icon, shared with tavo-gui.
+1 ICON "../../tavo-gui/windows/app-icon.ico"
