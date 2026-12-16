@@ -90,7 +90,7 @@ create`s `v<x.y.z>`. The first release is `0.1.0`, started with `--prerelease`.
 - MSI versions are `x.y.z` only; a prerelease is the workflow's `prerelease` input, not a version suffix.
 - The license is AGPL-3.0-only (`LICENSE`).
 - The exe icon is `crates/tavo-gui/windows/app-icon.ico`, shared by all four exes and rebuilt from `assets/icon.svg` with
-  `scripts/build-icon.ps1` (needs ImageMagick). The installer's `dialog.bmp` and `banner.bmp` come from
+  `scripts/build-icon.ps1` (needs ImageMagick). The installer's `dialog.png` and `banner.png` come from
   `scripts/installer-art.ps1`; run both after changing the icon or its colours and commit the results.
 - `scripts/test-install.ps1` is the user's end-to-end installer test; its header lists two manual "Launch Tavo" checks.
 
