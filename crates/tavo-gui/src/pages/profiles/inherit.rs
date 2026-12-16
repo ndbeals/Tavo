@@ -70,9 +70,15 @@ impl Shown {
         self.cascade.source(setting) == Some(0)
     }
 
+    /// A layer's colour, counted from the root so the top profile keeps its colour whichever
+    /// descendant is shown.
+    fn tone(&self, depth: usize, p: &Palette) -> Hsla {
+        p.chain(self.cascade.layers.len().saturating_sub(depth + 1))
+    }
+
     fn colour(&self, setting: &Setting, p: &Palette) -> Hsla {
         let source = self.cascade.source(setting);
-        source.map_or(p.muted_text, |depth| p.chain(depth))
+        source.map_or(p.muted_text, |depth| self.tone(depth, p))
     }
 
     fn name(&self, setting: &Setting) -> String {
@@ -269,7 +275,7 @@ impl ProfilesPage {
             let verb = if depth == 0 { "sets" } else { "gives" };
             let label = format!("{} · {verb} {}", layer.name, layer.gives);
             let (id, on) = (layer.id.clone(), lit == Some(&layer.id));
-            let card = LayerCard::new(("layer", depth), label, p.chain(depth))
+            let card = LayerCard::new(("layer", depth), label, shown.tone(depth, &p))
                 .selected(on)
                 .disabled(shown.read_only)
                 .on_click(cx.listener(move |page, _, _, cx| {
@@ -566,7 +572,7 @@ impl GridSource for Matrix {
         let Some(depth) = column.checked_sub(1) else {
             return div().w_full().child("FINAL").into_any_element();
         };
-        let colour = p.chain(depth);
+        let colour = self.shown.tone(depth, p);
         let layers = &self.shown.cascade.layers;
         let name = layers.get(depth).map(|l| l.name.clone());
         div()
@@ -622,7 +628,7 @@ impl GridSource for Matrix {
                 .min_w_0()
                 .truncate()
                 .map(|text| match counts {
-                    true => text.text_color(p.chain(depth)),
+                    true => text.text_color(self.shown.tone(depth, &p)),
                     false => text.text_color(p.muted_text).line_through(),
                 })
                 .tooltip(mono_tooltip(format!("From {name}")))
