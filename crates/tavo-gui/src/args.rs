@@ -2,7 +2,7 @@
 
 use usage_rs::Cli;
 
-/// The tavo window.
+/// The Tavo window.
 #[derive(Cli)]
 #[usage(bin = "tavo-gui")]
 pub struct GuiArgs {

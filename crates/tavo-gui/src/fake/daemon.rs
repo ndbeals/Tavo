@@ -1,5 +1,6 @@
 //! What the fake daemon holds, and how it answers requests.
 
+use tavo_core::PRODUCT_NAME;
 use std::collections::BTreeMap;
 use std::time::SystemTime;
 
@@ -179,7 +180,7 @@ impl FakeDaemon {
             }
             Request::ShutdownDaemon => {
                 out.push(Inbound::Link(LinkStatus::Stopped {
-                    reason: "The tavo daemon was stopped".into(),
+                    reason: format!("The {PRODUCT_NAME} daemon was stopped"),
                 }));
                 Ok(Reply::Done)
             }
@@ -752,7 +753,7 @@ mod tests {
         };
         // Made up, and no path in it.
         assert!(
-            report.contains("tavo") && !report.contains('\\'),
+            report.contains("Tavo") && !report.contains('\\'),
             "{report}"
         );
     }

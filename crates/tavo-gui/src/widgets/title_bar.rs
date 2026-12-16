@@ -3,6 +3,7 @@
 //! Our own row, not the kit's `TitleBar`: its window controls are fixed at 34 wide. The window
 //! still opens with the kit's `TitleBar::window_options`.
 
+use tavo_core::PRODUCT_NAME;
 use gpui_kit::assets::IconName;
 use gpui_kit::*;
 
@@ -74,7 +75,7 @@ impl RenderOnce for TitleBar {
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(p.text)
                     .window_control_area(WindowControlArea::Drag)
-                    .child("tavo"),
+                    .child(PRODUCT_NAME),
             )
             .child(
                 // `occlude`, or a drag area under a button eats its click.

@@ -8,7 +8,7 @@
 #   (build the newer MSI: temporarily bump [workspace.package] version in Cargo.toml, run
 #    mise run package:msi, copy dist\*.msi to dist\newer\, then revert the version)
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test-install.ps1 `
-#       -Msi dist\tavo-gui_0.1.0_x64_en-US.msi -NewerMsi dist\newer\tavo-gui_0.1.1_x64_en-US.msi
+#       -Msi dist\Tavo_0.1.0_x64.msi -NewerMsi dist\newer\Tavo_0.1.1_x64.msi
 # (-Version and -NewerVersion say which versions those two are; they default to 0.1.0 and 0.1.1.
 #  Any file name works: the script only reads the paths you give it.)
 #

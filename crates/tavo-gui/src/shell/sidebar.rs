@@ -1,5 +1,6 @@
 //! The sidebar: the device block, the profile picker with its pin, the page list and the gear.
 
+use tavo_core::PRODUCT_NAME;
 use std::time::SystemTime;
 
 use gpui_kit::prelude::FluentBuilder as _;
@@ -33,7 +34,7 @@ impl Shell {
         let warn_at = self.warn_at(cx);
         let now = SystemTime::now();
         let device = self.session.read(cx).selected_device();
-        let name = device.map_or_else(|| "tavo".to_owned(), |d| d.info.name.clone());
+        let name = device.map_or_else(|| PRODUCT_NAME.to_owned(), |d| d.info.name.clone());
         let block = match (blocked, device) {
             // Without a daemon the name is the last one heard, and nothing else is known.
             (Some(Blocked::Connecting), _) => {
@@ -96,7 +97,7 @@ impl Shell {
             // The pin is a setting.
             .disabled(!known || off || refused)
             .tooltip(match pinned {
-                true => "Pinned: tavo won't switch away. Click to unpin.",
+                true => &format!("Pinned: {PRODUCT_NAME} won't switch away. Click to unpin."),
                 false => "Pin: stay on this profile",
             })
             .on_click(cx.listener(|this, _, window, cx| this.toggle_pin(window, cx)));

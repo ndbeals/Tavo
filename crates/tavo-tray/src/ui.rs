@@ -1,6 +1,7 @@
 //! What the icon shows.
 
 use std::path::Path;
+use tavo_core::PRODUCT_NAME;
 
 use tavo_ipc::Instance;
 use tray_icon::Icon;
@@ -10,9 +11,9 @@ const ICON_SIZE: u32 = 32;
 /// "tavo", plus the instance's name when it isn't the default one, then the active profile's name.
 pub fn tooltip(instance: &Instance, profile: Option<&str>) -> String {
     let mut tip = if instance.is_default() {
-        "tavo".to_owned()
+        PRODUCT_NAME.to_owned()
     } else {
-        format!("tavo ({})", instance.name())
+        format!("{PRODUCT_NAME} ({})", instance.name())
     };
     if let Some(profile) = profile {
         // Windows cuts a tooltip at 127 characters; a long name must not push the rest out.
@@ -40,8 +41,8 @@ mod tests {
 
     #[test]
     fn tooltip_names_non_default_instances() {
-        assert_eq!(tooltip(&Instance::default_instance(), None), "tavo");
-        assert_eq!(tooltip(&Instance::new("dev").unwrap(), None), "tavo (dev)");
+        assert_eq!(tooltip(&Instance::default_instance(), None), "Tavo");
+        assert_eq!(tooltip(&Instance::new("dev").unwrap(), None), "Tavo (dev)");
     }
 
     #[test]

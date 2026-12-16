@@ -1,6 +1,7 @@
 //! 26: the two yes-or-no dialogs that aren't about a profile. Both have the primary button 26
 //! draws, but one replaces files and the other closes programs, so Enter needs that button.
 
+use tavo_core::PRODUCT_NAME;
 use gpui_kit::*;
 
 use crate::widgets::{ConfirmSpec, confirm, dialog_is_open};
@@ -22,7 +23,7 @@ pub fn restore(taken: &str, window: &mut Window, cx: &mut App) -> Task<bool> {
 pub fn quit_ghub(window: &mut Window, cx: &mut App) -> Task<bool> {
     let spec = ConfirmSpec {
         title: "Quit G HUB?".into(),
-        body: "tavo closes these, then takes over the mouse. You can start G HUB again later."
+        body: format!("{PRODUCT_NAME} closes these, then takes over the mouse. You can start G HUB again later.")
             .into(),
         items: vec!["lghub_agent.exe".into(), "G HUB's tray app".into()],
         confirm_label: "Quit G HUB".into(),

@@ -8,7 +8,7 @@ use tokio::sync::oneshot;
 use crate::protocol::{Envelope, Inbound, Reply, Request, RequestError};
 
 /// What a request that never got a reply fails with.
-const LOST: &str = "Lost connection to the tavo daemon";
+const LOST: &str = concat!("Lost connection to the ", tavo_core::product_name!(), " daemon");
 
 /// The channel ends the session owns; the other ends belong to the fake daemon or the IPC
 /// connector.

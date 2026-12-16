@@ -1,6 +1,7 @@
 //! Pure output formatting and input parsing for the CLI.
 
 use std::collections::BTreeSet;
+use tavo_core::PRODUCT_NAME;
 use tavo_core::config::{
     ActiveProfile, ActiveReason, ProfileId, ProfileProblem, Route, action_text,
 };
@@ -413,7 +414,7 @@ fn render_diff(d: &tavo_core::OnboardDiff) -> String {
         out.push_str(&format!("  {n} more {noun}\n"));
     }
     if d.unread_bytes_differ && d.cannot_compare.is_none() && d.rows.is_empty() {
-        out.push_str("  differs in bytes tavo doesn't read\n");
+        out.push_str(&format!("  differs in bytes {PRODUCT_NAME} doesn't read\n"));
     }
     for line in &d.not_stored {
         out.push_str(&format!("  not stored: {line}\n"));
@@ -597,7 +598,9 @@ fn problem_text(p: &ProfileProblem) -> String {
             ..
         } => format!("{profile}: {button} can't be saved on the mouse: {why}"),
         ProfileProblem::FirmwareMacroButton { button, .. } => {
-            format!("{button} runs a macro stored in the mouse, which tavo doesn't manage")
+            format!(
+                "{button} runs a macro stored in the mouse, which {PRODUCT_NAME} doesn't manage"
+            )
         }
     }
 }
@@ -1224,7 +1227,7 @@ mod tests {
         };
         let text = render_resolved(&slot_reply(Some(diff)), false);
         assert!(
-            text.contains("\n  differs in bytes tavo doesn't read\n"),
+            text.contains("\n  differs in bytes Tavo doesn't read\n"),
             "{text}"
         );
         assert!(!text.contains("matches"), "{text}");

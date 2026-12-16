@@ -7,6 +7,7 @@ mod client;
 pub mod ipc;
 pub mod notices;
 
+use tavo_core::PRODUCT_NAME;
 use std::time::SystemTime;
 
 use gpui_kit::{Context, EventEmitter, Task};
@@ -201,7 +202,7 @@ impl Session {
     fn relink(&mut self, link: LinkStatus, cx: &mut Context<Self>) {
         let was = std::mem::replace(&mut self.link, link);
         if was == LinkStatus::Connected && self.link != was && self.client.waiting() {
-            let text = "Lost connection to the tavo daemon".into();
+            let text = format!("Lost connection to the {PRODUCT_NAME} daemon");
             cx.emit(Notice::WriteFailed(text));
         }
     }
@@ -221,7 +222,7 @@ impl Session {
 
     /// The connection's other end is gone.
     fn closed(&mut self, cx: &mut Context<Self>) {
-        let reason = "The connection to the tavo daemon closed".into();
+        let reason = format!("The connection to the {PRODUCT_NAME} daemon closed");
         // Before the close, which forgets who waited.
         self.relink(LinkStatus::Stopped { reason }, cx);
         self.client.close();

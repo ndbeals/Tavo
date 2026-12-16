@@ -1,6 +1,7 @@
 //! The dev screens (`--screen <id>`): each sets the fake daemon up to match one approved design.
 //! The task that builds a screen adds its entry.
 
+use tavo_core::PRODUCT_NAME;
 use std::time::SystemTime;
 
 use gpui_kit::{App, Entity, Window};
@@ -149,7 +150,7 @@ const SCREENS: &[Screen] = &[
         id: "stopped",
         size: WINDOW,
         setup: |daemon| {
-            let reason = "The tavo daemon was stopped".into();
+            let reason = format!("The {PRODUCT_NAME} daemon was stopped");
             linked(daemon, LinkStatus::Stopped { reason })
         },
     },
