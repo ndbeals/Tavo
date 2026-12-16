@@ -29,6 +29,12 @@ jobs:
       SCCACHE_GHA_ENABLED: "true"
       # Only main writes, as for rust-cache below; other branches and pull requests read main's.
       SCCACHE_GHA_RW_MODE: ${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}
+      # A failing test then shows where it panicked, which a CI log is often all there is to go on.
+      RUST_BACKTRACE: "1"
+      # mise run would otherwise install every tool in mise.toml (cargo-packager is built from source
+      # when binstall finds no binary, which took the whole 30 minutes). The tests need only the
+      # tools install_args names.
+      MISE_TASK_RUN_AUTO_INSTALL: "false"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

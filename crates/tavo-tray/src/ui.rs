@@ -48,7 +48,7 @@ mod tests {
     #[test]
     fn tooltip_shows_the_profile() {
         let tip = tooltip(&Instance::default_instance(), Some("Shooter"));
-        assert_eq!(tip, "tavo\nProfile: Shooter");
+        assert_eq!(tip, "Tavo\nProfile: Shooter");
         let long = "x".repeat(300);
         assert!(tooltip(&Instance::default_instance(), Some(&long)).len() < 127);
     }

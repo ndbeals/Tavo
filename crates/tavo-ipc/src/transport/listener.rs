@@ -102,7 +102,13 @@ mod tests {
         let dacl = sd
             .serialize(DACL_SECURITY_INFORMATION, |s| s.to_string_lossy())
             .unwrap();
-        assert_eq!(dacl, sddl);
+        // Windows prints the built-in Administrator (RID 500, the CI runner's account) as "LA".
+        let expected = if sid.ends_with("-500") {
+            sddl.replace(sid, "LA")
+        } else {
+            sddl.clone()
+        };
+        assert_eq!(dacl, expected);
     }
 
     /// Control for the test above: interprocess really applies the descriptor, so a pipe whose
