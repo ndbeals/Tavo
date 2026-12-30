@@ -51,7 +51,7 @@ jobs:
             ~/.rustup/toolchains/${{ steps.rust.outputs.version }}-*
             ~/.rustup/update-hashes/${{ steps.rust.outputs.version }}-*
           key: rustup-${{ runner.os }}-${{ steps.rust.outputs.version }}
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
           # Only what the tests need: not the dev-only tools (sccache, uv, graphifyy, cargo-packager, git-cliff).
           # Full names: with --locked, a short name like cargo-nextest isn't matched to mise.toml's
